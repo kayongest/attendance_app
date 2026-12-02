@@ -189,6 +189,7 @@ function getFourTierMatrixSpec(): array
 function ensureAbilitySchemaAndSeed(PDO $pdo, bool $forceReset = false): void
 {
     static $schemaVerifiedDbs = [];
+    $schemaVersion = '20261201_v31';
     $currentDb = 'default';
     try {
         $currentDb = (string) ($pdo->query("SELECT DATABASE()")->fetchColumn() ?: 'default');
@@ -201,7 +202,7 @@ function ensureAbilitySchemaAndSeed(PDO $pdo, bool $forceReset = false): void
         try {
             $verSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'ability_schema_version' LIMIT 1");
             $verSt->execute();
-            if ((string) ($verSt->fetchColumn() ?: '') === '20261123_v28') {
+            if ((string) ($verSt->fetchColumn() ?: '') === $schemaVersion) {
                 $schemaVerifiedDbs[$currentDb] = true;
                 return;
             }
@@ -383,7 +384,10 @@ function ensureAbilitySchemaAndSeed(PDO $pdo, bool $forceReset = false): void
         $pdo->exec("ALTER TABLE `events` ADD COLUMN `requirements_json` LONGTEXT DEFAULT NULL");
     } catch (Throwable $e) {}
     try {
-        $pdo->exec("ALTER TABLE `events` ADD COLUMN `dispatch_status` VARCHAR(32) NOT NULL DEFAULT 'draft'");
+        $pdo->exec("ALTER TABLE `events` ADD COLUMN `dispatch_status` VARCHAR(64) NOT NULL DEFAULT 'draft'");
+    } catch (Throwable $e) {}
+    try {
+        $pdo->exec("ALTER TABLE `events` MODIFY COLUMN `dispatch_status` VARCHAR(64) NOT NULL DEFAULT 'draft'");
     } catch (Throwable $e) {}
     try {
         $pdo->exec("ALTER TABLE `events` ADD COLUMN `requirements_sent_by` INT DEFAULT NULL");
@@ -918,7 +922,7 @@ function ensureAbilitySchemaAndSeed(PDO $pdo, bool $forceReset = false): void
         $badgeCode = 'REW-BADGE-' . str_pad((string) $uid, 4, '0', STR_PAD_LEFT);
         $rfid = 'RFID-88' . str_pad((string) $uid, 2, '0', STR_PAD_LEFT);
 
-        if (in_array($role, ['admin', 'manager', 'project_manager', 'stock_manager', 'tech_lead'], true)) {
+        if (in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'stock_manager', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
             $lvl = 'L4_ALL_ACCESS';
             $sMode = 'all';
             $vMode = 'all';
@@ -961,7 +965,7 @@ function ensureAbilitySchemaAndSeed(PDO $pdo, bool $forceReset = false): void
     }
     // Attendance logs are never auto-seeded on connection so resets persist permanently.
     try {
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('ability_schema_version', '20261123_v28') ON DUPLICATE KEY UPDATE `setting_value` = '20261123_v28'")->execute();
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('ability_schema_version', ?) ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)")->execute([$schemaVersion]);
         $schemaVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }

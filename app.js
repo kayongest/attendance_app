@@ -11624,17 +11624,20 @@
   /** Computes lock state and tooltip metadata for Tier 1 Dispatch Flow leadership selects. */
   function getDispatchTier1SelectLocks(ev = null, leadView = null) {
     const view = leadView || getEventLeadershipViewState(ev);
+    const isExistingEvent = Boolean(ev && String(ev.raw_id || ev.id || '').trim() !== '');
     const isDisabledEvent = Boolean(ev && Number(ev.is_active ?? 1) === 0);
     const lockBecauseEventDisabled = isDisabledEvent && !view.isAdmin;
     const hasAssignedTechLead = !isPlaceholderLeadershipValue(view.techLeadValInit);
     const hasAssignedPm = !isPlaceholderLeadershipValue(view.pmValInit);
+    const hasAssignedSecurityManager = !isPlaceholderLeadershipValue(view.securityManagerValInit);
     const creatorKnown = hasKnownEventCreator(ev);
     const isCreatorPm = Boolean(view.isPm && isCurrentUserEventCreator(ev));
     const isPmCreatedEvent = Boolean(hasAssignedPm && isEventCreatedByProjectManager(ev, view.pmValInit));
     const isLockedPmForTechLead = Boolean(view.isTechLead && hasAssignedPm);
     const isLockedPmForKnownCreator = Boolean(!view.isAdmin && hasAssignedPm && creatorKnown);
-    const disableTechLead = lockBecauseEventDisabled || hasAssignedTechLead;
-    const disablePm = lockBecauseEventDisabled || isCreatorPm || isPmCreatedEvent || isLockedPmForTechLead || isLockedPmForKnownCreator;
+    const disableTechLead = lockBecauseEventDisabled || isExistingEvent || hasAssignedTechLead;
+    const disablePm = lockBecauseEventDisabled || isExistingEvent || hasAssignedPm || isCreatorPm || isPmCreatedEvent || isLockedPmForTechLead || isLockedPmForKnownCreator;
+    const disableSecurityManager = lockBecauseEventDisabled || isExistingEvent || hasAssignedSecurityManager;
     const showPmOwnerTag = isCreatorPm || isPmCreatedEvent;
     const pmTitle = lockBecauseEventDisabled
       ? 'Event is disabled'
@@ -11644,19 +11647,32 @@
           ? 'Locked to Project Manager who created this event'
           : (isLockedPmForKnownCreator
             ? 'Project Manager is locked because the event creator is already known'
-            : (isLockedPmForTechLead ? 'Project Manager already assigned' : ''))));
+            : (hasAssignedPm
+              ? 'Project Manager has already been assigned'
+              : (isExistingEvent ? 'Project Manager is locked after event creation' : '')))));
+    const securityManagerTitle = lockBecauseEventDisabled
+      ? 'Event is disabled'
+      : (hasAssignedSecurityManager
+        ? 'Security Manager (Tier 4) has already been assigned'
+        : (isExistingEvent ? 'Security Manager (Tier 4) is locked after event creation' : ''));
     return {
+      isExistingEvent,
       hasAssignedTechLead,
       hasAssignedPm,
+      hasAssignedSecurityManager,
       isCreatorPm,
       isPmCreatedEvent,
       showPmOwnerTag,
       disableTechLead,
       disablePm,
+      disableSecurityManager,
       techLeadTitle: lockBecauseEventDisabled
         ? 'Event is disabled'
-        : (hasAssignedTechLead ? 'Technical Lead has already been assigned' : ''),
+        : (hasAssignedTechLead
+          ? 'Technical Lead has already been assigned'
+          : (isExistingEvent ? 'Technical Lead is locked after event creation' : '')),
       pmTitle,
+      securityManagerTitle,
     };
   }
 
@@ -11687,11 +11703,14 @@
 
     let disablePm = false;
     let disableTechLead = false;
+    let disableSecurityManager = false;
     let techLeadLockReason = '';
     let pmLockReason = '';
+    let securityManagerLockReason = '';
     const showAutoTags = !ev;
     let pmValInit = '';
     let techLeadValInit = '';
+    let securityManagerValInit = '';
 
     if (ev) {
       const rawTl = String(ev.tech_lead || ev.lead_name || '').trim();
@@ -11701,26 +11720,35 @@
       pmValInit = !isPlaceholderLeadershipValue(rawPm)
         ? rawPm
         : (!isPlaceholderLeadershipValue(legacyCoord) ? legacyCoord : '');
+      const rawSm = String(ev.security_manager || '').trim();
+      securityManagerValInit = !isPlaceholderLeadershipValue(rawSm) ? rawSm : '';
       const hasAssignedTechLead = !isPlaceholderLeadershipValue(techLeadValInit);
       const hasAssignedPm = !isPlaceholderLeadershipValue(pmValInit);
+      const hasAssignedSecurityManager = !isPlaceholderLeadershipValue(securityManagerValInit);
       const creatorKnown = hasKnownEventCreator(ev) || isEventCreatedByProjectManager(ev, pmValInit);
       const isDisabledEvent = Number(ev.is_active ?? 1) === 0;
       if (isDisabledEvent && !isAdmin) {
         disableTechLead = true;
         disablePm = true;
+        disableSecurityManager = true;
         techLeadLockReason = 'Event is disabled';
         pmLockReason = 'Event is disabled';
+        securityManagerLockReason = 'Event is disabled';
       } else if (!isAdmin) {
         if (hasAssignedTechLead) {
           disableTechLead = true;
           techLeadLockReason = 'Technical Lead has already been assigned';
         }
-        if (hasAssignedPm && (creatorKnown || isPm || isTechLead)) {
-          disablePm = true;
-          pmLockReason = creatorKnown
+        disablePm = true;
+        pmLockReason = hasAssignedPm
+          ? (creatorKnown
             ? 'Project Manager is locked because the event creator is already known'
-            : 'Project Manager has already been assigned';
-        }
+            : 'Project Manager has already been assigned')
+          : 'Project Manager is locked after event creation';
+        disableSecurityManager = true;
+        securityManagerLockReason = hasAssignedSecurityManager
+          ? 'Security Manager (Tier 4) has already been assigned'
+          : 'Security Manager (Tier 4) is locked after event creation';
       }
     } else if (isTechLead && curName) {
       disableTechLead = true;
@@ -11738,11 +11766,14 @@
       isTechLead,
       disablePm,
       disableTechLead,
+      disableSecurityManager,
       techLeadLockReason,
       pmLockReason,
+      securityManagerLockReason,
       showAutoTags,
       pmValInit,
       techLeadValInit,
+      securityManagerValInit,
       requirePm: isTechLead,
       targetsPrefix: 'PM Targets:',
     };
@@ -12161,7 +12192,7 @@
     const leadGrid = document.getElementById('venue-crud-leadership-grid');
     const pmWrap = document.getElementById('venue-crud-pm-wrap');
     const leadView = getEventLeadershipViewState(venue);
-    const { disablePm, disableTechLead, pmValInit, techLeadValInit } = leadView;
+    const { disablePm, disableTechLead, disableSecurityManager, pmValInit, techLeadValInit, securityManagerValInit } = leadView;
     const isVenueDisabled = Boolean(venue && Number(venue.is_active ?? 1) === 0);
 
     if (disabledBannerEl) {
@@ -12200,7 +12231,7 @@
       if (delModalBtn) delModalBtn.style.display = canCurrentUserDeleteEvents() ? 'inline-flex' : 'none';
       populateLeadershipSelect(tlEl, techLeadValInit || venue.tech_lead || venue.lead_name || '', 'techlead');
       populateLeadershipSelect(pmEl, pmValInit, 'pm');
-      populateLeadershipSelect(smEl, !isPlaceholderLeadershipValue(venue.security_manager) ? String(venue.security_manager || '').trim() : '', 'securitymanager');
+      populateLeadershipSelect(smEl, securityManagerValInit, 'securitymanager');
       if (venue.image) {
         setDropzonePreview('venue', venue.image, venue.image.split('/').pop());
       }
@@ -12340,10 +12371,11 @@
       if (tlAutoTag) tlAutoTag.style.display = 'none';
       if (pmAutoTag) pmAutoTag.style.display = 'none';
     }
-    const disableSmSelect = isSecMgrOnly || (isVenueDisabled && !isAdmin) || (!isAdmin && !isPmOrCoord);
+    const disableSmSelect = disableSecurityManager || isSecMgrOnly || (isVenueDisabled && !isAdmin) || (!isAdmin && !isPmOrCoord);
+    const smLockReason = leadView.securityManagerLockReason || (disableSmSelect ? 'Only Admin or Project Manager can change Security Manager' : '');
     applySelectLockState(tlEl, disableTechLead || isSecMgrOnly, leadView.showAutoTags ? tlAutoTag : null, leadView.techLeadLockReason);
     applySelectLockState(pmEl, disablePm || isSecMgrOnly, leadView.showAutoTags ? pmAutoTag : null, leadView.pmLockReason);
-    applySelectLockState(smEl, disableSmSelect, null, disableSmSelect ? 'Only Admin or Project Manager can change Security Manager' : '');
+    applySelectLockState(smEl, disableSmSelect, null, smLockReason);
 
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
@@ -13882,7 +13914,8 @@
           'No department headcount targets set yet.'
         );
         const showAdminOriginBox = Boolean(orig.isAdminOrigin);
-        const disableSmTier1 = !isCommandCaller || (isActiveEvDisabled && !isCurrentUserAdmin());
+        const disableSmTier1 = tier1Locks.disableSecurityManager || !isCommandCaller;
+        const smTier1Title = tier1Locks.securityManagerTitle || 'Only Admin or Project Manager can update Security Manager';
         const visibleCols = 3 + (showAdminOriginBox ? 1 : 0);
         const tlHeaderBadge = (isTlOnlyCaller || isSecMgrOnlyCaller)
           ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
@@ -13903,7 +13936,7 @@
               </div>
               <div class="form-field" style="margin: 0;">
                 <label class="form-label" for="${escapeHtml(inspPfx)}-secmgr">Security Manager${ctx.hasSecurityManager ? ' <span style="font-size: 10px; font-weight: 600; color: #0f766e;">(Tier 4)</span>' : ' <span style="font-size: 10px; font-weight: 400; color: var(--text-muted);">(Optional)</span>'}</label>
-                <select id="${escapeHtml(inspPfx)}-secmgr" class="form-input js-df-secmgr-select" ${disableSmTier1 ? 'disabled title="Only Admin or Project Manager can update Security Manager"' : ''}></select>
+                <select id="${escapeHtml(inspPfx)}-secmgr" class="form-input js-df-secmgr-select" ${disableSmTier1 ? `disabled title="${escapeHtml(smTier1Title)}"` : ''}></select>
               </div>
               ${showAdminOriginBox ? `
               <div class="form-field" style="margin: 0;">
@@ -13911,7 +13944,7 @@
                 <input type="text" class="form-input" value="${escapeHtml(orig.name)}" disabled style="background: var(--bg-subtle); cursor: not-allowed; opacity: 0.85;" />
               </div>` : ''}
               <div class="form-field" style="margin: 0;">
-                <label class="form-label" for="${escapeHtml(inspPfx)}-pm">Project Manager${tier1Locks.showPmOwnerTag ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Request Owner)</span>' : (tier1Locks.disablePm && !isActiveEvDisabled ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Assigned)</span>' : '')}</label>
+                <label class="form-label" for="${escapeHtml(inspPfx)}-pm">Project Manager${tier1Locks.showPmOwnerTag ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Request Owner)</span>' : (tier1Locks.hasAssignedPm && tier1Locks.disablePm && !isActiveEvDisabled ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Assigned)</span>' : '')}</label>
                 <select id="${escapeHtml(inspPfx)}-pm" class="form-input js-df-pm-select" ${(tier1Locks.disablePm || isSecMgrOnlyCaller) ? `disabled title="${escapeHtml(tier1Locks.pmTitle || 'Read-only')}"` : ''}></select>
               </div>
             </div>
@@ -14107,14 +14140,15 @@
         const tlSel = inspectorEl.querySelector('.js-df-techlead-select');
         const pmSel = inspectorEl.querySelector('.js-df-pm-select');
         const smSel = inspectorEl.querySelector('.js-df-secmgr-select');
-        const disableSmTier1 = !isCommandCaller || (isActiveEvDisabled && !isCurrentUserAdmin());
+        const disableSmTier1 = tier1Locks.disableSecurityManager || !isCommandCaller;
+        const smTier1Title = tier1Locks.securityManagerTitle || 'Only Admin or Project Manager can update Security Manager';
 
         populateLeadershipSelect(tlSel, activeEv.tech_lead || activeEv.lead_name || '', 'techlead');
         populateLeadershipSelect(pmSel, leadView.pmValInit, 'pm');
-        populateLeadershipSelect(smSel, !isPlaceholderLeadershipValue(activeEv.security_manager) ? String(activeEv.security_manager || '').trim() : '', 'securitymanager');
-        applySelectLockState(tlSel, tier1Locks.disableTechLead || isSecMgrOnlyCaller);
-        applySelectLockState(pmSel, tier1Locks.disablePm || isSecMgrOnlyCaller);
-        applySelectLockState(smSel, disableSmTier1);
+        populateLeadershipSelect(smSel, leadView.securityManagerValInit, 'securitymanager');
+        applySelectLockState(tlSel, tier1Locks.disableTechLead || isSecMgrOnlyCaller, null, tier1Locks.techLeadTitle || 'Read-only');
+        applySelectLockState(pmSel, tier1Locks.disablePm || isSecMgrOnlyCaller, null, tier1Locks.pmTitle || 'Read-only');
+        applySelectLockState(smSel, disableSmTier1, null, smTier1Title);
 
         const saveDispatchLeadershipChange = async (fields, toastMsg) => {
           const evId = String(activeEv.raw_id || activeEv.id || '');
@@ -14894,8 +14928,10 @@
     const {
       disablePm,
       disableTechLead,
+      disableSecurityManager,
       pmValInit,
       techLeadValInit,
+      securityManagerValInit,
       requirePm,
     } = leadView;
 
@@ -14927,11 +14963,13 @@
     if (pmStar) pmStar.style.display = requirePm ? 'inline' : 'none';
 
     const smEl = document.getElementById('ce-security-manager');
-    if (smEl && (!preserveSelections || !smEl.matches(':focus'))) {
-      const evSm = ev && !isPlaceholderLeadershipValue(ev.security_manager) ? String(ev.security_manager || '').trim() : '';
-      const desiredSm = preserveSelections ? (smEl.value ?? evSm) : evSm;
+    const desiredSm = disableSecurityManager
+      ? securityManagerValInit
+      : (preserveSelections ? (smEl?.value ?? securityManagerValInit) : securityManagerValInit);
+    if (smEl && (!preserveSelections || disableSecurityManager || !smEl.matches(':focus'))) {
       populateLeadershipSelect(smEl, desiredSm, 'securitymanager');
     }
+    applySelectLockState(smEl, disableSecurityManager, null, leadView.securityManagerLockReason);
   }
 
   function resetCreateEventForm() {
@@ -17367,7 +17405,8 @@
           showToast('Please complete Event Name, Start & End Dates, Location, and Event Tech Lead.');
           return;
         }
-        const leadCheck = validateLeadershipSelection(tlVal, pmVal, { requireTechLead: true, requireCommandForTl: true });
+        const cePmDisabled = Boolean(document.getElementById('ce-pm')?.disabled);
+        const leadCheck = validateLeadershipSelection(tlVal, pmVal, { requireTechLead: true, requireCommandForTl: !cePmDisabled });
         if (!leadCheck.valid) {
           showToast(leadCheck.message, 'warning');
           document.getElementById(leadCheck.focusTarget === 'techlead' ? 'ce-techlead' : 'ce-pm')?.focus();
@@ -19667,9 +19706,10 @@
         const pmWrapVisible = document.getElementById('venue-crud-pm-wrap')?.style.display !== 'none';
         const pmVal = pmWrapVisible ? (document.getElementById('venue-crud-pm')?.value.trim() || '') : '';
         const smVal = document.getElementById('venue-crud-security-manager')?.value.trim() || '';
+        const pmElDisabled = Boolean(document.getElementById('venue-crud-pm')?.disabled);
         const leadCheck = validateLeadershipSelection(tlVal, pmVal, {
           requireTechLead: false,
-          requireCommandForTl: true,
+          requireCommandForTl: !pmElDisabled,
         });
         if (!leadCheck.valid) {
           showToast(leadCheck.message, 'warning');

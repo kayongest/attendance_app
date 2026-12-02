@@ -6666,19 +6666,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             }
             $oldPmRaw = trim((string) ($existingEvRow['project_manager'] ?? ''));
             $oldCoordRaw = trim((string) ($existingEvRow['event_coordinator'] ?? ''));
+            $oldPmEffective = !isPlaceholderLeadershipValue($oldPmRaw)
+                ? $oldPmRaw
+                : (!isPlaceholderLeadershipValue($oldCoordRaw) ? $oldCoordRaw : '');
             $effPmVal = $hasPmIn
                 ? $projectManager
-                : (!isPlaceholderLeadershipValue($oldPmRaw) ? $oldPmRaw : (!isPlaceholderLeadershipValue($oldCoordRaw) ? $oldCoordRaw : $oldPmRaw));
+                : ($oldPmEffective !== '' ? $oldPmEffective : $oldPmRaw);
             $effCoordVal = '';
             $effPmIsReal = !isPlaceholderLeadershipValue($effPmVal);
-            if (!$isCallerAdmin && $hasPmIn && !$effPmIsReal) {
+            if (!$isCallerAdmin && $hasPmIn && !$effPmIsReal && $oldPmEffective !== '') {
                 echo json_encode(['ok' => false, 'error' => 'Please select a Project Manager for this event.']);
                 exit;
             }
             $oldTechLead = trim((string) ($existingEvRow['tech_lead'] ?? ''));
             $oldSecurityManager = trim((string) ($existingEvRow['security_manager'] ?? ''));
-            $effSecurityManager = $hasSmIn ? $securityManager : $oldSecurityManager;
-            $securityManagerChanged = $hasSmIn && (strcasecmp($effSecurityManager, $oldSecurityManager) !== 0);
+            $oldSmEffective = isPlaceholderLeadershipValue($oldSecurityManager) ? '' : $oldSecurityManager;
+            $effSecurityManager = $hasSmIn ? $securityManager : $oldSmEffective;
+            $securityManagerChanged = $hasSmIn && (strcasecmp($effSecurityManager, $oldSmEffective) !== 0);
             $hasExistingTechLead = !isPlaceholderLeadershipValue($oldTechLead);
             // Preserve existing Security Manager & confirmed Support Staff when a Tech Lead updates technical branches
             if ($isCallerTlOnly && ($hasRosterIn || $hasAssignedTechsIn)) {
@@ -6741,9 +6745,6 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     $hasReqsIn = true;
                 }
             }
-            $oldPmEffective = !isPlaceholderLeadershipValue($oldPmRaw)
-                ? $oldPmRaw
-                : (!isPlaceholderLeadershipValue($oldCoordRaw) ? $oldCoordRaw : '');
             $hasCreatorKnown = !empty($existingEvRow['created_by_id']) || !empty($existingEvRow['requirements_sent_by']);
             if (!$isCallerAdmin) {
                 if ($hasTlIn && $hasExistingTechLead && ($techLead === '' || strcasecmp($techLead, $oldTechLead) !== 0)) {
@@ -6751,9 +6752,16 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     echo json_encode(['ok' => false, 'error' => 'Assigned Technical Lead is already locked and cannot be reassigned.']);
                     exit;
                 }
-                if ($hasPmIn && $hasCreatorKnown && $oldPmEffective !== '' && ($effPmVal === '' || strcasecmp($effPmVal, $oldPmEffective) !== 0)) {
+                if ($hasPmIn && strcasecmp($effPmVal, $oldPmEffective) !== 0) {
                     http_response_code(403);
-                    echo json_encode(['ok' => false, 'error' => 'Assigned Project Manager is locked because the event creator is recorded.']);
+                    echo json_encode(['ok' => false, 'error' => $hasCreatorKnown && $oldPmEffective !== ''
+                        ? 'Assigned Project Manager is locked because the event creator is recorded.'
+                        : 'Project Manager is locked after event creation and cannot be reassigned.']);
+                    exit;
+                }
+                if ($securityManagerChanged) {
+                    http_response_code(403);
+                    echo json_encode(['ok' => false, 'error' => 'Security Manager (Tier 4) is locked after event creation and cannot be reassigned.']);
                     exit;
                 }
             }
