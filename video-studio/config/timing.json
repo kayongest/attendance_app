@@ -1,0 +1,86 @@
+{
+  "fps": 30,
+  "totalFrames": 3081,
+  "totalDurationSec": 102.7,
+  "voice": "am_michael",
+  "ambientFile": "audio/ambient_bed.wav",
+  "scenes": [
+    {
+      "id": "scene1_hook",
+      "audioFile": "audio/scene1_hook.wav",
+      "audioDurationSec": 13.289,
+      "padStartSec": 0.4,
+      "padEndSec": 0.6,
+      "totalDurationSec": 14.289,
+      "startFrame": 0,
+      "padStartFrames": 12,
+      "durationInFrames": 429
+    },
+    {
+      "id": "scene2_tier1_brief",
+      "audioFile": "audio/scene2_tier1_brief.wav",
+      "audioDurationSec": 15.534,
+      "padStartSec": 0.35,
+      "padEndSec": 0.6,
+      "totalDurationSec": 16.484,
+      "startFrame": 429,
+      "padStartFrames": 11,
+      "durationInFrames": 495
+    },
+    {
+      "id": "scene3_tier2_techlead",
+      "audioFile": "audio/scene3_tier2_techlead.wav",
+      "audioDurationSec": 14.08,
+      "padStartSec": 0.35,
+      "padEndSec": 0.55,
+      "totalDurationSec": 14.98,
+      "startFrame": 924,
+      "padStartFrames": 11,
+      "durationInFrames": 450
+    },
+    {
+      "id": "scene4_tier4_security",
+      "audioFile": "audio/scene4_tier4_security.wav",
+      "audioDurationSec": 13.648,
+      "padStartSec": 0.35,
+      "padEndSec": 0.55,
+      "totalDurationSec": 14.548,
+      "startFrame": 1374,
+      "padStartFrames": 11,
+      "durationInFrames": 437
+    },
+    {
+      "id": "scene5_tier3_qr_ready",
+      "audioFile": "audio/scene5_tier3_qr_ready.wav",
+      "audioDurationSec": 14.079,
+      "padStartSec": 0.35,
+      "padEndSec": 0.65,
+      "totalDurationSec": 15.079,
+      "startFrame": 1811,
+      "padStartFrames": 11,
+      "durationInFrames": 453
+    },
+    {
+      "id": "scene6_gate_dashboard",
+      "audioFile": "audio/scene6_gate_dashboard.wav",
+      "audioDurationSec": 15.777,
+      "padStartSec": 0.35,
+      "padEndSec": 0.65,
+      "totalDurationSec": 16.777,
+      "startFrame": 2264,
+      "padStartFrames": 11,
+      "durationInFrames": 504
+    },
+    {
+      "id": "scene7_outro",
+      "audioFile": "audio/scene7_outro.wav",
+      "audioDurationSec": 8.457,
+      "padStartSec": 0.35,
+      "padEndSec": 1.6,
+      "totalDurationSec": 10.407,
+      "startFrame": 2768,
+      "padStartFrames": 11,
+      "durationInFrames": 313
+    }
+  ]
+}

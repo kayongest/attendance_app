@@ -1,0 +1,7 @@
+node_modules/
+public/clips/
+public/audio/
+out/*.mp4
+out/qa_frames/
+config/demo_state.json
+*.log

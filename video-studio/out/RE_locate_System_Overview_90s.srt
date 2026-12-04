@@ -1,0 +1,51 @@
+1
+00:00:00,400 --> 00:00:09,425
+Running a live event means coordinating dozens of technicians, support staff, and security gates—all against strict call times.
+
+2
+00:00:09,425 --> 00:00:12,623
+Spreadsheets and group chats break down fast.
+
+3
+00:00:12,623 --> 00:00:13,689
+Meet RE_locate.
+
+4
+00:00:14,650 --> 00:00:18,110
+Every operation starts with a single event brief.
+
+5
+00:00:18,110 --> 00:00:30,184
+The Project Manager sets the venue, call time, technical branch headcounts, and security support needs—instantly launching a structured, five-tier Fork-Join Dispatch Flow.
+
+6
+00:00:31,150 --> 00:00:45,230
+On the Technical Track, the Technical Lead gets an instant alert, approves the brief, and assigns qualified specialists across all six production departments—without touching security rosters or admin settings.
+
+7
+00:00:46,150 --> 00:00:59,798
+At the exact same time, the Security Manager runs the Support Track in parallel—approving and confirming ground support and security personnel directly, eliminating handoff bottlenecks before load-in.
+
+8
+00:01:00,717 --> 00:01:10,794
+Each technician confirms their shift from their dedicated workspace and receives a 30-second rotating QR pass that blocks screenshot sharing.
+
+9
+00:01:10,794 --> 00:01:14,796
+Once both tracks confirm, Tier 5 unlocks gate readiness.
+
+10
+00:01:15,817 --> 00:01:31,593
+At the venue gate, operators unlock PIN-protected terminals, verify faces and clearance tiers in one second, and automatically score call-time punctuality—giving leadership live on-site headcount and audit-ready reports.
+
+11
+00:01:32,617 --> 00:01:38,578
+From initial brief to final check-out—complete crew accountability across every venue.
+
+12
+00:01:38,578 --> 00:01:39,271
+RE_locate.
+
+13
+00:01:39,271 --> 00:01:41,074
+Ready for your next event.

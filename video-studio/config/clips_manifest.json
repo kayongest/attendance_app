@@ -1,0 +1,34 @@
+{
+  "scene1_hook": {
+    "durationSec": 13.9,
+    "file": "clips/scene1_hook.mp4"
+  },
+  "scene2_tier1_brief": {
+    "durationSec": 25.2,
+    "file": "clips/scene2_tier1_brief.mp4"
+  },
+  "scene3_tier2_techlead": {
+    "durationSec": 26.533,
+    "file": "clips/scene3_tier2_techlead.mp4"
+  },
+  "scene4_tier4_security": {
+    "durationSec": 23.833,
+    "file": "clips/scene4_tier4_security.mp4"
+  },
+  "scene5a_tech_qr": {
+    "durationSec": 14.967,
+    "file": "clips/scene5a_tech_qr.mp4"
+  },
+  "scene5b_tier5_ready": {
+    "durationSec": 10.2,
+    "file": "clips/scene5b_tier5_ready.mp4"
+  },
+  "scene6a_gate_scan": {
+    "durationSec": 22.633,
+    "file": "clips/scene6a_gate_scan.mp4"
+  },
+  "scene6b_live_dashboard": {
+    "durationSec": 15,
+    "file": "clips/scene6b_live_dashboard.mp4"
+  }
+}

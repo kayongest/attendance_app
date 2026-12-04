@@ -1,0 +1,112 @@
+{
+  "brandName": "RE_locate",
+  "brandSpoken": "Ree-Locate",
+  "tagline": "Event Crew Dispatch, Anti-Shadowing QR & Gate Access Control",
+  "ctaPrimary": "Ready for Your Next Live Event",
+  "ctaSecondary": "Role-Scoped Dispatch  ·  Anti-Shadowing QR  ·  Real-Time Visibility",
+  "voice": "en-US-AndrewMultilingualNeural",
+  "voiceRate": "+2%",
+  "voicePitch": "+0Hz",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "demoEvent": {
+    "title": "Kigali Global Summit 2026",
+    "location": "Kigali Convention Centre",
+    "callTime": "08:00",
+    "supportCount": 2,
+    "supportNotes": "Main VIP entrance runners and perimeter access team",
+    "branchRequirements": {
+      "Video": 1,
+      "Sound": 1,
+      "Lighting": 1,
+      "Rigging": 1
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene1_hook",
+      "chapter": "01 · THE CHALLENGE",
+      "roleBadge": "Executive Overview",
+      "roleTone": "brand",
+      "headline": "One Command Center · Events, Crew & Gate Access",
+      "subline": "Replace scattered group chats and paper sign-ins with live operational clarity",
+      "spoken": "Running a live event means coordinating dozens of technicians, support staff, and security gates, all against strict call times. Spreadsheets and group chats break down fast. Meet Ree-Locate.",
+      "captions": "Running a live event means coordinating dozens of technicians, support staff, and security gates—all against strict call times. Spreadsheets and group chats break down fast. Meet RE_locate.",
+      "padStartSec": 0.4,
+      "padEndSec": 0.6
+    },
+    {
+      "id": "scene2_tier1_brief",
+      "chapter": "02 · TIER 1 COMMAND",
+      "roleBadge": "Project Manager · Tier 1",
+      "roleTone": "purple",
+      "headline": "Tier 1 Command Brief → Forks Into 2 Parallel Tracks",
+      "subline": "Set venue, call time, technical departments, and security support in one brief",
+      "spoken": "Every operation starts with a single event brief. The Project Manager sets the venue, call time, technical branch headcounts, and security support needs, instantly launching a structured, five-tier Fork-Join Dispatch Flow.",
+      "captions": "Every operation starts with a single event brief. The Project Manager sets the venue, call time, technical branch headcounts, and security support needs—instantly launching a structured, five-tier Fork-Join Dispatch Flow.",
+      "padStartSec": 0.35,
+      "padEndSec": 0.6
+    },
+    {
+      "id": "scene3_tier2_techlead",
+      "chapter": "03 · TECHNICAL TRACK",
+      "roleBadge": "Technical Lead · Tier 2",
+      "roleTone": "blue",
+      "headline": "Tier 2 · Technical Lead · Role-Isolated Workspace",
+      "subline": "Instant alert → Approve brief → Assign certified specialists across departments",
+      "spoken": "On the Technical Track, the Technical Lead gets an instant alert, approves the brief, and assigns qualified specialists across all six production departments, without touching security rosters or admin settings.",
+      "captions": "On the Technical Track, the Technical Lead gets an instant alert, approves the brief, and assigns qualified specialists across all six production departments—without touching security rosters or admin settings.",
+      "padStartSec": 0.35,
+      "padEndSec": 0.55
+    },
+    {
+      "id": "scene4_tier4_security",
+      "chapter": "04 · PARALLEL SUPPORT TRACK",
+      "roleBadge": "Security Manager · Tier 4",
+      "roleTone": "amber",
+      "headline": "Tier 4 · Parallel Support Track · Runs Simultaneously",
+      "subline": "Approve and confirm ground support & security staff with zero handoff delay",
+      "spoken": "At the exact same time, the Security Manager runs the Support Track in parallel, approving and confirming ground support and security personnel directly, eliminating handoff bottlenecks before load-in.",
+      "captions": "At the exact same time, the Security Manager runs the Support Track in parallel—approving and confirming ground support and security personnel directly, eliminating handoff bottlenecks before load-in.",
+      "padStartSec": 0.35,
+      "padEndSec": 0.55
+    },
+    {
+      "id": "scene5_tier3_qr_ready",
+      "chapter": "05 · CREW CONFIRMATION & PASS QR",
+      "roleBadge": "Technician Workspace · Tier 3",
+      "roleTone": "emerald",
+      "headline": "Tier 3 Crew Confirmed → 30s Rotating QR → Tier 5 Gate Ready",
+      "subline": "Anti-shadowing cryptographic QR pass refreshes every 30 seconds",
+      "spoken": "Each technician confirms their shift from their dedicated workspace and receives a thirty-second rotating QR pass that blocks screenshot sharing. Once both tracks confirm, Tier 5 unlocks gate readiness.",
+      "captions": "Each technician confirms their shift from their dedicated workspace and receives a 30-second rotating QR pass that blocks screenshot sharing. Once both tracks confirm, Tier 5 unlocks gate readiness.",
+      "padStartSec": 0.35,
+      "padEndSec": 0.65
+    },
+    {
+      "id": "scene6_gate_dashboard",
+      "chapter": "06 · GATE CHECK-IN & LIVE VISIBILITY",
+      "roleBadge": "Gate Terminal & Live Ops · Tier 5",
+      "roleTone": "indigo",
+      "headline": "PIN-Locked Gate Scan · Face-Match · Live Roll-Call & CSV",
+      "subline": "1-second photo & tier check, automatic On-Time / Late scoring, audit-ready exports",
+      "spoken": "At the venue gate, operators unlock PIN-protected terminals, verify faces and clearance tiers in one second, and automatically score call-time punctuality, giving leadership live on-site headcount and audit-ready reports.",
+      "captions": "At the venue gate, operators unlock PIN-protected terminals, verify faces and clearance tiers in one second, and automatically score call-time punctuality—giving leadership live on-site headcount and audit-ready reports.",
+      "padStartSec": 0.35,
+      "padEndSec": 0.65
+    },
+    {
+      "id": "scene7_outro",
+      "chapter": "RE_locate",
+      "roleBadge": "Complete Crew Accountability",
+      "roleTone": "brand",
+      "headline": "From Initial Brief to Final Check-Out",
+      "subline": "Complete crew accountability across every venue and gate",
+      "spoken": "From initial brief to final check-out, complete crew accountability across every venue. Ree-Locate. Ready for your next event.",
+      "captions": "From initial brief to final check-out—complete crew accountability across every venue. RE_locate. Ready for your next event.",
+      "padStartSec": 0.35,
+      "padEndSec": 1.6
+    }
+  ]
+}
