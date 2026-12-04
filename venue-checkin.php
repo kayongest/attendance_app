@@ -33,7 +33,7 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>" />
   <title>Venue Check-In Verification | aBility</title>
-  <link rel="stylesheet" href="styles.css?v=20261204_v46" />
+  <link rel="stylesheet" href="styles.css?v=20261204_v47" />
   <?= $brandingHtml ?>
   <style>
     body {

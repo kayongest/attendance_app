@@ -306,6 +306,22 @@
       stack: "'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif",
       url: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap',
     },
+    'Geist': {
+      stack: "'Geist', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+      url: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap',
+    },
+    'Manrope': {
+      stack: "'Manrope', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+      url: 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap',
+    },
+    'DM Sans': {
+      stack: "'DM Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+      url: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap',
+    },
+    'IBM Plex Sans': {
+      stack: "'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+      url: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap',
+    },
     'JetBrains Mono': {
       stack: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
       url: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap',
