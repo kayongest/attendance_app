@@ -137,12 +137,21 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif));
+      font-size: calc(14.5px * var(--brand-font-scale, 1));
       background: var(--bg-canvas);
       color: var(--text-primary);
       min-height: 100vh;
-      line-height: 1.45;
+      line-height: 1.48;
       position: relative;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      max-width: 100%;
+      box-sizing: border-box;
     }
 
     .portal-custom-bg {

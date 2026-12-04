@@ -103,25 +103,25 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     @import url('https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap');
 
     .marvel-regular {
-      font-family: "Marvel", sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
       font-weight: 400;
       font-style: normal;
     }
 
     .marvel-bold {
-      font-family: "Marvel", sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
       font-weight: 700;
       font-style: normal;
     }
 
     .marvel-regular-italic {
-      font-family: "Marvel", sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
       font-weight: 400;
       font-style: italic;
     }
 
     .marvel-bold-italic {
-      font-family: "Marvel", sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
       font-weight: 700;
       font-style: italic;
     }
@@ -200,7 +200,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
       justify-content: center;
       align-items: center;
       flex-direction: column;
-      font-family: "Marvel", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--brand-font-family, var(--font-sans, "Marvel", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif));
       min-height: 100vh;
       margin: 0;
       padding: 20px;

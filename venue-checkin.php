@@ -33,7 +33,7 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>" />
   <title>Venue Check-In Verification | aBility</title>
-  <link rel="stylesheet" href="styles.css?v=20261119-5" />
+  <link rel="stylesheet" href="styles.css?v=20261204_v46" />
   <?= $brandingHtml ?>
   <style>
     body {
@@ -41,6 +41,7 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
       display: flex;
       align-items: center;
       justify-content: center;
+      font-family: var(--brand-font-family, var(--font-sans));
       background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.08), transparent 45%), var(--bg-canvas, #f4f7fb);
       padding: 1rem;
       margin: 0;
@@ -148,7 +149,7 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
       color: var(--text-primary, #0f172a);
     }
     .totp-input {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--font-mono, var(--brand-font-family, var(--font-sans)));
       font-size: 1.35rem;
       font-weight: 700;
       letter-spacing: 0.32em;

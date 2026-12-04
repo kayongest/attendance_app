@@ -834,7 +834,7 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
+            'allowed_roles' => 'admin,administrator,manager',
             'sort_order' => 10,
             'is_enabled' => 1,
             'is_system' => 1,
@@ -944,7 +944,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261128_v30') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261204_v31') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1297,7 +1297,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
         $migSecMgrNav = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_security_manager_v1' LIMIT 1");
         $migSecMgrNav->execute();
         if (!$migSecMgrNav->fetchColumn()) {
-            $smNavKeys = ['overview', 'events', 'attendees', 'set_calltime', 'standalone_portals', 'system_settings', 'settings_flow', 'settings_relief', 'settings_dispatch', 'settings_pwa'];
+            $smNavKeys = ['overview', 'events', 'attendees', 'set_calltime', 'standalone_portals', 'system_settings', 'settings_flow', 'settings_relief', 'settings_pwa'];
             $smPlaceholders = implode(',', array_fill(0, count($smNavKeys), '?'));
             $smStmt = $pdo->prepare("
                 UPDATE `navigation_items`
@@ -1311,7 +1311,19 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_security_manager_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261128_v30') ON DUPLICATE KEY UPDATE `setting_value` = '20261128_v30'")->execute();
+        // One-time migration: restrict Settings -> Dispatch Hierarchy workbench mirror to Administrators only
+        $migDispatchAdmin = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_dispatch_workbench_admin_only_v1' LIMIT 1");
+        $migDispatchAdmin->execute();
+        if (!$migDispatchAdmin->fetchColumn()) {
+            $pdo->prepare("
+                UPDATE `navigation_items`
+                SET `allowed_roles` = 'admin,administrator,manager'
+                WHERE `nav_key` = 'settings_dispatch' OR `nav_target` = 'settings:dispatch'
+            ")->execute();
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_dispatch_workbench_admin_only_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261204_v31') ON DUPLICATE KEY UPDATE `setting_value` = '20261204_v31'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -3831,6 +3843,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
             'can_add_user' => $isAdmin || $isEventCommand || $isTechLead || $isSecurityMgr || $isStockMgr,
             'can_delete_user' => $isAdmin,
             'can_edit_tiers' => $isAdmin,
+            'can_view_dispatch_workbench' => $isAdmin,
             'can_assign_event_crew' => $isTechLead || $isEventCommand || $isAdmin,
             'can_approve_support_dispatch' => $isSecurityMgr || $isAdmin,
             'can_assign_support_staff' => $isSecurityMgr || $isEventCommand || $isAdmin,
@@ -4123,31 +4136,50 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         }
     } catch (Throwable $e) {}
 
+    $effectiveViewerRole = $currentUser
+        ? strtolower(trim((string) ($currentUser['role'] ?? '')))
+        : strtolower(trim((string) ($callerLockRole ?? '')));
+    $isAdminPayloadViewer = in_array($effectiveViewerRole, ['admin', 'administrator', 'manager'], true);
+
     $eventDispatchLogs = [];
-    try {
-        $edlRows = $pdo->query("SELECT * FROM `event_dispatch_logs` ORDER BY `id` DESC LIMIT 80")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($edlRows as $edl) {
-            $aUid = (int) ($edl['actor_id'] ?? 0);
-            $eId = (string) ($edl['event_id'] ?? '');
-            if ($isScopedEventViewer && !isset($visibleEventKeySet[$eId])) {
-                continue;
+    if ($isAdminPayloadViewer) {
+        try {
+            $edlRows = $pdo->query("SELECT * FROM `event_dispatch_logs` ORDER BY `id` DESC LIMIT 80")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($edlRows as $edl) {
+                $aUid = (int) ($edl['actor_id'] ?? 0);
+                $eId = (string) ($edl['event_id'] ?? '');
+                if ($isScopedEventViewer && !isset($visibleEventKeySet[$eId])) {
+                    continue;
+                }
+                $evMeta = $evByAnyId[$eId] ?? null;
+                $eventDispatchLogs[] = [
+                    'id' => (int) $edl['id'],
+                    'event_id' => $eId,
+                    'event_title' => $evMeta ? $evMeta['title'] : ('Event #' . $eId),
+                    'actor_id' => $aUid,
+                    'actor_name' => isset($crewById[$aUid]) ? $crewById[$aUid]['full_name'] : 'System',
+                    'actor_role' => (string) ($edl['actor_role'] ?? ''),
+                    'actor_role_display' => formatRoleDisplay((string) ($edl['actor_role'] ?? '')),
+                    'action_type' => (string) ($edl['action_type'] ?? ''),
+                    'summary' => (string) ($edl['summary'] ?? ''),
+                    'payload' => json_decode((string) ($edl['payload_json'] ?? 'null'), true),
+                    'created_at' => (string) ($edl['created_at'] ?? ''),
+                ];
             }
-            $evMeta = $evByAnyId[$eId] ?? null;
-            $eventDispatchLogs[] = [
-                'id' => (int) $edl['id'],
-                'event_id' => $eId,
-                'event_title' => $evMeta ? $evMeta['title'] : ('Event #' . $eId),
-                'actor_id' => $aUid,
-                'actor_name' => isset($crewById[$aUid]) ? $crewById[$aUid]['full_name'] : 'System',
-                'actor_role' => (string) ($edl['actor_role'] ?? ''),
-                'actor_role_display' => formatRoleDisplay((string) ($edl['actor_role'] ?? '')),
-                'action_type' => (string) ($edl['action_type'] ?? ''),
-                'summary' => (string) ($edl['summary'] ?? ''),
-                'payload' => json_decode((string) ($edl['payload_json'] ?? 'null'), true),
-                'created_at' => (string) ($edl['created_at'] ?? ''),
-            ];
+        } catch (Throwable $e) {}
+    }
+
+    $allRoleCaps = getRoleCapabilitiesSpec();
+    $scopedRoleCaps = $allRoleCaps;
+    if (!$isAdminPayloadViewer) {
+        $scopedRoleCaps = [];
+        foreach ($allRoleCaps as $capKey => $capSpec) {
+            $capRoles = array_map('strtolower', (array) ($capSpec['roles'] ?? []));
+            if ($effectiveViewerRole !== '' && in_array($effectiveViewerRole, $capRoles, true)) {
+                $scopedRoleCaps[$capKey] = $capSpec;
+            }
         }
-    } catch (Throwable $e) {}
+    }
 
     $eventDeptConfirmations = [];
     try {
@@ -4184,7 +4216,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         'currentUser' => $currentUser,
         'totpEnabled' => $totpEnabled,
         'reliefTokens' => $reliefTokens,
-        'roleCapabilities' => getRoleCapabilitiesSpec(),
+        'roleCapabilities' => $scopedRoleCaps,
         'rollCallSessions' => $rollCallSessions,
         'myPendingRollCall' => $myPendingRollCall,
         'eventCrewAssignments' => $eventCrewAssignments,

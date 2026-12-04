@@ -1801,13 +1801,17 @@ function renderBrandingHeadHtml(PDO $pdo): string
     $lines[] = '      --brand-text-align: ' . $align . ';';
     $lines[] = '      --app-text-align: ' . $align . ';';
     $lines[] = '    }';
-    $lines[] = '    body, button, input, select, textarea {';
+    $lines[] = '    html, body, button, input, select, option, textarea, th, td, h1, h2, h3, h4, h5, h6 {';
     $lines[] = '      font-family: var(--brand-font-family, var(--font-sans));';
     $lines[] = '    }';
     $lines[] = '    [data-theme="dark"] {';
     $lines[] = '      --brand-primary: ' . $darkPrimary . ';';
     $lines[] = '      --brand-accent: ' . $darkAccent . ';';
     $lines[] = '      --brand-purple: ' . $darkPrimary . ';';
+    $lines[] = '      --font-sans: ' . $fontStack . ';';
+    $lines[] = '      --font-marvel: ' . $fontStack . ';';
+    $lines[] = '      --font-mono: ' . $monoStack . ';';
+    $lines[] = '      --brand-font-family: ' . $fontStack . ';';
     $lines[] = '    }';
     $lines[] = '  </style>';
     $lines[] = '  <script>';

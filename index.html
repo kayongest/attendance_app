@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261128_v43" />
+  <link rel="stylesheet" href="styles.css?v=20261204_v46" />
 </head>
 
 <body>
@@ -4149,7 +4149,8 @@
                   →</button>
               </div>
             </div>
-            <div class="flow-explorer-pipeline" id="settings-dispatch-flow-diagram" style="margin-bottom:14px;"></div>
+            <div class="df-next-action-bar" id="settings-dispatch-flow-next-action" style="display: none;"></div>
+            <div class="flow-explorer-pipeline df-fork-pipeline" id="settings-dispatch-flow-diagram" style="margin-bottom:14px;"></div>
             <div class="flow-explorer-inspector is-dispatch-inspector" id="settings-dispatch-flow-inspector"
               style="margin-bottom:16px;"></div>
             <div id="dispatch-hierarchy-canvas" class="dispatch-tree-wrap"></div>
@@ -4790,19 +4791,21 @@
             <div class="flow-explorer-header">
               <div>
                 <h2 class="directory-title-18">Dispatch Flow</h2>
-                <p class="directory-desc">Click any operational tier node below to inspect live leadership, role
-                  permissions, sequential dispatch handoffs, and department readiness.</p>
+                <p class="directory-desc">Follow the parallel dispatch tracks from Command through Technical &amp;
+                  Support teams to Gate Readiness. Select any unlocked step to take action.</p>
               </div>
               <span class="status-badge status-badge-green-sm" id="dispatch-flow-active-event-pill">Live Command
                 Chain</span>
             </div>
 
-            <div class="flow-explorer-pipeline" id="dispatch-flow-diagram"></div>
+            <div class="df-next-action-bar" id="dispatch-flow-next-action" style="display: none;"></div>
+            <div class="flow-explorer-pipeline df-fork-pipeline" id="dispatch-flow-diagram"></div>
             <div class="flow-explorer-inspector is-dispatch-inspector" id="dispatch-flow-inspector"></div>
           </section>
 
-          <!-- Live 6-Department Hierarchy & Role Action Workbench -->
-          <section class="directory-card dispatch-pipeline-workbench-gap" style="padding: 20px;">
+          <!-- Live 6-Department Hierarchy & Role Action Workbench (Administrator Only) -->
+          <section class="directory-card dispatch-pipeline-workbench-gap" id="dispatch-workbench-section"
+            style="padding: 20px;">
             <div
               style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
@@ -7594,7 +7597,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261202_v44"></script>
+  <script src="app.js?v=20261204_v46"></script>
 </body>
 
 </html>
