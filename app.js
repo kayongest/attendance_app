@@ -140,6 +140,13 @@
     usersFilterTier: 'all',
     usersPage: 1,
     usersPerPage: 5,
+    selectedUserIds: new Set(),
+    lastFilteredUserIds: [],
+    bulkUploadRows: [],
+    bulkUploadFile: null,
+    bulkUploadLastImportedIds: [],
+    bulkEditGridRows: [],
+    bulkEditGridSearch: '',
 
     // Facilities & Checkpoints CRUD Manager
     stockManager: {
@@ -3118,17 +3125,29 @@
       }
     }
 
-    // 5. Control "Add New Team Member" button based on delegation matrix
+    // 5. Control "Add New Team Member", "Bulk Upload (Excel)", and "Bulk Edit" buttons based on delegation matrix
+    const canAddOrBulkEditUsers = canCurrentUserAddUser();
+    const isPersonnelSubtab = (state.usersViewMode || 'personnel') === 'personnel';
     const addUserBtn = document.getElementById('open-add-user-btn');
     if (addUserBtn) {
-      if (canCurrentUserAddUser()) {
+      if (canAddOrBulkEditUsers && isPersonnelSubtab) {
         addUserBtn.style.display = 'inline-flex';
         addUserBtn.disabled = false;
         addUserBtn.removeAttribute('title');
       } else {
         addUserBtn.style.display = 'none';
-        addUserBtn.disabled = true;
+        addUserBtn.disabled = !canAddOrBulkEditUsers;
       }
+    }
+    const bulkUploadBtn = document.getElementById('open-bulk-upload-users-btn');
+    if (bulkUploadBtn) {
+      bulkUploadBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'inline-flex' : 'none';
+      bulkUploadBtn.disabled = !canAddOrBulkEditUsers;
+    }
+    const bulkEditBtn = document.getElementById('open-bulk-edit-users-btn');
+    if (bulkEditBtn) {
+      bulkEditBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'inline-flex' : 'none';
+      bulkEditBtn.disabled = !canAddOrBulkEditUsers;
     }
 
     renderUsersDelegationBanner();
@@ -6778,6 +6797,8 @@
     const navView = document.getElementById('navigation-view-container');
     const owView = document.getElementById('overview-widgets-view-container');
     const addStaffBtn = document.getElementById('open-add-user-btn');
+    const bulkUploadTopBtn = document.getElementById('open-bulk-upload-users-btn');
+    const bulkEditTopBtn = document.getElementById('open-bulk-edit-users-btn');
     const addRoleBtn = document.getElementById('open-add-role-btn');
     const addTierTopBtn = document.getElementById('open-add-tier-top-btn');
     const addDeptTopBtn = document.getElementById('open-add-dept-top-btn');
@@ -6813,7 +6834,10 @@
     if (navView) navView.style.display = mode === 'navigation' ? 'block' : 'none';
     if (owView) owView.style.display = mode === 'overview-widgets' ? 'block' : 'none';
 
-    if (addStaffBtn) addStaffBtn.style.display = mode === 'personnel' ? 'inline-flex' : 'none';
+    const canManageUsers = canCurrentUserAddUser();
+    if (addStaffBtn) addStaffBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
+    if (bulkUploadTopBtn) bulkUploadTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
+    if (bulkEditTopBtn) bulkEditTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
     if (addRoleBtn) addRoleBtn.style.display = mode === 'roles' ? 'inline-flex' : 'none';
     if (addTierTopBtn) addTierTopBtn.style.display = mode === 'matrix' ? 'inline-flex' : 'none';
     if (addDeptTopBtn) addDeptTopBtn.style.display = mode === 'departments' ? 'inline-flex' : 'none';
@@ -16662,6 +16686,7 @@
       document.getElementById('role-modal-dept-select'),
       document.getElementById('filter-dept'),
       document.getElementById('user-modal-department'),
+      document.getElementById('user-modal-dept'),
       document.getElementById('reg-department'),
     ];
     const depts = (state.departments || []).map((d) => d.name).filter(Boolean);
@@ -16678,6 +16703,7 @@
         }
       });
     }
+    populateBulkDropdowns();
   }
 
   function renderUsersScreen() {
@@ -16740,15 +16766,28 @@
     if (tabMgmt) tabMgmt.textContent = String(mgmtCount);
     if (tabSusp) tabSusp.textContent = String(suspendedCount);
 
-    // Populate Department dropdown filter if not already populated or changed
+    // Keep Department dropdown filter synced with live departments & crew
     const deptFilterEl = document.getElementById('users-filter-dept');
-    if (deptFilterEl && deptFilterEl.options.length <= 1) {
-      uniqueDepts.sort().forEach((d) => {
-        const opt = document.createElement('option');
-        opt.value = d;
-        opt.textContent = d;
-        deptFilterEl.appendChild(opt);
+    if (deptFilterEl) {
+      const prevDeptFilter = state.usersFilterDept || deptFilterEl.value || 'all';
+      const allDeptNames = Array.from(new Set([
+        ...(state.departments || []).map((d) => d.name).filter(Boolean),
+        ...uniqueDepts,
+      ])).sort((a, b) => a.localeCompare(b));
+      let opts = '<option value="all">All Departments</option>';
+      opts += allDeptNames.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      deptFilterEl.innerHTML = opts;
+      deptFilterEl.value = Array.from(deptFilterEl.options).some((o) => o.value === prevDeptFilter) ? prevDeptFilter : 'all';
+    }
+
+    // Prune stale selected IDs no longer in state.crew
+    const validCrewIds = new Set(crew.map((c) => Number(c.id)));
+    if (state.selectedUserIds instanceof Set) {
+      Array.from(state.selectedUserIds).forEach((uid) => {
+        if (!validCrewIds.has(Number(uid))) state.selectedUserIds.delete(uid);
       });
+    } else {
+      state.selectedUserIds = new Set();
     }
 
     // Filtering
@@ -16775,6 +16814,8 @@
       return true;
     });
 
+    state.lastFilteredUserIds = filtered.map((c) => Number(c.id));
+
     // Pagination
     const totalItems = filtered.length;
     const perPage = state.usersPerPage || 5;
@@ -16786,6 +16827,7 @@
     const startIndex = (state.usersPage - 1) * perPage;
     const endIndex = Math.min(startIndex + perPage, totalItems);
     const pagedUsers = filtered.slice(startIndex, endIndex);
+    const canBulkEdit = canCurrentUserAddUser();
 
     // Render Table Rows
     if (pagedUsers.length === 0) {
@@ -16796,6 +16838,8 @@
       `;
     } else {
       rowsEl.innerHTML = pagedUsers.map((c) => {
+        const uidNum = Number(c.id);
+        const isSelected = canBulkEdit && state.selectedUserIds.has(uidNum);
         const isSusp = c.badge_status !== 'active' || Number(c.is_active) === 0;
         const statusBadge = isSusp
           ? `<span class="status-badge status-badge-red-sm">Suspended</span>`
@@ -16807,7 +16851,10 @@
           : `<div class="user-avatar-wrap">${escapeHtml(c.initials)}</div>`;
 
         return `
-          <div class="data-table-row" data-user-id="${c.id}" style="height: 64px;">
+          <div class="data-table-row ${isSelected ? 'is-bulk-selected' : ''}" data-user-id="${c.id}" style="height: 64px;">
+            <div class="col-user-select" style="width: 38px; display: flex; align-items: center; justify-content: center;">
+              ${canBulkEdit ? `<input type="checkbox" class="bulk-row-checkbox js-user-select-cb" data-user-id="${uidNum}" ${isSelected ? 'checked' : ''} aria-label="Select ${escapeHtml(c.full_name)}" />` : ''}
+            </div>
             <div class="col-user-personnel" style="flex: 1 0 240px; min-width: 0; display: flex; align-items: center; gap: 12px;">
               <div class="user-avatar-wrap" style="${c.profile_image_url ? 'padding: 0;' : ''}">
                 ${avatarHtml}
@@ -16852,6 +16899,8 @@
       }).join('');
     }
 
+    updateUsersBulkSelectionUi(pagedUsers.map((c) => Number(c.id)), filtered.length);
+
     // Pagination Footer
     const footerCount = document.getElementById('users-results-footer');
     if (footerCount) {
@@ -16884,6 +16933,704 @@
         </button>
       `;
       pageControls.innerHTML = pageHtml;
+    }
+  }
+
+  // =========================================================================
+  // BULK UPLOAD (EXCEL / CSV) & BULK EDIT DEPARTMENTS / ROLES
+  // =========================================================================
+  function getLiveDepartmentOptions(extraNames = []) {
+    const names = new Set();
+    (state.departments || []).forEach((d) => {
+      if (d && d.name && Number(d.is_active ?? 1) === 1) names.add(String(d.name).trim());
+    });
+    (state.crew || []).forEach((c) => {
+      if (c && c.department) names.add(String(c.department).trim());
+    });
+    (extraNames || []).forEach((n) => {
+      if (n && String(n).trim()) names.add(String(n).trim());
+    });
+    if (names.size === 0) {
+      ['Sound', 'Video', 'Lighting', 'Electrical', 'Rigging', 'Interpretation', 'Support Staff', 'Operations', 'Warehouse', 'Security', 'Logistics', 'Executive'].forEach((n) => names.add(n));
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }
+
+  function getPermittedRolesForBulk() {
+    const allRoles = Array.isArray(state.roles) && state.roles.length > 0
+      ? state.roles
+      : [
+          { role_key: 'technician', title: 'Technician', clearance_code: 'L2', department: 'Sound' },
+          { role_key: 'sound_engineer', title: 'Sound Engineer', clearance_code: 'L2', department: 'Sound' },
+          { role_key: 'lighting_tech', title: 'Lighting Technician', clearance_code: 'L2', department: 'Lighting' },
+          { role_key: 'video_director', title: 'Video Director', clearance_code: 'L2', department: 'Video' },
+          { role_key: 'rigging_lead', title: 'Rigging Lead', clearance_code: 'L2', department: 'Rigging' },
+          { role_key: 'support_staff', title: 'Support Staff', clearance_code: 'L1', department: 'Support Staff' },
+          { role_key: 'user', title: 'Venue Crew', clearance_code: 'L1', department: 'Operations' },
+          { role_key: 'security', title: 'Security Officer', clearance_code: 'L1', department: 'Security' },
+          { role_key: 'driver', title: 'Logistics Driver', clearance_code: 'L1', department: 'Logistics' },
+          { role_key: 'stock_controller', title: 'Gate Controller', clearance_code: 'L3', department: 'Warehouse' },
+          { role_key: 'stock_manager', title: 'Site Manager', clearance_code: 'L4', department: 'Warehouse' },
+          { role_key: 'tech_lead', title: 'Technical Lead', clearance_code: 'L4', department: 'Operations' },
+          { role_key: 'project_manager', title: 'Project Manager', clearance_code: 'L4', department: 'Operations' },
+          { role_key: 'admin', title: 'Administrator', clearance_code: 'L4', department: 'Executive' },
+        ];
+    const isAdmin = isCurrentUserAdmin();
+    if (isAdmin) return allRoles;
+    const callerRole = (state.currentUser?.role || '').toLowerCase();
+    const isStockMgr = callerRole === 'stock_manager';
+    const isTech = callerRole === 'tech_lead';
+    const isSecMgr = callerRole === 'security_manager';
+    const restrictedForStock = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'security_manager', 'stock_manager'];
+    const restrictedForTech = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'security_manager', 'stock_manager'];
+    const restrictedForSec = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'];
+
+    return allRoles.filter((r) => {
+      const rk = String(r.role_key || '').toLowerCase();
+      const clr = String(r.clearance_code || r.clearance_level || 'L2').toUpperCase();
+      if (isStockMgr) {
+        if (restrictedForStock.includes(rk)) return false;
+        return clr.startsWith('L1') || clr.startsWith('L2') || (rk === 'stock_controller' && clr.startsWith('L3'));
+      }
+      if (isTech) {
+        if (restrictedForTech.includes(rk)) return false;
+        return clr.startsWith('L1') || clr.startsWith('L2');
+      }
+      if (isSecMgr) {
+        if (restrictedForSec.includes(rk)) return false;
+        return clr.startsWith('L1') || clr.startsWith('L2');
+      }
+      return true;
+    });
+  }
+
+  function findRoleMetaByKey(roleKey) {
+    const rk = String(roleKey || '').toLowerCase();
+    return (state.roles || []).find((r) => String(r.role_key || '').toLowerCase() === rk) || null;
+  }
+
+  function populateBulkDropdowns() {
+    const depts = getLiveDepartmentOptions();
+    const roles = getPermittedRolesForBulk();
+
+    const deptSpecs = [
+      { id: 'users-bulk-dept-select', blank: '— Keep Department —', blankVal: '' },
+      { id: 'bulk-default-dept', blank: "Use Role's Default Department", blankVal: '__role_default__' },
+      { id: 'bulk-preview-fill-dept', blank: '— Department —', blankVal: '' },
+      { id: 'bulk-grid-fill-dept', blank: '— Keep Department —', blankVal: '' },
+    ];
+    deptSpecs.forEach(({ id, blank, blankVal }) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cur = el.value;
+      el.innerHTML = `<option value="${escapeHtml(blankVal)}">${escapeHtml(blank)}</option>`
+        + depts.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      if (cur && Array.from(el.options).some((o) => o.value === cur)) {
+        el.value = cur;
+      }
+    });
+
+    const roleSpecs = [
+      { id: 'users-bulk-role-select', blank: '— Keep Role —' },
+      { id: 'bulk-default-role', blank: null },
+      { id: 'bulk-preview-fill-role', blank: '— Role —' },
+      { id: 'bulk-grid-fill-role', blank: '— Keep Role —' },
+    ];
+    roleSpecs.forEach(({ id, blank }) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cur = el.value;
+      let html = blank ? `<option value="">${escapeHtml(blank)}</option>` : '';
+      html += roles.map((r) => `<option value="${escapeHtml(r.role_key)}">${escapeHtml(r.title)} (${escapeHtml(r.clearance_code || 'L2')})</option>`).join('');
+      el.innerHTML = html;
+      if (cur && Array.from(el.options).some((o) => o.value === cur)) {
+        el.value = cur;
+      } else if (!blank && Array.from(el.options).some((o) => o.value === 'technician')) {
+        el.value = 'technician';
+      }
+    });
+  }
+
+  function updateUsersBulkSelectionUi(visiblePageIds = [], totalFilteredCount = 0) {
+    const canBulk = canCurrentUserAddUser();
+    const bar = document.getElementById('users-bulk-action-bar');
+    const selectAllCb = document.getElementById('users-select-all-page');
+    const countPill = document.getElementById('users-bulk-selected-count');
+    const selFilteredBtn = document.getElementById('users-bulk-select-all-filtered');
+
+    if (selectAllCb) {
+      if (!canBulk || visiblePageIds.length === 0) {
+        selectAllCb.checked = false;
+        selectAllCb.indeterminate = false;
+        selectAllCb.disabled = !canBulk;
+      } else {
+        selectAllCb.disabled = false;
+        const selectedOnPage = visiblePageIds.filter((id) => state.selectedUserIds.has(id)).length;
+        selectAllCb.checked = selectedOnPage === visiblePageIds.length;
+        selectAllCb.indeterminate = selectedOnPage > 0 && selectedOnPage < visiblePageIds.length;
+      }
+    }
+
+    const selCount = state.selectedUserIds.size;
+    if (bar) {
+      bar.style.display = (canBulk && selCount > 0) ? 'flex' : 'none';
+    }
+    if (countPill) {
+      countPill.textContent = `${selCount} selected`;
+    }
+    if (selFilteredBtn) {
+      const filtCount = totalFilteredCount || state.lastFilteredUserIds.length;
+      selFilteredBtn.textContent = `Select all ${filtCount} filtered`;
+      selFilteredBtn.style.display = filtCount > selCount ? 'inline-block' : 'none';
+    }
+  }
+
+  function openBulkUploadModal() {
+    if (!canCurrentUserAddUser()) {
+      showToast('Permission denied: Only Administrators, Site Managers, or Tech Leads can bulk upload users.', 'error');
+      return;
+    }
+    populateBulkDropdowns();
+    state.bulkUploadRows = [];
+    state.bulkUploadFile = null;
+    state.bulkUploadLastImportedIds = [];
+
+    const fileInput = document.getElementById('bulk-users-file-input');
+    if (fileInput) fileInput.value = '';
+    const promptEl = document.getElementById('bulk-dropzone-prompt');
+    const selEl = document.getElementById('bulk-dropzone-selected');
+    const prevSec = document.getElementById('bulk-preview-section');
+    const resBox = document.getElementById('bulk-import-result-box');
+    const confirmBtn = document.getElementById('bulk-confirm-import-btn');
+    const gotoEditBtn = document.getElementById('bulk-goto-edit-imported-btn');
+
+    if (promptEl) promptEl.style.display = 'block';
+    if (selEl) selEl.style.display = 'none';
+    if (prevSec) prevSec.style.display = 'none';
+    if (resBox) {
+      resBox.style.display = 'none';
+      resBox.innerHTML = '';
+    }
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Import Users';
+    }
+    if (gotoEditBtn) gotoEditBtn.style.display = 'none';
+
+    document.getElementById('bulk-upload-users-modal')?.classList.add('open');
+  }
+
+  async function handleBulkUploadFile(file) {
+    if (!file) return;
+    state.bulkUploadFile = file;
+
+    const promptEl = document.getElementById('bulk-dropzone-prompt');
+    const selEl = document.getElementById('bulk-dropzone-selected');
+    const fnameEl = document.getElementById('bulk-selected-filename');
+    const metaEl = document.getElementById('bulk-selected-meta');
+    const resBox = document.getElementById('bulk-import-result-box');
+    const gotoEditBtn = document.getElementById('bulk-goto-edit-imported-btn');
+
+    if (promptEl) promptEl.style.display = 'none';
+    if (selEl) selEl.style.display = 'flex';
+    if (fnameEl) fnameEl.textContent = file.name;
+    if (metaEl) metaEl.textContent = `Parsing ${(file.size / 1024).toFixed(1)} KB spreadsheet...`;
+    if (resBox) resBox.style.display = 'none';
+    if (gotoEditBtn) gotoEditBtn.style.display = 'none';
+
+    const fd = new FormData();
+    fd.append('spreadsheet', file);
+    fd.append('default_role', document.getElementById('bulk-default-role')?.value || 'technician');
+    fd.append('default_department', document.getElementById('bulk-default-dept')?.value || '__role_default__');
+    fd.append('duplicate_mode', document.getElementById('bulk-duplicate-mode')?.value || 'skip');
+
+    try {
+      const res = await fetch('api.php?action=bulk_preview_users', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!data || !data.ok) {
+        if (metaEl) metaEl.textContent = data?.error || 'Could not parse spreadsheet.';
+        showToast(data?.error || 'Failed to read Excel file.', 'error');
+        state.bulkUploadRows = [];
+        document.getElementById('bulk-preview-section').style.display = 'none';
+        const confirmBtn = document.getElementById('bulk-confirm-import-btn');
+        if (confirmBtn) confirmBtn.disabled = true;
+        return;
+      }
+
+      state.bulkUploadRows = Array.isArray(data.rows) ? data.rows : [];
+      if (metaEl) {
+        metaEl.textContent = `${state.bulkUploadRows.length} rows detected · Columns: ${(data.detected_columns || []).join(', ')}`;
+      }
+      renderBulkPreviewTable();
+    } catch (err) {
+      if (metaEl) metaEl.textContent = 'Network error while parsing file.';
+      showToast('Network error while uploading spreadsheet.', 'error');
+    }
+  }
+
+  function renderBulkPreviewTable() {
+    const prevSec = document.getElementById('bulk-preview-section');
+    const summaryEl = document.getElementById('bulk-preview-summary');
+    const tbody = document.getElementById('bulk-preview-tbody');
+    const confirmBtn = document.getElementById('bulk-confirm-import-btn');
+    if (!prevSec || !tbody) return;
+
+    const rows = state.bulkUploadRows || [];
+    if (rows.length === 0) {
+      prevSec.style.display = 'none';
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+    prevSec.style.display = 'block';
+
+    const extraDepts = rows.map((r) => r.department).filter(Boolean);
+    const deptOpts = getLiveDepartmentOptions(extraDepts);
+    const roleOpts = getPermittedRolesForBulk();
+
+    let checkedCount = 0;
+    let createCnt = 0;
+    let updateCnt = 0;
+    let skipCnt = 0;
+    let errCnt = 0;
+
+    rows.forEach((r) => {
+      if (r.action_type === 'error') errCnt++;
+      else if (r.action_type === 'skip') skipCnt++;
+      else if (r.action_type === 'update') updateCnt++;
+      else createCnt++;
+      if (r.include && r.action_type !== 'error') checkedCount++;
+    });
+
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <span class="bulk-stat-chip">Total: ${rows.length}</span>
+        <span class="bulk-stat-chip is-green">New: ${createCnt}</span>
+        ${updateCnt > 0 ? `<span class="bulk-stat-chip is-blue">Update: ${updateCnt}</span>` : ''}
+        ${skipCnt > 0 ? `<span class="bulk-stat-chip is-amber">Skip: ${skipCnt}</span>` : ''}
+        ${errCnt > 0 ? `<span class="bulk-stat-chip is-red">Errors: ${errCnt}</span>` : ''}
+        <span class="bulk-stat-chip is-blue" style="margin-left: auto;">Checked to import: ${checkedCount}</span>
+      `;
+    }
+
+    tbody.innerHTML = rows.map((r, idx) => {
+      const hasErr = r.action_type === 'error' || (Array.isArray(r.errors) && r.errors.length > 0);
+      const badgeHtml = r.action_type === 'error'
+        ? '<span class="status-badge status-badge-red-sm">Error</span>'
+        : r.action_type === 'update'
+          ? '<span class="status-badge status-badge-blue-sm">Update</span>'
+          : r.action_type === 'skip'
+            ? '<span class="status-badge status-badge-amber-sm">Skip</span>'
+            : '<span class="status-badge status-badge-green-sm">New</span>';
+
+      const notes = [
+        ...(Array.isArray(r.errors) ? r.errors.map((m) => `<div style="color:#dc2626;font-weight:600;">• ${escapeHtml(m)}</div>`) : []),
+        ...(Array.isArray(r.warnings) ? r.warnings.map((m) => `<div style="color:var(--text-secondary);">• ${escapeHtml(m)}</div>`) : []),
+      ].join('');
+
+      const deptSelectHtml = deptOpts.map((d) =>
+        `<option value="${escapeHtml(d)}" ${d === r.department ? 'selected' : ''}>${escapeHtml(d)}</option>`
+      ).join('');
+      const roleSelectHtml = roleOpts.map((rl) =>
+        `<option value="${escapeHtml(rl.role_key)}" ${rl.role_key === r.role ? 'selected' : ''}>${escapeHtml(rl.title)} (${escapeHtml(rl.clearance_code || 'L2')})</option>`
+      ).join('');
+
+      return `
+        <tr class="${hasErr ? 'is-error-row' : ''}" data-preview-idx="${idx}">
+          <td style="text-align: center;">
+            <input type="checkbox" class="bulk-row-checkbox js-bulk-preview-cb" data-idx="${idx}"
+              ${r.include && !hasErr ? 'checked' : ''} ${hasErr ? 'disabled' : ''} />
+          </td>
+          <td style="color: var(--text-muted); font-weight: 600;">#${escapeHtml(String(r.excel_row))}</td>
+          <td>
+            <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(r.full_name || '(Missing Name)')}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">
+              @${escapeHtml(r.username || 'auto')}${r.email ? ' · ' + escapeHtml(r.email) : ''}${r.phone ? ' · ' + escapeHtml(r.phone) : ''}
+            </div>
+          </td>
+          <td>
+            <select class="bulk-cell-select js-bulk-preview-dept" data-idx="${idx}" ${hasErr ? 'disabled' : ''}>
+              ${deptSelectHtml}
+            </select>
+          </td>
+          <td>
+            <select class="bulk-cell-select js-bulk-preview-role" data-idx="${idx}" ${hasErr ? 'disabled' : ''}>
+              ${roleSelectHtml}
+            </select>
+          </td>
+          <td>
+            <div style="margin-bottom: 3px;">${badgeHtml} <span style="font-size: 10.5px; color: var(--text-muted);">${escapeHtml(r.clearance_code || 'L2')}</span></div>
+            <div style="font-size: 11px; line-height: 1.35;">${notes || '<span style="color:#16a34a;">Ready</span>'}</div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    const checkAllEl = document.getElementById('bulk-preview-check-all');
+    if (checkAllEl) {
+      const selectable = rows.filter((r) => r.action_type !== 'error');
+      const selected = selectable.filter((r) => r.include);
+      checkAllEl.checked = selectable.length > 0 && selected.length === selectable.length;
+      checkAllEl.indeterminate = selected.length > 0 && selected.length < selectable.length;
+    }
+
+    if (confirmBtn) {
+      confirmBtn.disabled = checkedCount === 0;
+      confirmBtn.textContent = checkedCount > 0 ? `Import ${checkedCount} ${checkedCount === 1 ? 'User' : 'Users'}` : 'Import Users';
+    }
+  }
+
+  async function submitBulkImport() {
+    const selectedRows = (state.bulkUploadRows || []).filter((r) => r.include && r.action_type !== 'error');
+    if (selectedRows.length === 0) {
+      showToast('Select at least one valid row to import.', 'error');
+      return;
+    }
+    const defaultPassword = (document.getElementById('bulk-default-password')?.value || '').trim();
+    const needsDefaultPass = selectedRows.some((r) => r.action_type === 'create' && (!r.password || r.password.length < 6));
+    if (needsDefaultPass && defaultPassword.length < 6) {
+      showToast('Please enter a Default Initial Password of at least 6 characters.', 'error');
+      document.getElementById('bulk-default-password')?.focus();
+      return;
+    }
+
+    const confirmBtn = document.getElementById('bulk-confirm-import-btn');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Importing...';
+    }
+
+    try {
+      const res = await fetch('api.php?action=bulk_import_users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_import_users',
+          default_password: defaultPassword,
+          default_role: document.getElementById('bulk-default-role')?.value || 'technician',
+          default_department: document.getElementById('bulk-default-dept')?.value || '__role_default__',
+          duplicate_mode: document.getElementById('bulk-duplicate-mode')?.value || 'skip',
+          rows: selectedRows,
+        }),
+      });
+      const data = await res.json();
+      const resBox = document.getElementById('bulk-import-result-box');
+      const gotoEditBtn = document.getElementById('bulk-goto-edit-imported-btn');
+
+      if (data && data.payload) {
+        applyBootstrapPayload(data.payload, false);
+      }
+
+      const importedIds = Array.isArray(data?.imported_ids) ? data.imported_ids.map((n) => Number(n)) : [];
+      state.bulkUploadLastImportedIds = importedIds;
+
+      if (resBox) {
+        const hasErrs = (data?.error_count || 0) > 0;
+        resBox.className = 'bulk-result-box' + (hasErrs ? ' has-errors' : '');
+        const errHtml = Array.isArray(data?.errors) && data.errors.length > 0
+          ? `<div style="margin-top:6px;color:#b91c1c;"><strong>Row issues:</strong><br/>${data.errors.map((e) => '• ' + escapeHtml(e)).join('<br/>')}</div>`
+          : '';
+        const skipHtml = Array.isArray(data?.skipped) && data.skipped.length > 0
+          ? `<div style="margin-top:6px;color:var(--text-secondary);"><strong>Skipped:</strong> ${data.skipped.length} existing row(s)</div>`
+          : '';
+        resBox.innerHTML = `
+          <div style="font-weight: 700; font-size: 13px;">${escapeHtml(data?.message || 'Bulk import completed.')}</div>
+          ${importedIds.length > 0 ? '<div style="margin-top: 4px; color: var(--text-secondary);">Click <strong>Bulk Edit Imported Users &rarr;</strong> below to fine-tune Departments &amp; Roles for these accounts in one table.</div>' : ''}
+          ${skipHtml}
+          ${errHtml}
+        `;
+        resBox.style.display = 'block';
+      }
+
+      if (gotoEditBtn) {
+        if (importedIds.length > 0) {
+          gotoEditBtn.style.display = 'inline-flex';
+          gotoEditBtn.textContent = `Bulk Edit Imported Users (${importedIds.length}) →`;
+        } else {
+          gotoEditBtn.style.display = 'none';
+        }
+      }
+
+      if (data && data.ok) {
+        showToast(data.message || 'Users imported successfully.');
+        if (importedIds.length > 0) {
+          state.selectedUserIds = new Set(importedIds);
+          renderUsersScreen();
+        }
+      } else {
+        showToast(data?.error || data?.message || 'Import finished with errors.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error during bulk import.', 'error');
+    } finally {
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        const cnt = (state.bulkUploadRows || []).filter((r) => r.include && r.action_type !== 'error').length;
+        confirmBtn.textContent = cnt > 0 ? `Import ${cnt} ${cnt === 1 ? 'User' : 'Users'}` : 'Import Users';
+      }
+    }
+  }
+
+  async function applyQuickBulkUpdate() {
+    const ids = Array.from(state.selectedUserIds || []);
+    if (ids.length === 0) {
+      showToast('Select at least one personnel record first.', 'error');
+      return;
+    }
+    const dept = (document.getElementById('users-bulk-dept-select')?.value || '').trim();
+    const role = (document.getElementById('users-bulk-role-select')?.value || '').trim();
+    const syncClearance = Boolean(document.getElementById('users-bulk-sync-clearance')?.checked ?? true);
+
+    if (!dept && !role) {
+      showToast('Pick a Department and/or Role to apply to the selected users.', 'error');
+      return;
+    }
+
+    const applyBtn = document.getElementById('users-bulk-apply-btn');
+    if (applyBtn) {
+      applyBtn.disabled = true;
+      applyBtn.textContent = 'Applying...';
+    }
+
+    try {
+      const res = await fetch('api.php?action=bulk_update_users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_update_users',
+          mode: 'batch',
+          user_ids: ids,
+          department: dept,
+          role: role,
+          sync_clearance: syncClearance,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.payload) {
+        applyBootstrapPayload(data.payload, false);
+      }
+      if (data && data.ok) {
+        const errSuffix = Array.isArray(data.errors) && data.errors.length > 0
+          ? ` (${data.errors.length} skipped: ${data.errors[0]})`
+          : '';
+        showToast((data.message || `Updated ${ids.length} personnel.`) + errSuffix);
+        const deptEl = document.getElementById('users-bulk-dept-select');
+        const roleEl = document.getElementById('users-bulk-role-select');
+        if (deptEl) deptEl.value = '';
+        if (roleEl) roleEl.value = '';
+      } else {
+        showToast(data?.error || data?.message || 'Bulk update failed.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error applying bulk update.', 'error');
+    } finally {
+      if (applyBtn) {
+        applyBtn.disabled = false;
+        applyBtn.textContent = 'Apply to Selected';
+      }
+    }
+  }
+
+  function openBulkEditGridModal(targetIds = null) {
+    if (!canCurrentUserAddUser()) {
+      showToast('Permission denied: Only Administrators, Site Managers, or Tech Leads can bulk edit personnel.', 'error');
+      return;
+    }
+    populateBulkDropdowns();
+
+    let idList = [];
+    if (Array.isArray(targetIds) && targetIds.length > 0) {
+      idList = targetIds.map((n) => Number(n));
+    } else if (state.selectedUserIds && state.selectedUserIds.size > 0) {
+      idList = Array.from(state.selectedUserIds);
+    } else if (Array.isArray(state.lastFilteredUserIds) && state.lastFilteredUserIds.length > 0) {
+      idList = [...state.lastFilteredUserIds];
+    } else {
+      idList = (state.crew || []).map((c) => Number(c.id));
+    }
+
+    const idSet = new Set(idList);
+    const crewMap = new Map((state.crew || []).map((c) => [Number(c.id), c]));
+    state.bulkEditGridRows = idList
+      .map((uid) => crewMap.get(uid))
+      .filter(Boolean)
+      .map((c) => ({
+        id: Number(c.id),
+        full_name: c.full_name || '',
+        username: c.username || '',
+        badge_code: c.badge_code || '',
+        orig_department: c.department || 'Operations',
+        orig_role: String(c.role || 'technician').toLowerCase(),
+        orig_status: (c.badge_status !== 'active' || Number(c.is_active) === 0) ? 'suspended' : 'active',
+        orig_clearance_code: c.clearance_code || 'L2',
+        department: c.department || 'Operations',
+        role: String(c.role || 'technician').toLowerCase(),
+        badge_status: (c.badge_status !== 'active' || Number(c.is_active) === 0) ? 'suspended' : 'active',
+      }));
+
+    if (state.bulkEditGridRows.length === 0) {
+      showToast('No personnel records available to edit.', 'error');
+      return;
+    }
+
+    state.bulkEditGridSearch = '';
+    const searchEl = document.getElementById('bulk-grid-search-input');
+    if (searchEl) searchEl.value = '';
+    const fillDept = document.getElementById('bulk-grid-fill-dept');
+    const fillRole = document.getElementById('bulk-grid-fill-role');
+    if (fillDept) fillDept.value = '';
+    if (fillRole) fillRole.value = '';
+
+    const pill = document.getElementById('bulk-edit-modal-count-pill');
+    if (pill) pill.textContent = `${state.bulkEditGridRows.length} ${state.bulkEditGridRows.length === 1 ? 'User' : 'Users'}`;
+
+    renderBulkEditGridTable();
+    document.getElementById('bulk-edit-users-modal')?.classList.add('open');
+  }
+
+  function renderBulkEditGridTable() {
+    const tbody = document.getElementById('bulk-edit-grid-tbody');
+    const summaryEl = document.getElementById('bulk-grid-dirty-summary');
+    const saveBtn = document.getElementById('bulk-grid-save-btn');
+    if (!tbody) return;
+
+    const rows = state.bulkEditGridRows || [];
+    const syncClr = Boolean(document.getElementById('bulk-grid-sync-clearance')?.checked ?? true);
+    const q = (state.bulkEditGridSearch || '').toLowerCase().trim();
+    const extraDepts = rows.map((r) => r.department).filter(Boolean);
+    const deptOpts = getLiveDepartmentOptions(extraDepts);
+    const permittedRoles = getPermittedRolesForBulk();
+    const permittedRoleKeys = new Set(permittedRoles.map((r) => String(r.role_key).toLowerCase()));
+
+    const dirtyRows = rows.filter((r) =>
+      r.department !== r.orig_department || r.role !== r.orig_role || r.badge_status !== r.orig_status
+    );
+
+    if (summaryEl) {
+      summaryEl.textContent = `${dirtyRows.length} of ${rows.length} users modified`;
+      summaryEl.style.color = dirtyRows.length > 0 ? 'var(--brand-primary, #4f46e5)' : 'var(--text-secondary)';
+    }
+    if (saveBtn) {
+      saveBtn.disabled = dirtyRows.length === 0;
+      saveBtn.textContent = dirtyRows.length > 0 ? `Save ${dirtyRows.length} ${dirtyRows.length === 1 ? 'Change' : 'Changes'}` : 'Save All Changes';
+    }
+
+    const visible = rows.filter((r) => {
+      if (!q) return true;
+      return `${r.full_name} ${r.username} ${r.badge_code} ${r.department} ${r.role}`.toLowerCase().includes(q);
+    });
+
+    if (visible.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-secondary);">No listed users match your filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = visible.map((r) => {
+      const isDirty = r.department !== r.orig_department || r.role !== r.orig_role || r.badge_status !== r.orig_status;
+      const roleMeta = findRoleMetaByKey(r.role);
+      const previewClr = (syncClr && roleMeta && roleMeta.clearance_code) ? roleMeta.clearance_code : r.orig_clearance_code;
+
+      const deptSelectOpts = deptOpts.map((d) =>
+        `<option value="${escapeHtml(d)}" ${d === r.department ? 'selected' : ''}>${escapeHtml(d)}</option>`
+      ).join('');
+
+      let roleSelectOpts = '';
+      if (!permittedRoleKeys.has(r.role)) {
+        const curLabel = roleMeta ? `${roleMeta.title} (${roleMeta.clearance_code || r.orig_clearance_code})` : r.role;
+        roleSelectOpts += `<option value="${escapeHtml(r.role)}" selected>${escapeHtml(curLabel)} (Current)</option>`;
+      }
+      roleSelectOpts += permittedRoles.map((rl) =>
+        `<option value="${escapeHtml(rl.role_key)}" ${String(rl.role_key).toLowerCase() === r.role ? 'selected' : ''}>${escapeHtml(rl.title)} (${escapeHtml(rl.clearance_code || 'L2')})</option>`
+      ).join('');
+
+      return `
+        <tr class="${isDirty ? 'is-dirty' : ''}" data-grid-uid="${r.id}">
+          <td>
+            <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(r.full_name)}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">@${escapeHtml(r.username)} · ${escapeHtml(r.badge_code)}</div>
+          </td>
+          <td>
+            <select class="bulk-cell-select js-bulk-grid-dept" data-uid="${r.id}">
+              ${deptSelectOpts}
+            </select>
+          </td>
+          <td>
+            <select class="bulk-cell-select js-bulk-grid-role" data-uid="${r.id}">
+              ${roleSelectOpts}
+            </select>
+          </td>
+          <td>
+            <span class="tier-pill-soft ${escapeHtml(previewClr)}" style="font-size: 11px;">
+              <span class="tier-code-badge tier-code-${escapeHtml(previewClr)}">${escapeHtml(previewClr)}</span>
+              <span>${r.role !== r.orig_role && syncClr ? 'Auto' : 'Current'}</span>
+            </span>
+          </td>
+          <td>
+            <select class="bulk-cell-select js-bulk-grid-status" data-uid="${r.id}">
+              <option value="active" ${r.badge_status === 'active' ? 'selected' : ''}>Active</option>
+              <option value="suspended" ${r.badge_status === 'suspended' ? 'selected' : ''}>Suspended</option>
+            </select>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function saveBulkEditGridChanges() {
+    const syncClearance = Boolean(document.getElementById('bulk-grid-sync-clearance')?.checked ?? true);
+    const dirty = (state.bulkEditGridRows || []).filter((r) =>
+      r.department !== r.orig_department || r.role !== r.orig_role || r.badge_status !== r.orig_status
+    );
+    if (dirty.length === 0) {
+      showToast('No changes to save.');
+      return;
+    }
+
+    const saveBtn = document.getElementById('bulk-grid-save-btn');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+    }
+
+    try {
+      const res = await fetch('api.php?action=bulk_update_users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_update_users',
+          mode: 'rows',
+          sync_clearance: syncClearance,
+          updates: dirty.map((r) => ({
+            id: r.id,
+            department: r.department,
+            role: r.role,
+            badge_status: r.badge_status,
+            sync_clearance: syncClearance,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (data && data.payload) {
+        applyBootstrapPayload(data.payload, false);
+      }
+      if (data && data.ok) {
+        const errSuffix = Array.isArray(data.errors) && data.errors.length > 0
+          ? ` (${data.errors.length} skipped: ${data.errors[0]})`
+          : '';
+        showToast((data.message || `Saved ${dirty.length} personnel updates.`) + errSuffix);
+        document.getElementById('bulk-edit-users-modal')?.classList.remove('open');
+      } else {
+        showToast(data?.error || data?.message || 'Failed to save bulk edits.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error saving bulk edits.', 'error');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        renderBulkEditGridTable();
+      }
     }
   }
 
@@ -23860,6 +24607,258 @@
     if (userExportBtn) {
       userExportBtn.addEventListener('click', () => exportUsersCsv());
     }
+
+    // Per-page selector for Personnel Directory
+    const usersPerPageSel = document.getElementById('users-per-page-select');
+    if (usersPerPageSel) {
+      usersPerPageSel.value = String(state.usersPerPage || 5);
+      usersPerPageSel.addEventListener('change', (e) => {
+        state.usersPerPage = Math.max(5, Number(e.target.value) || 5);
+        state.usersPage = 1;
+        renderUsersScreen();
+      });
+    }
+
+    // Bulk Upload (Excel) & Bulk Edit Departments / Roles event listeners
+    document.getElementById('open-bulk-upload-users-btn')?.addEventListener('click', () => openBulkUploadModal());
+    document.getElementById('open-bulk-edit-users-btn')?.addEventListener('click', () => openBulkEditGridModal());
+    document.getElementById('users-bulk-open-grid-btn')?.addEventListener('click', () => openBulkEditGridModal(Array.from(state.selectedUserIds || [])));
+    document.getElementById('users-bulk-apply-btn')?.addEventListener('click', () => applyQuickBulkUpdate());
+
+    document.getElementById('users-select-all-page')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      document.querySelectorAll('#users-table-rows .js-user-select-cb').forEach((cb) => {
+        const uid = Number(cb.getAttribute('data-user-id'));
+        if (!uid) return;
+        if (checked) state.selectedUserIds.add(uid);
+        else state.selectedUserIds.delete(uid);
+      });
+      renderUsersScreen();
+    });
+
+    document.getElementById('users-table-rows')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('.js-user-select-cb');
+      if (!cb) return;
+      const uid = Number(cb.getAttribute('data-user-id'));
+      if (!uid) return;
+      if (cb.checked) state.selectedUserIds.add(uid);
+      else state.selectedUserIds.delete(uid);
+      const rowEl = cb.closest('.data-table-row');
+      if (rowEl) rowEl.classList.toggle('is-bulk-selected', cb.checked);
+      const visibleIds = Array.from(document.querySelectorAll('#users-table-rows .js-user-select-cb'))
+        .map((el) => Number(el.getAttribute('data-user-id')))
+        .filter(Boolean);
+      updateUsersBulkSelectionUi(visibleIds, state.lastFilteredUserIds.length);
+    });
+
+    document.getElementById('users-bulk-select-all-filtered')?.addEventListener('click', () => {
+      (state.lastFilteredUserIds || []).forEach((id) => state.selectedUserIds.add(Number(id)));
+      renderUsersScreen();
+    });
+
+    document.getElementById('users-bulk-clear-selection')?.addEventListener('click', () => {
+      state.selectedUserIds.clear();
+      renderUsersScreen();
+    });
+
+    // Bulk Upload Modal interactions
+    document.getElementById('close-bulk-upload-modal')?.addEventListener('click', () => {
+      document.getElementById('bulk-upload-users-modal')?.classList.remove('open');
+    });
+
+    const bulkDropzone = document.getElementById('bulk-file-dropzone');
+    const bulkFileInput = document.getElementById('bulk-users-file-input');
+    if (bulkDropzone && bulkFileInput) {
+      bulkDropzone.addEventListener('click', (e) => {
+        if (e.target.closest('#bulk-change-file-btn')) return;
+        bulkFileInput.click();
+      });
+      bulkDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        bulkDropzone.classList.add('is-dragover');
+      });
+      bulkDropzone.addEventListener('dragleave', () => {
+        bulkDropzone.classList.remove('is-dragover');
+      });
+      bulkDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        bulkDropzone.classList.remove('is-dragover');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleBulkUploadFile(file);
+      });
+      bulkFileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleBulkUploadFile(file);
+      });
+    }
+
+    document.getElementById('bulk-change-file-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (bulkFileInput) {
+        bulkFileInput.value = '';
+        bulkFileInput.click();
+      }
+    });
+
+    // Re-parse uploaded file automatically if import defaults change
+    ['bulk-default-dept', 'bulk-default-role', 'bulk-duplicate-mode'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        if (state.bulkUploadFile) {
+          handleBulkUploadFile(state.bulkUploadFile);
+        }
+      });
+    });
+
+    document.getElementById('bulk-preview-check-all')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      (state.bulkUploadRows || []).forEach((r) => {
+        if (r.action_type !== 'error') r.include = checked;
+      });
+      renderBulkPreviewTable();
+    });
+
+    document.getElementById('bulk-preview-tbody')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('.js-bulk-preview-cb');
+      if (cb) {
+        const idx = Number(cb.getAttribute('data-idx'));
+        if (state.bulkUploadRows[idx]) {
+          state.bulkUploadRows[idx].include = cb.checked;
+          renderBulkPreviewTable();
+        }
+        return;
+      }
+      const deptSel = e.target.closest('.js-bulk-preview-dept');
+      if (deptSel) {
+        const idx = Number(deptSel.getAttribute('data-idx'));
+        if (state.bulkUploadRows[idx]) {
+          state.bulkUploadRows[idx].department = deptSel.value;
+        }
+        return;
+      }
+      const roleSel = e.target.closest('.js-bulk-preview-role');
+      if (roleSel) {
+        const idx = Number(roleSel.getAttribute('data-idx'));
+        if (state.bulkUploadRows[idx]) {
+          state.bulkUploadRows[idx].role = roleSel.value;
+          const rMeta = findRoleMetaByKey(roleSel.value);
+          if (rMeta) {
+            state.bulkUploadRows[idx].role_title = rMeta.title;
+            state.bulkUploadRows[idx].clearance_code = rMeta.clearance_code || 'L2';
+            state.bulkUploadRows[idx].clearance_level = rMeta.clearance_level || 'L2_TECH_STAGE';
+          }
+          renderBulkPreviewTable();
+        }
+      }
+    });
+
+    document.getElementById('bulk-preview-fill-apply-btn')?.addEventListener('click', () => {
+      const deptVal = (document.getElementById('bulk-preview-fill-dept')?.value || '').trim();
+      const roleVal = (document.getElementById('bulk-preview-fill-role')?.value || '').trim();
+      if (!deptVal && !roleVal) {
+        showToast('Pick a Department and/or Role to fill into checked preview rows.', 'error');
+        return;
+      }
+      const rMeta = roleVal ? findRoleMetaByKey(roleVal) : null;
+      (state.bulkUploadRows || []).forEach((r) => {
+        if (!r.include || r.action_type === 'error') return;
+        if (deptVal) r.department = deptVal;
+        if (roleVal) {
+          r.role = roleVal;
+          if (rMeta) {
+            r.role_title = rMeta.title;
+            r.clearance_code = rMeta.clearance_code || 'L2';
+            r.clearance_level = rMeta.clearance_level || 'L2_TECH_STAGE';
+          }
+        }
+      });
+      renderBulkPreviewTable();
+      showToast('Updated checked preview rows.');
+    });
+
+    document.getElementById('bulk-confirm-import-btn')?.addEventListener('click', () => submitBulkImport());
+    document.getElementById('bulk-goto-edit-imported-btn')?.addEventListener('click', () => {
+      document.getElementById('bulk-upload-users-modal')?.classList.remove('open');
+      openBulkEditGridModal(state.bulkUploadLastImportedIds);
+    });
+
+    // Bulk Edit Grid Modal interactions
+    document.getElementById('close-bulk-edit-modal')?.addEventListener('click', () => {
+      document.getElementById('bulk-edit-users-modal')?.classList.remove('open');
+    });
+
+    document.getElementById('bulk-grid-search-input')?.addEventListener('input', (e) => {
+      state.bulkEditGridSearch = e.target.value || '';
+      renderBulkEditGridTable();
+    });
+
+    document.getElementById('bulk-grid-sync-clearance')?.addEventListener('change', () => {
+      renderBulkEditGridTable();
+    });
+
+    document.getElementById('bulk-grid-fill-apply-btn')?.addEventListener('click', () => {
+      const deptVal = (document.getElementById('bulk-grid-fill-dept')?.value || '').trim();
+      const roleVal = (document.getElementById('bulk-grid-fill-role')?.value || '').trim();
+      if (!deptVal && !roleVal) {
+        showToast('Choose a Department and/or Role to fill all listed rows.', 'error');
+        return;
+      }
+      const q = (state.bulkEditGridSearch || '').toLowerCase().trim();
+      let affected = 0;
+      (state.bulkEditGridRows || []).forEach((r) => {
+        if (q && !`${r.full_name} ${r.username} ${r.badge_code} ${r.department} ${r.role}`.toLowerCase().includes(q)) {
+          return;
+        }
+        if (deptVal) r.department = deptVal;
+        if (roleVal) r.role = roleVal;
+        affected++;
+      });
+      renderBulkEditGridTable();
+      showToast(`Filled ${affected} listed ${affected === 1 ? 'row' : 'rows'}. Click Save to apply.`);
+    });
+
+    document.getElementById('bulk-edit-grid-tbody')?.addEventListener('change', (e) => {
+      const deptSel = e.target.closest('.js-bulk-grid-dept');
+      if (deptSel) {
+        const uid = Number(deptSel.getAttribute('data-uid'));
+        const row = (state.bulkEditGridRows || []).find((r) => r.id === uid);
+        if (row) {
+          row.department = deptSel.value;
+          renderBulkEditGridTable();
+        }
+        return;
+      }
+      const roleSel = e.target.closest('.js-bulk-grid-role');
+      if (roleSel) {
+        const uid = Number(roleSel.getAttribute('data-uid'));
+        const row = (state.bulkEditGridRows || []).find((r) => r.id === uid);
+        if (row) {
+          row.role = roleSel.value;
+          renderBulkEditGridTable();
+        }
+        return;
+      }
+      const stSel = e.target.closest('.js-bulk-grid-status');
+      if (stSel) {
+        const uid = Number(stSel.getAttribute('data-uid'));
+        const row = (state.bulkEditGridRows || []).find((r) => r.id === uid);
+        if (row) {
+          row.badge_status = stSel.value;
+          renderBulkEditGridTable();
+        }
+      }
+    });
+
+    document.getElementById('bulk-grid-reset-btn')?.addEventListener('click', () => {
+      (state.bulkEditGridRows || []).forEach((r) => {
+        r.department = r.orig_department;
+        r.role = r.orig_role;
+        r.badge_status = r.orig_status;
+      });
+      renderBulkEditGridTable();
+      showToast('Reverted unsaved edits.');
+    });
+
+    document.getElementById('bulk-grid-save-btn')?.addEventListener('click', () => saveBulkEditGridChanges());
 
     // Safety guard on Clearance select in modal
     const userClrSelect = document.getElementById('user-modal-clearance');

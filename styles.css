@@ -13762,6 +13762,288 @@ button, input, select, option, optgroup, textarea,
   letter-spacing: 0.005em;
 }
 
+/* ========================================================================== */
+/* BULK USER UPLOAD (EXCEL) & BULK EDIT DEPARTMENTS / ROLES                   */
+/* ========================================================================== */
+.bulk-row-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-primary, #4f46e5);
+  cursor: pointer;
+}
+
+.data-table-row.is-bulk-selected {
+  background: rgba(79, 70, 229, 0.06);
+}
+
+[data-theme="dark"] .data-table-row.is-bulk-selected {
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.bulk-action-bar {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(79, 70, 229, 0.07);
+  border: 1px solid rgba(79, 70, 229, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .bulk-action-bar {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.35);
+}
+
+.bulk-action-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-selected-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--brand-primary, #4f46e5);
+  color: #fff;
+}
+
+.bulk-link-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-primary, #4f46e5);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+[data-theme="dark"] .bulk-link-btn {
+  color: #a5b4fc;
+}
+
+.bulk-action-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-sync-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bulk-modal-card {
+  width: 920px !important;
+  max-width: 96vw !important;
+  max-height: 92vh !important;
+  overflow-y: auto;
+}
+
+.bulk-template-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .bulk-template-banner {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.bulk-defaults-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 780px) {
+  .bulk-defaults-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bulk-file-dropzone {
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.bulk-file-dropzone.is-dragover {
+  border-color: var(--brand-primary, #4f46e5) !important;
+  background: rgba(79, 70, 229, 0.08) !important;
+}
+
+.bulk-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.bulk-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.bulk-stat-chip.is-green {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #047857;
+}
+
+.bulk-stat-chip.is-blue {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.3);
+  color: #1d4ed8;
+}
+
+.bulk-stat-chip.is-amber {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.3);
+  color: #b45309;
+}
+
+.bulk-stat-chip.is-red {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.3);
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .bulk-stat-chip.is-green { color: #6ee7b7; }
+[data-theme="dark"] .bulk-stat-chip.is-blue { color: #93c5fd; }
+[data-theme="dark"] .bulk-stat-chip.is-amber { color: #fcd34d; }
+[data-theme="dark"] .bulk-stat-chip.is-red { color: #fca5a5; }
+
+.bulk-preview-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  margin-bottom: 10px;
+}
+
+.bulk-grid-scroll {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.bulk-edit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.bulk-edit-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bulk-edit-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.bulk-edit-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.bulk-edit-table tbody tr.is-dirty {
+  background: rgba(79, 70, 229, 0.08);
+}
+
+.bulk-edit-table tbody tr.is-error-row {
+  background: rgba(220, 38, 38, 0.07);
+}
+
+[data-theme="dark"] .bulk-edit-table tbody tr.is-dirty {
+  background: rgba(99, 102, 241, 0.16);
+}
+
+[data-theme="dark"] .bulk-edit-table tbody tr.is-error-row {
+  background: rgba(220, 38, 38, 0.16);
+}
+
+.bulk-cell-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.bulk-result-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.09);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.bulk-result-box.has-errors {
+  border-color: rgba(217, 119, 6, 0.4);
+  background: rgba(217, 119, 6, 0.09);
+}
+
+
 
 
 

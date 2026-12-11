@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261204_v47" />
+  <link rel="stylesheet" href="styles.css?v=20261211_v48" />
 </head>
 
 <body>
@@ -2093,10 +2093,21 @@
                 clearance levels, and RFID badge credentials.
               </p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" style="flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary-38" id="users-export-btn">
                 <img src="assets/download.svg" alt="" class="svg-icon" />
                 <span>Export Roster</span>
+              </button>
+              <button type="button" class="btn btn-secondary-38" id="open-bulk-edit-users-btn"
+                title="Edit Departments &amp; Roles in bulk across multiple users">
+                <img src="assets/edit.svg" alt="" class="svg-icon" />
+                <span>Bulk Edit Dept &amp; Role</span>
+              </button>
+              <button type="button" class="btn btn-secondary-38" id="open-bulk-upload-users-btn"
+                style="border-color: rgba(16, 185, 129, 0.45); color: #059669;"
+                title="Download Excel template and bulk upload users from .xlsx or .csv">
+                <img src="assets/upload-15.svg" alt="" class="svg-icon" />
+                <span>Bulk Upload (Excel)</span>
               </button>
               <button type="button" class="btn btn-primary-38" id="open-add-user-btn">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
@@ -2269,7 +2280,7 @@
                   placeholder="Search by name, username, badge, phone, role, department..." />
               </label>
 
-              <div style="display: flex; gap: 8px; align-items: center;">
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <select id="users-filter-dept" class="scan-mode-select" style="min-width: 150px;"
                   aria-label="Filter Department">
                   <option value="all">All Departments</option>
@@ -2283,14 +2294,57 @@
                   <option value="L3">L3 - Gate Controller</option>
                   <option value="L4">L4 - Executive All-Access</option>
                 </select>
+
+                <select id="users-per-page-select" class="scan-mode-select" style="min-width: 105px;"
+                  aria-label="Rows Per Page">
+                  <option value="5">5 / page</option>
+                  <option value="10">10 / page</option>
+                  <option value="25">25 / page</option>
+                  <option value="50">50 / page</option>
+                  <option value="500">Show All</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Contextual Bulk Edit Departments & Roles Bar (Appears when 1+ rows selected) -->
+            <div id="users-bulk-action-bar" class="bulk-action-bar" style="display: none;">
+              <div class="bulk-action-bar-left">
+                <span class="bulk-selected-pill" id="users-bulk-selected-count">0 selected</span>
+                <button type="button" class="bulk-link-btn" id="users-bulk-select-all-filtered">Select all filtered</button>
+                <button type="button" class="bulk-link-btn" id="users-bulk-clear-selection">Clear</button>
+              </div>
+              <div class="bulk-action-bar-controls">
+                <select id="users-bulk-dept-select" class="scan-mode-select" style="min-width: 155px;"
+                  aria-label="Bulk Set Department">
+                  <option value="">— Keep Department —</option>
+                </select>
+                <select id="users-bulk-role-select" class="scan-mode-select" style="min-width: 185px;"
+                  aria-label="Bulk Set Role">
+                  <option value="">— Keep Role —</option>
+                </select>
+                <label class="bulk-sync-label" title="Automatically update each user's Clearance Tier (L1–L4) to match the newly assigned Role">
+                  <input type="checkbox" id="users-bulk-sync-clearance" checked />
+                  <span>Sync Tier</span>
+                </label>
+                <button type="button" class="btn btn-primary-32" id="users-bulk-apply-btn">
+                  Apply to Selected
+                </button>
+                <button type="button" class="btn btn-secondary-32" id="users-bulk-open-grid-btn"
+                  title="Edit each selected user's Department &amp; Role individually in one table">
+                  Grid Editor
+                </button>
               </div>
             </div>
 
             <!-- Table Container with Horizontal Scroll Support -->
             <div class="users-table-wrap" style="overflow-x: auto; width: 100%; margin-top: 14px;">
-              <div style="min-width: 1080px;">
+              <div style="min-width: 1120px;">
                 <!-- Users Table Header -->
                 <div class="data-table-header">
+                  <div class="col-user-select" style="width: 38px; display: flex; align-items: center; justify-content: center;">
+                    <input type="checkbox" id="users-select-all-page" class="bulk-row-checkbox"
+                      title="Select / deselect all visible personnel on this page" aria-label="Select all visible personnel" />
+                  </div>
                   <div class="col-user-personnel" style="flex: 1 0 240px; min-width: 0;"><span
                       class="th-label">Personnel</span></div>
                   <div class="col-user-role" style="width: 170px;"><span class="th-label">Role &amp; Department</span>
@@ -2301,7 +2355,7 @@
                   <div class="col-user-contact" style="width: 180px;"><span class="th-label">Contact Details</span>
                   </div>
                   <div class="col-user-status" style="width: 90px;"><span class="th-label">Status</span></div>
-                  <div class="col-user-actions" style="width: 130px; text-align: right;"><span
+                  <div class="col-user-actions" style="width: 170px; text-align: right;"><span
                       class="th-label">Actions</span></div>
                 </div>
 
@@ -6013,6 +6067,216 @@
 
 
   <!-- ====================================================================== -->
+  <!-- MODAL 8B: BULK UPLOAD USERS FROM EXCEL (.XLSX / .CSV)                  -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="bulk-upload-users-modal" aria-hidden="true">
+    <div class="modal-card bulk-modal-card" role="dialog" aria-labelledby="bulk-upload-modal-title">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+        <div>
+          <h3 class="modal-title" id="bulk-upload-modal-title" style="margin: 0;">Bulk Add Users via Excel</h3>
+          <p style="margin: 4px 0 0; font-size: 12px; color: var(--text-secondary);">
+            Download the Excel template, fill in names/contacts, upload, and optionally edit Departments &amp; Roles in bulk.
+          </p>
+        </div>
+        <span class="status-badge status-badge-green-sm">Excel .xlsx &amp; .csv</span>
+      </div>
+
+      <!-- Step 1: Template Download Banner -->
+      <div class="bulk-template-banner">
+        <div style="min-width: 0; flex: 1;">
+          <strong style="display: block; font-size: 13px; color: var(--text-primary); margin-bottom: 2px;">
+            Step 1 — Download Ready-to-Use Excel Template
+          </strong>
+          <span style="font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; display: block;">
+            Includes live dropdowns for your Departments &amp; Roles plus a Reference sheet. Only <strong>Full Name</strong> is required — leave Department or Role blank if you prefer to assign them in bulk below or right after import.
+          </span>
+        </div>
+        <div style="display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap;">
+          <a href="api.php?action=download_bulk_users_template" class="btn btn-primary-32" id="bulk-download-xlsx-btn" download>
+            <img src="assets/download.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
+            <span>Download Excel (.xlsx)</span>
+          </a>
+          <a href="api.php?action=download_bulk_users_template&amp;format=csv" class="btn btn-secondary-32" id="bulk-download-csv-btn" download>
+            <span>CSV Copy</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Import Defaults -->
+      <div class="bulk-defaults-grid">
+        <div class="form-field">
+          <label class="form-label" for="bulk-default-dept">Default Department (if blank)</label>
+          <select id="bulk-default-dept" class="form-input">
+            <option value="__role_default__">Use Role's Default Department</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="bulk-default-role">Default Role (if blank)</label>
+          <select id="bulk-default-role" class="form-input">
+            <option value="technician">Technician</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="bulk-default-password">Default Initial Password *</label>
+          <input type="text" id="bulk-default-password" class="form-input" value="Ability@2026"
+            placeholder="Min 6 characters" minlength="6" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="bulk-duplicate-mode">If Email / Username Exists</label>
+          <select id="bulk-duplicate-mode" class="form-input">
+            <option value="skip">Skip existing user</option>
+            <option value="update">Update existing user's dept &amp; role</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Step 2: Upload Dropzone -->
+      <div class="form-field" style="margin-bottom: 12px;">
+        <label class="form-label">Step 2 — Upload Completed Spreadsheet (.xlsx or .csv)</label>
+        <div class="image-upload-dropzone bulk-file-dropzone" id="bulk-file-dropzone">
+          <input type="file" id="bulk-users-file-input" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display: none;" />
+          <div id="bulk-dropzone-prompt" style="text-align: center;">
+            <img src="assets/upload-15.svg" alt="" class="svg-icon" style="width: 22px; height: 22px; opacity: 0.7; margin-bottom: 4px;" />
+            <span style="font-size: 12.5px; font-weight: 600; color: var(--text-primary); display: block;">
+              Click to select or drag &amp; drop your Excel (.xlsx) or CSV file
+            </span>
+            <span style="font-size: 11px; color: var(--text-muted);">
+              Up to 500 users per upload · Instant preview before saving to MySQL
+            </span>
+          </div>
+          <div id="bulk-dropzone-selected" style="display: none; align-items: center; justify-content: space-between; width: 100%; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+              <span style="font-size: 20px;">📊</span>
+              <div style="min-width: 0;">
+                <strong id="bulk-selected-filename" style="display: block; font-size: 12.5px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">template.xlsx</strong>
+                <span id="bulk-selected-meta" style="font-size: 11px; color: var(--text-secondary);">Parsed and ready for review</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary-32-sm" id="bulk-change-file-btn">Choose Another File</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Interactive Preview & Pre-Import Bulk Dept/Role Bar -->
+      <div id="bulk-preview-section" style="display: none;">
+        <div class="bulk-summary-strip" id="bulk-preview-summary"></div>
+
+        <!-- Quick Apply Dept/Role to all preview rows before importing -->
+        <div class="bulk-preview-quickbar">
+          <span style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary);">Quick-set all checked rows:</span>
+          <select id="bulk-preview-fill-dept" class="scan-mode-select" style="min-width: 145px;">
+            <option value="">— Department —</option>
+          </select>
+          <select id="bulk-preview-fill-role" class="scan-mode-select" style="min-width: 170px;">
+            <option value="">— Role —</option>
+          </select>
+          <button type="button" class="btn btn-secondary-32-sm" id="bulk-preview-fill-apply-btn">Fill Checked Rows</button>
+        </div>
+
+        <div class="bulk-grid-scroll">
+          <table class="bulk-edit-table" id="bulk-preview-table">
+            <thead>
+              <tr>
+                <th style="width: 34px; text-align: center;">
+                  <input type="checkbox" id="bulk-preview-check-all" class="bulk-row-checkbox" checked />
+                </th>
+                <th style="width: 44px;">Row</th>
+                <th style="min-width: 165px;">Full Name &amp; Contact</th>
+                <th style="min-width: 145px;">Department</th>
+                <th style="min-width: 175px;">Role &amp; Tier</th>
+                <th style="min-width: 155px;">Status / Notes</th>
+              </tr>
+            </thead>
+            <tbody id="bulk-preview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Post-Import Result Banner -->
+      <div id="bulk-import-result-box" class="bulk-result-box" style="display: none;"></div>
+
+      <div class="modal-actions" style="margin-top: 14px; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <button type="button" class="btn btn-secondary-38" id="close-bulk-upload-modal">Close</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary-38" id="bulk-goto-edit-imported-btn" style="display: none; border-color: #4f46e5; color: #4f46e5;">
+            Bulk Edit Imported Users &rarr;
+          </button>
+          <button type="button" class="btn btn-primary-38" id="bulk-confirm-import-btn" disabled>
+            Import Users
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ====================================================================== -->
+  <!-- MODAL 8C: BULK EDIT DEPARTMENTS & ROLES (SPREADSHEET GRID EDITOR)      -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="bulk-edit-users-modal" aria-hidden="true">
+    <div class="modal-card bulk-modal-card" role="dialog" aria-labelledby="bulk-edit-modal-title">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+        <div>
+          <h3 class="modal-title" id="bulk-edit-modal-title" style="margin: 0;">Bulk Edit Departments &amp; Roles</h3>
+          <p style="margin: 4px 0 0; font-size: 12px; color: var(--text-secondary);">
+            Apply one Department/Role to everyone at once, or pick individual Departments &amp; Roles row by row and save in one click.
+          </p>
+        </div>
+        <span class="status-badge status-badge-purple-sm" id="bulk-edit-modal-count-pill">0 Users</span>
+      </div>
+
+      <!-- Top Batch-Fill Toolbar -->
+      <div class="bulk-preview-quickbar" style="margin-bottom: 12px;">
+        <span style="font-size: 11.5px; font-weight: 700; color: var(--text-primary);">Apply to all listed rows:</span>
+        <select id="bulk-grid-fill-dept" class="scan-mode-select" style="min-width: 155px;">
+          <option value="">— Keep Department —</option>
+        </select>
+        <select id="bulk-grid-fill-role" class="scan-mode-select" style="min-width: 185px;">
+          <option value="">— Keep Role —</option>
+        </select>
+        <button type="button" class="btn btn-secondary-32-sm" id="bulk-grid-fill-apply-btn">Fill All Rows</button>
+        <label class="bulk-sync-label" style="margin-left: auto;" title="Keep each user's Clearance Tier (L1–L4) synced with their assigned Role">
+          <input type="checkbox" id="bulk-grid-sync-clearance" checked />
+          <span>Auto-sync Clearance Tier</span>
+        </label>
+      </div>
+
+      <!-- Inline Search inside Grid Modal -->
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
+        <input type="text" id="bulk-grid-search-input" class="form-input" style="max-width: 280px; height: 32px; font-size: 12px;"
+          placeholder="Filter listed users by name, username, dept..." />
+        <span id="bulk-grid-dirty-summary" style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">
+          0 users modified
+        </span>
+      </div>
+
+      <div class="bulk-grid-scroll">
+        <table class="bulk-edit-table" id="bulk-edit-grid-table">
+          <thead>
+            <tr>
+              <th style="min-width: 190px;">Personnel</th>
+              <th style="min-width: 165px;">Department</th>
+              <th style="min-width: 205px;">Role / Designation</th>
+              <th style="width: 120px;">Clearance Tier</th>
+              <th style="width: 115px;">Status</th>
+            </tr>
+          </thead>
+          <tbody id="bulk-edit-grid-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <button type="button" class="btn btn-secondary-38" id="close-bulk-edit-modal">Cancel</button>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" class="btn btn-secondary-38" id="bulk-grid-reset-btn">Reset Edits</button>
+          <button type="button" class="btn btn-primary-38" id="bulk-grid-save-btn">Save All Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ====================================================================== -->
 
   <!-- ====================================================================== -->
   <!-- MODAL: ROLE & CLEARANCE MATRIX CRUD (ADD / EDIT ROLE)                  -->
@@ -7601,7 +7865,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261204_v47"></script>
+  <script src="app.js?v=20261211_v48"></script>
 </body>
 
 </html>

@@ -8350,6 +8350,839 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         exit;
     }
 
+    if ($action === 'download_bulk_users_template') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_user', $caller, [
+            'clearance_level' => 'L1_VENUE_BASIC',
+            'role' => 'user',
+        ]);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+
+        require_once __DIR__ . '/excel_helper.php';
+        $deptsList = getDepartmentsList($pdo, []);
+        $rolesList = getRolesList($pdo, []);
+        $format = strtolower(trim((string) ($_GET['format'] ?? 'xlsx')));
+
+        if ($format === 'csv') {
+            $firstDept = !empty($deptsList) ? (string) ($deptsList[0]['name'] ?? 'Operations') : 'Operations';
+            $csvLines = [
+                'Full Name *,Username,Email,Phone,Department,Role,Password,Badge Code,RFID UID,Status',
+                '"Jean Claude Mugisha","jcmugisha","jc.mugisha@ability.rw","+250 788 110 201","' . str_replace('"', '""', $firstDept) . '","technician","","","","active"',
+                '"Alice Uwimana","","alice.uwimana@ability.rw","+250 788 110 202","","","","","","active"',
+            ];
+            $csvBody = "\xEF\xBB\xBF" . implode("\r\n", $csvLines) . "\r\n";
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="RE_LOCATE_Bulk_Users_Template.csv"');
+            header('Content-Length: ' . strlen($csvBody));
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            echo $csvBody;
+            exit;
+        }
+
+        $xlsxBytes = buildBulkUsersTemplateXlsx($deptsList, $rolesList);
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="RE_LOCATE_Bulk_Users_Template.xlsx"');
+        header('Content-Length: ' . strlen($xlsxBytes));
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        echo $xlsxBytes;
+        exit;
+    }
+
+    if ($action === 'bulk_preview_users' || $action === 'bulk_import_users' || $action === 'bulk_update_users') {
+        $caller = getCallerUser($pdo);
+        $baseAuth = canCallerPerformAction('save_user', $caller, [
+            'clearance_level' => 'L1_VENUE_BASIC',
+            'role' => 'user',
+        ]);
+        if (!$baseAuth['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $baseAuth['error']]);
+            exit;
+        }
+
+        $rolesList = getRolesList($pdo, []);
+        $deptsList = getDepartmentsList($pdo, []);
+
+        $roleByKey = [];
+        $roleByTitle = [];
+        $roleBySlug = [];
+        foreach ($rolesList as $rItem) {
+            $rk = strtolower(trim((string) ($rItem['role_key'] ?? '')));
+            $rt = strtolower(trim((string) ($rItem['title'] ?? '')));
+            if ($rk !== '') {
+                $roleByKey[$rk] = $rItem;
+                $roleBySlug[preg_replace('/[^a-z0-9]/', '', $rk)] = $rItem;
+            }
+            if ($rt !== '') {
+                $roleByTitle[$rt] = $rItem;
+                $roleBySlug[preg_replace('/[^a-z0-9]/', '', $rt)] = $rItem;
+            }
+        }
+        $roleAliases = [
+            'gatecontroller' => 'stock_controller',
+            'stockcontroller' => 'stock_controller',
+            'sitemanager' => 'stock_manager',
+            'stockmanager' => 'stock_manager',
+            'administrator' => 'admin',
+            'systemadministrator' => 'admin',
+            'sysadmin' => 'admin',
+            'technicallead' => 'tech_lead',
+            'techlead' => 'tech_lead',
+            'projectmanager' => 'project_manager',
+            'eventcoordinator' => 'event_coordinator',
+            'securitymanager' => 'security_manager',
+            'supportstaff' => 'support_staff',
+            'venuecrew' => 'user',
+            'crew' => 'user',
+            'securityofficer' => 'security',
+            'venuesecurityguard' => 'security',
+            'logisticsdriver' => 'driver',
+            'soundengineer' => 'sound_engineer',
+            'leadsoundengineer' => 'sound_engineer',
+            'lightingtechnician' => 'lighting_tech',
+            'videodirector' => 'video_director',
+            'stagemanager' => 'stage_manager',
+            'rigginglead' => 'rigging_lead',
+            'riggingspecialist' => 'rigging_lead',
+            'stageaudiotechnician' => 'technician',
+        ];
+
+        $resolveRoleInfo = static function (string $rawRole, string $fallbackRoleKey) use ($roleByKey, $roleByTitle, $roleBySlug, $roleAliases): array {
+            $raw = trim($rawRole);
+            $usedDefault = false;
+            if ($raw === '') {
+                $raw = trim($fallbackRoleKey) !== '' ? trim($fallbackRoleKey) : 'technician';
+                $usedDefault = true;
+            }
+            $lower = strtolower($raw);
+            $slug = (string) preg_replace('/[^a-z0-9]/', '', $lower);
+            $matched = null;
+            if (isset($roleByKey[$lower])) {
+                $matched = $roleByKey[$lower];
+            } elseif (isset($roleByTitle[$lower])) {
+                $matched = $roleByTitle[$lower];
+            } elseif (isset($roleBySlug[$slug])) {
+                $matched = $roleBySlug[$slug];
+            } elseif (isset($roleAliases[$slug]) && isset($roleByKey[$roleAliases[$slug]])) {
+                $matched = $roleByKey[$roleAliases[$slug]];
+            } elseif (isset($roleAliases[$slug])) {
+                $rk = $roleAliases[$slug];
+                $tier = normalizeClearanceTier('', $rk);
+                return [
+                    'matched' => true,
+                    'used_default' => $usedDefault,
+                    'role_key' => $rk,
+                    'title' => ucwords(str_replace('_', ' ', $rk)),
+                    'clearance_level' => $tier['key'],
+                    'clearance_code' => $tier['code'],
+                    'default_department' => 'Operations',
+                ];
+            }
+
+            if ($matched !== null) {
+                $tier = normalizeClearanceTier((string) ($matched['clearance_level'] ?? ''), (string) $matched['role_key']);
+                return [
+                    'matched' => true,
+                    'used_default' => $usedDefault,
+                    'role_key' => (string) $matched['role_key'],
+                    'title' => (string) ($matched['title'] ?? $matched['role_key']),
+                    'clearance_level' => $tier['key'],
+                    'clearance_code' => $tier['code'],
+                    'default_department' => (string) ($matched['department'] ?? 'Operations'),
+                ];
+            }
+
+            // Unknown role text -> fall back safely while flagging warning
+            $fbKey = strtolower(trim($fallbackRoleKey)) !== '' ? strtolower(trim($fallbackRoleKey)) : 'technician';
+            $fbRole = $roleByKey[$fbKey] ?? reset($roleByKey);
+            $fbRk = is_array($fbRole) ? (string) ($fbRole['role_key'] ?? 'technician') : 'technician';
+            $tier = normalizeClearanceTier(is_array($fbRole) ? (string) ($fbRole['clearance_level'] ?? '') : '', $fbRk);
+            return [
+                'matched' => false,
+                'raw_input' => $raw,
+                'used_default' => true,
+                'role_key' => $fbRk,
+                'title' => is_array($fbRole) ? (string) ($fbRole['title'] ?? ucwords(str_replace('_', ' ', $fbRk))) : 'Technician',
+                'clearance_level' => $tier['key'],
+                'clearance_code' => $tier['code'],
+                'default_department' => is_array($fbRole) ? (string) ($fbRole['department'] ?? 'Operations') : 'Operations',
+            ];
+        };
+
+        $deptByName = [];
+        $deptByCode = [];
+        foreach ($deptsList as $dItem) {
+            $dn = trim((string) ($dItem['name'] ?? ''));
+            $dc = strtoupper(trim((string) ($dItem['code'] ?? '')));
+            if ($dn !== '') {
+                $deptByName[strtolower($dn)] = $dn;
+            }
+            if ($dc !== '' && $dn !== '') {
+                $deptByCode[$dc] = $dn;
+            }
+        }
+
+        $resolveDeptInfo = static function (string $rawDept, string $fallbackDept, string $roleDefaultDept) use ($deptByName, $deptByCode): array {
+            $raw = trim($rawDept);
+            if ($raw === '') {
+                if ($fallbackDept === '__role_default__' || $fallbackDept === '') {
+                    $chosen = $roleDefaultDept !== '' ? $roleDefaultDept : 'Operations';
+                } else {
+                    $chosen = $fallbackDept;
+                }
+                $lChosen = strtolower($chosen);
+                $canon = $deptByName[$lChosen] ?? $deptByCode[strtoupper($chosen)] ?? $chosen;
+                return ['department' => $canon, 'used_default' => true, 'custom' => false];
+            }
+            $lower = strtolower($raw);
+            $upper = strtoupper($raw);
+            if (isset($deptByName[$lower])) {
+                return ['department' => $deptByName[$lower], 'used_default' => false, 'custom' => false];
+            }
+            if (isset($deptByCode[$upper])) {
+                return ['department' => $deptByCode[$upper], 'used_default' => false, 'custom' => false];
+            }
+            return ['department' => mb_substr($raw, 0, 50), 'used_default' => false, 'custom' => true];
+        };
+
+        $deriveAccessModesForTier = static function (string $clearanceKey, string $roleKey): array {
+            $tier = normalizeClearanceTier($clearanceKey, $roleKey);
+            $code = strtoupper((string) ($tier['code'] ?? 'L2'));
+            $stockRule = strtolower((string) ($tier['stock_rule'] ?? ''));
+            $venueRule = strtolower((string) ($tier['venue_rule'] ?? ''));
+            if ($code === 'L4' || in_array($stockRule, ['all', 'full'], true)) {
+                $stockMode = ($code === 'L3') ? 'assigned_only' : 'all';
+                $venueMode = 'all';
+            } elseif ($code === 'L3' || $code === 'L2' || $stockRule === 'yes') {
+                $stockMode = 'assigned_only';
+                $venueMode = ($venueRule === 'all' || $venueRule === 'yes') ? 'all' : 'assigned_only';
+            } else {
+                $stockMode = 'none';
+                $venueMode = ($venueRule === 'all') ? 'all' : 'assigned_only';
+            }
+            return [
+                'clearance_level' => (string) $tier['key'],
+                'clearance_code' => $code,
+                'stock_access_mode' => $stockMode,
+                'venue_access_mode' => $venueMode,
+            ];
+        };
+
+        if ($action === 'bulk_preview_users') {
+            require_once __DIR__ . '/excel_helper.php';
+            if (empty($_FILES['spreadsheet']['tmp_name']) || !is_uploaded_file($_FILES['spreadsheet']['tmp_name'])) {
+                echo json_encode(['ok' => false, 'error' => 'Please choose an Excel (.xlsx) or CSV (.csv) file to upload.']);
+                exit;
+            }
+            $origName = (string) ($_FILES['spreadsheet']['name'] ?? 'upload.xlsx');
+            $fileSize = (int) ($_FILES['spreadsheet']['size'] ?? 0);
+            if ($fileSize > 10 * 1024 * 1024) {
+                echo json_encode(['ok' => false, 'error' => 'File is too large (maximum 10 MB).']);
+                exit;
+            }
+
+            $parsed = parseBulkUsersSpreadsheet($_FILES['spreadsheet']['tmp_name'], $origName);
+            if (empty($parsed['ok'])) {
+                echo json_encode(['ok' => false, 'error' => (string) ($parsed['error'] ?? 'Failed to parse spreadsheet.')]);
+                exit;
+            }
+
+            $defaultRole = trim((string) ($_POST['default_role'] ?? 'technician'));
+            $defaultDept = trim((string) ($_POST['default_department'] ?? '__role_default__'));
+            $duplicateMode = strtolower(trim((string) ($_POST['duplicate_mode'] ?? 'skip')));
+            if (!in_array($duplicateMode, ['skip', 'update'], true)) {
+                $duplicateMode = 'skip';
+            }
+
+            // Preload existing users by username and email
+            $existingByEmail = [];
+            $existingByUser = [];
+            $exStmt = $pdo->query("SELECT `id`, `username`, `email`, `full_name`, `role`, `department` FROM `users`");
+            while ($ex = $exStmt->fetch(PDO::FETCH_ASSOC)) {
+                $eu = strtolower(trim((string) ($ex['username'] ?? '')));
+                $ee = strtolower(trim((string) ($ex['email'] ?? '')));
+                if ($eu !== '') {
+                    $existingByUser[$eu] = $ex;
+                }
+                if ($ee !== '') {
+                    $existingByEmail[$ee] = $ex;
+                }
+            }
+
+            $seenFileEmails = [];
+            $seenFileUsernames = [];
+            $previewRows = [];
+            $readyCount = 0;
+            $updateCount = 0;
+            $skipCount = 0;
+            $errorCount = 0;
+            $warningCount = 0;
+
+            foreach (($parsed['records'] ?? []) as $rec) {
+                $excelRow = (int) ($rec['excel_row'] ?? 0);
+                $fullName = trim((string) ($rec['full_name'] ?? ''));
+                $username = trim((string) ($rec['username'] ?? ''));
+                $email = trim((string) ($rec['email'] ?? ''));
+                $phone = trim((string) ($rec['phone'] ?? ''));
+                $password = trim((string) ($rec['password'] ?? ''));
+                $badgeCode = trim((string) ($rec['badge_code'] ?? ''));
+                $rfidUid = trim((string) ($rec['rfid_uid'] ?? ''));
+                $rawStatus = strtolower(trim((string) ($rec['status'] ?? 'active')));
+                $status = in_array($rawStatus, ['suspended', 'inactive', 'revoked', '0', 'no', 'false'], true) ? 'suspended' : 'active';
+
+                $roleInfo = $resolveRoleInfo((string) ($rec['role'] ?? ''), $defaultRole);
+                $deptInfo = $resolveDeptInfo((string) ($rec['department'] ?? ''), $defaultDept, (string) $roleInfo['default_department']);
+
+                $errors = [];
+                $warnings = [];
+
+                if ($fullName === '') {
+                    $errors[] = 'Full Name is required.';
+                }
+                if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $errors[] = "Invalid email format '{$email}'.";
+                }
+                if ($password !== '' && strlen($password) < 6) {
+                    $errors[] = 'Custom password must be at least 6 characters (or leave blank to use default password).';
+                }
+
+                // Auto-derive preview username if blank
+                $autoUsername = false;
+                if ($username === '' && $fullName !== '') {
+                    $username = strtolower((string) preg_replace('/[^a-zA-Z0-9]/', '', $fullName));
+                    if ($username === '') {
+                        $username = 'user' . $excelRow;
+                    }
+                    $username = substr($username, 0, 42);
+                    $autoUsername = true;
+                }
+
+                if (!$roleInfo['matched']) {
+                    $warnings[] = "Role '" . ($roleInfo['raw_input'] ?? '') . "' not recognized; defaulted to {$roleInfo['title']}.";
+                } elseif ($roleInfo['used_default']) {
+                    $warnings[] = "Blank role → {$roleInfo['title']} (editable below or in bulk after import).";
+                }
+                if ($deptInfo['custom']) {
+                    $warnings[] = "Custom department '{$deptInfo['department']}'.";
+                }
+
+                // Permission validation for the resolved role & clearance
+                $permCheck = canCallerPerformAction('save_user', $caller, [
+                    'clearance_level' => $roleInfo['clearance_level'],
+                    'role' => $roleInfo['role_key'],
+                ]);
+                if (!$permCheck['ok']) {
+                    $errors[] = $permCheck['error'];
+                }
+
+                // Duplicate checks
+                $matchedExisting = null;
+                $emailLower = strtolower($email);
+                $userLower = strtolower($username);
+                if ($emailLower !== '' && isset($existingByEmail[$emailLower])) {
+                    $matchedExisting = $existingByEmail[$emailLower];
+                } elseif (!$autoUsername && $userLower !== '' && isset($existingByUser[$userLower])) {
+                    $matchedExisting = $existingByUser[$userLower];
+                } elseif ($autoUsername && $userLower !== '' && isset($existingByUser[$userLower])) {
+                    $warnings[] = "Username '@{$username}' exists; a unique suffix will be added automatically.";
+                }
+
+                if ($emailLower !== '' && isset($seenFileEmails[$emailLower])) {
+                    $errors[] = "Duplicate email '{$email}' appears more than once in this file (row {$seenFileEmails[$emailLower]}).";
+                } elseif ($emailLower !== '') {
+                    $seenFileEmails[$emailLower] = $excelRow;
+                }
+
+                if (!$autoUsername && $userLower !== '' && isset($seenFileUsernames[$userLower])) {
+                    $warnings[] = "Duplicate username '@{$username}' in file (row {$seenFileUsernames[$userLower]}); suffix will be added.";
+                } elseif ($userLower !== '') {
+                    $seenFileUsernames[$userLower] = $excelRow;
+                }
+
+                $actionType = 'create';
+                if (!empty($errors)) {
+                    $actionType = 'error';
+                    $errorCount++;
+                } elseif ($matchedExisting !== null) {
+                    if ($duplicateMode === 'update') {
+                        $actionType = 'update';
+                        $warnings[] = "Matches existing user #{$matchedExisting['id']} (@{$matchedExisting['username']}) — will update.";
+                        $updateCount++;
+                    } else {
+                        $actionType = 'skip';
+                        $warnings[] = "Already exists as @{$matchedExisting['username']} — will be skipped.";
+                        $skipCount++;
+                    }
+                } else {
+                    $readyCount++;
+                }
+
+                if (!empty($warnings)) {
+                    $warningCount++;
+                }
+
+                $previewRows[] = [
+                    'excel_row' => $excelRow,
+                    'include' => in_array($actionType, ['create', 'update'], true),
+                    'action_type' => $actionType,
+                    'existing_user_id' => $matchedExisting ? (int) $matchedExisting['id'] : 0,
+                    'full_name' => $fullName,
+                    'username' => $username,
+                    'auto_username' => $autoUsername,
+                    'email' => $email,
+                    'phone' => $phone,
+                    'department' => $deptInfo['department'],
+                    'role' => $roleInfo['role_key'],
+                    'role_title' => $roleInfo['title'],
+                    'clearance_level' => $roleInfo['clearance_level'],
+                    'clearance_code' => $roleInfo['clearance_code'],
+                    'password' => $password,
+                    'badge_code' => $badgeCode,
+                    'rfid_uid' => $rfidUid,
+                    'status' => $status,
+                    'errors' => $errors,
+                    'warnings' => $warnings,
+                ];
+            }
+
+            echo json_encode([
+                'ok' => true,
+                'file_name' => $origName,
+                'detected_columns' => $parsed['detected_columns'] ?? [],
+                'summary' => [
+                    'total' => count($previewRows),
+                    'ready' => $readyCount,
+                    'updates' => $updateCount,
+                    'skipped' => $skipCount,
+                    'errors' => $errorCount,
+                    'warnings' => $warningCount,
+                ],
+                'rows' => $previewRows,
+            ]);
+            exit;
+        }
+
+        if ($action === 'bulk_import_users') {
+            $rowsIn = $jsonBody['rows'] ?? [];
+            if (!is_array($rowsIn) || empty($rowsIn)) {
+                echo json_encode(['ok' => false, 'error' => 'No rows provided for bulk import.']);
+                exit;
+            }
+            $defaultPassword = trim((string) ($jsonBody['default_password'] ?? ''));
+            $defaultRole = trim((string) ($jsonBody['default_role'] ?? 'technician'));
+            $defaultDept = trim((string) ($jsonBody['default_department'] ?? '__role_default__'));
+            $duplicateMode = strtolower(trim((string) ($jsonBody['duplicate_mode'] ?? 'skip')));
+            if (!in_array($duplicateMode, ['skip', 'update'], true)) {
+                $duplicateMode = 'skip';
+            }
+
+            $hasPasswordCol = usersTableHasPasswordCol($pdo);
+            $defaultPassHash = strlen($defaultPassword) >= 6 ? password_hash($defaultPassword, PASSWORD_BCRYPT) : '';
+
+            $createdIds = [];
+            $updatedIds = [];
+            $skippedRows = [];
+            $errorRows = [];
+
+            foreach ($rowsIn as $idx => $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                if (array_key_exists('include', $row) && !$row['include']) {
+                    continue;
+                }
+
+                $excelRow = (int) ($row['excel_row'] ?? ($idx + 2));
+                $fullName = trim((string) ($row['full_name'] ?? ''));
+                $username = trim((string) ($row['username'] ?? ''));
+                $autoUsername = !empty($row['auto_username']);
+                $email = trim((string) ($row['email'] ?? ''));
+                $phone = trim((string) ($row['phone'] ?? ''));
+                $rowPass = trim((string) ($row['password'] ?? ''));
+                $badgeCode = trim((string) ($row['badge_code'] ?? ''));
+                $rfidUid = trim((string) ($row['rfid_uid'] ?? ''));
+                $rawStatus = strtolower(trim((string) ($row['status'] ?? 'active')));
+                $badgeStatus = in_array($rawStatus, ['suspended', 'inactive', 'revoked'], true) ? 'suspended' : 'active';
+                $isActive = $badgeStatus === 'active' ? 1 : 0;
+
+                if ($fullName === '') {
+                    $errorRows[] = "Row {$excelRow}: Full Name is required.";
+                    continue;
+                }
+                if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $errorRows[] = "Row {$excelRow} ({$fullName}): Invalid email '{$email}'.";
+                    continue;
+                }
+
+                $roleInfo = $resolveRoleInfo((string) ($row['role'] ?? ''), $defaultRole);
+                $deptInfo = $resolveDeptInfo((string) ($row['department'] ?? ''), $defaultDept, (string) $roleInfo['default_department']);
+                $roleKey = (string) $roleInfo['role_key'];
+                $department = (string) $deptInfo['department'];
+                $accessModes = $deriveAccessModesForTier((string) $roleInfo['clearance_level'], $roleKey);
+
+                $permCheck = canCallerPerformAction('save_user', $caller, [
+                    'clearance_level' => $accessModes['clearance_level'],
+                    'role' => $roleKey,
+                ]);
+                if (!$permCheck['ok']) {
+                    $errorRows[] = "Row {$excelRow} ({$fullName}): {$permCheck['error']}";
+                    continue;
+                }
+
+                // Check existing user match by email or explicit username
+                $existingUser = null;
+                if ($email !== '') {
+                    $stE = $pdo->prepare("SELECT `id`, `username`, `role` FROM `users` WHERE LOWER(`email`) = LOWER(?) LIMIT 1");
+                    $stE->execute([$email]);
+                    $existingUser = $stE->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+                if ($existingUser === null && $username !== '' && !$autoUsername) {
+                    $stU = $pdo->prepare("SELECT `id`, `username`, `role` FROM `users` WHERE LOWER(`username`) = LOWER(?) LIMIT 1");
+                    $stU->execute([$username]);
+                    $existingUser = $stU->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+
+                if ($existingUser !== null) {
+                    if ($duplicateMode !== 'update') {
+                        $skippedRows[] = "Row {$excelRow} ({$fullName}): Already exists as @{$existingUser['username']}.";
+                        continue;
+                    }
+                    $targetId = (int) $existingUser['id'];
+                    // Guard non-admin from overwriting higher-tier existing account
+                    $existingBadgeSt = $pdo->prepare("SELECT `clearance_level` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
+                    $existingBadgeSt->execute([$targetId]);
+                    $existingClr = (string) ($existingBadgeSt->fetchColumn() ?: 'L1_VENUE_BASIC');
+                    $existingPerm = canCallerPerformAction('save_user', $caller, [
+                        'clearance_level' => $existingClr,
+                        'role' => (string) ($existingUser['role'] ?? 'user'),
+                    ]);
+                    if (!$existingPerm['ok']) {
+                        $errorRows[] = "Row {$excelRow} ({$fullName}): Cannot modify existing higher-privilege account @{$existingUser['username']}.";
+                        continue;
+                    }
+                    if ($targetId === (int) ($caller['id'] ?? 0) && in_array(strtolower((string) ($caller['role'] ?? '')), ['admin', 'administrator', 'manager'], true) && !in_array($roleKey, ['admin', 'administrator', 'manager'], true)) {
+                        $errorRows[] = "Row {$excelRow} ({$fullName}): Skipped self-demotion of your own Administrator account.";
+                        continue;
+                    }
+
+                    try {
+                        $upd = $pdo->prepare("
+                            UPDATE `users`
+                            SET `full_name` = ?, `phone` = COALESCE(NULLIF(?, ''), `phone`), `role` = ?, `department` = ?, `is_active` = ?
+                            WHERE `id` = ?
+                        ");
+                        $upd->execute([$fullName, $phone, $roleKey, $department, $isActive, $targetId]);
+
+                        if ($rowPass !== '' && strlen($rowPass) >= 6) {
+                            $pHash = password_hash($rowPass, PASSWORD_BCRYPT);
+                            if ($hasPasswordCol) {
+                                $pdo->prepare("UPDATE `users` SET `password_hash` = ?, `password` = ? WHERE `id` = ?")->execute([$pHash, $pHash, $targetId]);
+                            } else {
+                                $pdo->prepare("UPDATE `users` SET `password_hash` = ? WHERE `id` = ?")->execute([$pHash, $targetId]);
+                            }
+                        }
+
+                        $chkB = $pdo->prepare("SELECT `id` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
+                        $chkB->execute([$targetId]);
+                        if ($chkB->fetch()) {
+                            $pdo->prepare("
+                                UPDATE `user_badges`
+                                SET `clearance_level` = ?, `stock_access_mode` = ?, `venue_access_mode` = ?, `badge_status` = ?
+                                WHERE `user_id` = ?
+                            ")->execute([$accessModes['clearance_level'], $accessModes['stock_access_mode'], $accessModes['venue_access_mode'], $badgeStatus, $targetId]);
+                        }
+                        $updatedIds[] = $targetId;
+                    } catch (Throwable $e) {
+                        $errorRows[] = "Row {$excelRow} ({$fullName}): Database update failed (" . $e->getMessage() . ').';
+                    }
+                    continue;
+                }
+
+                // Creating new user
+                $finalPassHash = '';
+                if ($rowPass !== '') {
+                    if (strlen($rowPass) < 6) {
+                        $errorRows[] = "Row {$excelRow} ({$fullName}): Password must be at least 6 characters.";
+                        continue;
+                    }
+                    $finalPassHash = password_hash($rowPass, PASSWORD_BCRYPT);
+                } elseif ($defaultPassHash !== '') {
+                    $finalPassHash = $defaultPassHash;
+                } else {
+                    $errorRows[] = "Row {$excelRow} ({$fullName}): Provide a row Password or set a Default Initial Password (min 6 chars).";
+                    continue;
+                }
+
+                if ($username === '') {
+                    $username = strtolower((string) preg_replace('/[^a-zA-Z0-9]/', '', $fullName));
+                    if ($username === '') {
+                        $username = 'user' . time();
+                    }
+                }
+                $username = substr($username, 0, 42);
+                $baseUser = $username;
+                $suffix = 1;
+                while (true) {
+                    $chkU = $pdo->prepare("SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(?) LIMIT 1");
+                    $chkU->execute([$username]);
+                    if (!$chkU->fetch()) {
+                        break;
+                    }
+                    $username = substr($baseUser, 0, 40) . '_' . $suffix;
+                    $suffix++;
+                    if ($suffix > 999) {
+                        $username = substr($baseUser, 0, 36) . '_' . random_int(1000, 9999);
+                        break;
+                    }
+                }
+
+                $emailDb = $email !== '' ? $email : null;
+
+                try {
+                    if ($hasPasswordCol) {
+                        $ins = $pdo->prepare("
+                            INSERT INTO `users`
+                            (`username`, `full_name`, `email`, `password_hash`, `password`, `phone`, `role`, `department`, `profile_image`, `assigned_checkpoint_type`, `assigned_checkpoint_id`, `is_active`, `must_change_password`)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1)
+                        ");
+                        $ins->execute([$username, $fullName, $emailDb, $finalPassHash, $finalPassHash, $phone, $roleKey, $department, $isActive]);
+                    } else {
+                        $ins = $pdo->prepare("
+                            INSERT INTO `users`
+                            (`username`, `full_name`, `email`, `password_hash`, `phone`, `role`, `department`, `profile_image`, `assigned_checkpoint_type`, `assigned_checkpoint_id`, `is_active`, `must_change_password`)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1)
+                        ");
+                        $ins->execute([$username, $fullName, $emailDb, $finalPassHash, $phone, $roleKey, $department, $isActive]);
+                    }
+                    $newId = (int) $pdo->lastInsertId();
+
+                    $finalBadge = $badgeCode !== '' ? $badgeCode : ('REW-BADGE-' . str_pad((string) $newId, 4, '0', STR_PAD_LEFT));
+                    $finalRfid = $rfidUid !== '' ? $rfidUid : ('RFID-88' . str_pad((string) $newId, 2, '0', STR_PAD_LEFT));
+
+                    $chkBadge = $pdo->prepare("SELECT `id` FROM `user_badges` WHERE `badge_code` = ? LIMIT 1");
+                    $chkBadge->execute([$finalBadge]);
+                    if ($chkBadge->fetch()) {
+                        $finalBadge .= '-' . random_int(10, 99);
+                    }
+
+                    $pdo->prepare("
+                        INSERT INTO `user_badges`
+                        (`user_id`, `badge_code`, `rfid_uid`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status`, `issued_at`, `expires_at`)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 YEAR))
+                    ")->execute([$newId, $finalBadge, $finalRfid, $accessModes['clearance_level'], $accessModes['stock_access_mode'], $accessModes['venue_access_mode'], $badgeStatus]);
+
+                    $createdIds[] = $newId;
+                } catch (Throwable $e) {
+                    $errorRows[] = "Row {$excelRow} ({$fullName}): Could not save user (" . $e->getMessage() . ').';
+                }
+            }
+
+            $totalImported = count($createdIds) + count($updatedIds);
+            $payload = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+            echo json_encode([
+                'ok' => $totalImported > 0 || empty($errorRows),
+                'message' => $totalImported > 0
+                    ? ('Bulk import complete: ' . count($createdIds) . ' created' . (count($updatedIds) > 0 ? ', ' . count($updatedIds) . ' updated' : '') . (count($skippedRows) > 0 ? ', ' . count($skippedRows) . ' skipped' : '') . '.')
+                    : 'No users were imported. Review the row notes below.',
+                'created_count' => count($createdIds),
+                'updated_count' => count($updatedIds),
+                'skipped_count' => count($skippedRows),
+                'error_count' => count($errorRows),
+                'created_ids' => $createdIds,
+                'updated_ids' => $updatedIds,
+                'imported_ids' => array_values(array_unique(array_merge($createdIds, $updatedIds))),
+                'skipped' => $skippedRows,
+                'errors' => $errorRows,
+                'payload' => $payload,
+            ]);
+            exit;
+        }
+
+        if ($action === 'bulk_update_users') {
+            $mode = strtolower(trim((string) ($jsonBody['mode'] ?? 'batch')));
+            $syncClearanceDefault = !array_key_exists('sync_clearance', $jsonBody) || (bool) $jsonBody['sync_clearance'];
+            $callerId = (int) ($caller['id'] ?? 0);
+            $callerIsAdmin = in_array(strtolower(trim((string) ($caller['role'] ?? ''))), ['admin', 'administrator', 'manager'], true);
+
+            $itemsToUpdate = [];
+            if ($mode === 'rows') {
+                $rawUpdates = $jsonBody['updates'] ?? [];
+                if (!is_array($rawUpdates) || empty($rawUpdates)) {
+                    echo json_encode(['ok' => false, 'error' => 'No user changes submitted.']);
+                    exit;
+                }
+                foreach ($rawUpdates as $u) {
+                    if (!is_array($u)) continue;
+                    $uid = (int) ($u['id'] ?? $u['user_id'] ?? 0);
+                    if ($uid <= 0) continue;
+                    $itemsToUpdate[] = [
+                        'id' => $uid,
+                        'department' => array_key_exists('department', $u) ? trim((string) $u['department']) : null,
+                        'role' => array_key_exists('role', $u) ? trim((string) $u['role']) : null,
+                        'badge_status' => array_key_exists('badge_status', $u) ? trim((string) $u['badge_status']) : null,
+                        'sync_clearance' => array_key_exists('sync_clearance', $u) ? (bool) $u['sync_clearance'] : $syncClearanceDefault,
+                    ];
+                }
+            } else {
+                $userIds = $jsonBody['user_ids'] ?? [];
+                if (!is_array($userIds) || empty($userIds)) {
+                    echo json_encode(['ok' => false, 'error' => 'Select at least one personnel record to bulk edit.']);
+                    exit;
+                }
+                $batchDept = array_key_exists('department', $jsonBody) ? trim((string) $jsonBody['department']) : '';
+                $batchRole = array_key_exists('role', $jsonBody) ? trim((string) $jsonBody['role']) : '';
+                $batchStatus = array_key_exists('badge_status', $jsonBody) ? trim((string) $jsonBody['badge_status']) : '';
+                if ($batchDept === '' && $batchRole === '' && $batchStatus === '') {
+                    echo json_encode(['ok' => false, 'error' => 'Choose a new Department, Role, or Status to apply.']);
+                    exit;
+                }
+                foreach ($userIds as $rawId) {
+                    $uid = (int) $rawId;
+                    if ($uid <= 0) continue;
+                    $itemsToUpdate[] = [
+                        'id' => $uid,
+                        'department' => $batchDept !== '' ? $batchDept : null,
+                        'role' => $batchRole !== '' ? $batchRole : null,
+                        'badge_status' => $batchStatus !== '' ? $batchStatus : null,
+                        'sync_clearance' => $syncClearanceDefault,
+                    ];
+                }
+            }
+
+            $updatedIds = [];
+            $errors = [];
+
+            foreach ($itemsToUpdate as $item) {
+                $uid = (int) $item['id'];
+                $uStmt = $pdo->prepare("
+                    SELECT u.`id`, u.`username`, u.`full_name`, u.`role`, u.`department`, u.`is_active`,
+                           ub.`clearance_level`, ub.`badge_status`
+                    FROM `users` u
+                    LEFT JOIN `user_badges` ub ON ub.`user_id` = u.`id`
+                    WHERE u.`id` = ?
+                    LIMIT 1
+                ");
+                $uStmt->execute([$uid]);
+                $existing = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$existing) {
+                    $errors[] = "User #{$uid} not found.";
+                    continue;
+                }
+
+                $curRole = strtolower(trim((string) ($existing['role'] ?? 'user')));
+                $curDept = trim((string) ($existing['department'] ?? 'Operations'));
+                $curClr = trim((string) ($existing['clearance_level'] ?? 'L1_VENUE_BASIC'));
+                $curName = trim((string) ($existing['full_name'] ?: $existing['username'] ?: ('User #' . $uid)));
+
+                // Verify caller is authorized to touch this existing user
+                $curPerm = canCallerPerformAction('save_user', $caller, [
+                    'clearance_level' => $curClr,
+                    'role' => $curRole,
+                ]);
+                if (!$curPerm['ok']) {
+                    $errors[] = "{$curName}: {$curPerm['error']}";
+                    continue;
+                }
+
+                $newDept = ($item['department'] !== null && $item['department'] !== '') ? mb_substr($item['department'], 0, 50) : $curDept;
+                $newRoleKey = $curRole;
+                $newAccessModes = null;
+                $roleChanged = false;
+
+                if ($item['role'] !== null && $item['role'] !== '') {
+                    $rInfo = $resolveRoleInfo($item['role'], $curRole);
+                    $newRoleKey = (string) $rInfo['role_key'];
+                    $roleChanged = (strcasecmp($newRoleKey, $curRole) !== 0);
+                    $newAccessModes = $deriveAccessModesForTier((string) $rInfo['clearance_level'], $newRoleKey);
+
+                    if ($uid === $callerId && $callerIsAdmin && !in_array($newRoleKey, ['admin', 'administrator', 'manager'], true)) {
+                        $errors[] = "{$curName}: Skipped role change to prevent demoting your own Administrator account.";
+                        continue;
+                    }
+
+                    $newPerm = canCallerPerformAction('save_user', $caller, [
+                        'clearance_level' => $item['sync_clearance'] ? $newAccessModes['clearance_level'] : $curClr,
+                        'role' => $newRoleKey,
+                    ]);
+                    if (!$newPerm['ok']) {
+                        $errors[] = "{$curName}: {$newPerm['error']}";
+                        continue;
+                    }
+                }
+
+                $newBadgeStatus = null;
+                $newIsActive = (int) ($existing['is_active'] ?? 1);
+                if ($item['badge_status'] !== null && $item['badge_status'] !== '') {
+                    $stLower = strtolower($item['badge_status']);
+                    if (in_array($stLower, ['active', 'suspended', 'revoked'], true)) {
+                        $newBadgeStatus = $stLower;
+                        $newIsActive = ($stLower === 'active') ? 1 : 0;
+                    }
+                }
+
+                try {
+                    $pdo->prepare("UPDATE `users` SET `department` = ?, `role` = ?, `is_active` = ? WHERE `id` = ?")
+                        ->execute([$newDept, $newRoleKey, $newIsActive, $uid]);
+
+                    // If user is no longer a Gate Controller, clear locked checkpoint assignment
+                    if ($roleChanged && $curRole === 'stock_controller' && $newRoleKey !== 'stock_controller') {
+                        $pdo->prepare("UPDATE `users` SET `assigned_checkpoint_type` = NULL, `assigned_checkpoint_id` = NULL, `assignment_expires_at` = NULL WHERE `id` = ?")
+                            ->execute([$uid]);
+                    }
+
+                    $shouldSyncBadge = ($newAccessModes !== null && $item['sync_clearance']) || $newBadgeStatus !== null;
+                    if ($shouldSyncBadge) {
+                        $chkB = $pdo->prepare("SELECT `id`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
+                        $chkB->execute([$uid]);
+                        $bRow = $chkB->fetch(PDO::FETCH_ASSOC);
+
+                        $clrVal = ($newAccessModes !== null && $item['sync_clearance']) ? $newAccessModes['clearance_level'] : (string) ($bRow['clearance_level'] ?? $curClr);
+                        $stkVal = ($newAccessModes !== null && $item['sync_clearance']) ? $newAccessModes['stock_access_mode'] : (string) ($bRow['stock_access_mode'] ?? 'assigned_only');
+                        $venVal = ($newAccessModes !== null && $item['sync_clearance']) ? $newAccessModes['venue_access_mode'] : (string) ($bRow['venue_access_mode'] ?? 'all');
+                        $stVal = $newBadgeStatus !== null ? $newBadgeStatus : (string) ($bRow['badge_status'] ?? 'active');
+
+                        if ($bRow) {
+                            $pdo->prepare("
+                                UPDATE `user_badges`
+                                SET `clearance_level` = ?, `stock_access_mode` = ?, `venue_access_mode` = ?, `badge_status` = ?
+                                WHERE `user_id` = ?
+                            ")->execute([$clrVal, $stkVal, $venVal, $stVal, $uid]);
+                        } else {
+                            $bCode = 'REW-BADGE-' . str_pad((string) $uid, 4, '0', STR_PAD_LEFT);
+                            $rUid = 'RFID-88' . str_pad((string) $uid, 2, '0', STR_PAD_LEFT);
+                            $pdo->prepare("
+                                INSERT INTO `user_badges`
+                                (`user_id`, `badge_code`, `rfid_uid`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status`, `issued_at`, `expires_at`)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 YEAR))
+                            ")->execute([$uid, $bCode, $rUid, $clrVal, $stkVal, $venVal, $stVal]);
+                        }
+                    }
+
+                    $updatedIds[] = $uid;
+                } catch (Throwable $e) {
+                    $errors[] = "{$curName}: Update failed (" . $e->getMessage() . ').';
+                }
+            }
+
+            $payload = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+            echo json_encode([
+                'ok' => count($updatedIds) > 0,
+                'message' => count($updatedIds) > 0
+                    ? ('Updated ' . count($updatedIds) . ' personnel ' . (count($updatedIds) === 1 ? 'record' : 'records') . ' successfully.')
+                    : (!empty($errors) ? $errors[0] : 'No records were updated.'),
+                'updated_count' => count($updatedIds),
+                'updated_ids' => $updatedIds,
+                'errors' => $errors,
+                'payload' => $payload,
+            ]);
+            exit;
+        }
+    }
+
     
     if ($action === 'get_roles') {
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
