@@ -147,6 +147,9 @@
     bulkUploadLastImportedIds: [],
     bulkEditGridRows: [],
     bulkEditGridSearch: '',
+    viewingUserId: 0,
+    deptBadgeDraftPrefixes: [],
+    deptBadgePreviewPlan: [],
 
     // Facilities & Checkpoints CRUD Manager
     stockManager: {
@@ -3148,6 +3151,10 @@
     if (bulkEditBtn) {
       bulkEditBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'inline-flex' : 'none';
       bulkEditBtn.disabled = !canAddOrBulkEditUsers;
+    }
+    const deptBadgesBtn = document.getElementById('open-dept-badges-btn');
+    if (deptBadgesBtn) {
+      deptBadgesBtn.style.display = (isCurrentUserAdmin() && isPersonnelSubtab) ? 'inline-flex' : 'none';
     }
 
     renderUsersDelegationBanner();
@@ -6263,7 +6270,7 @@
             <div class="col-attendee">
               <div class="avatar-circle avatar-jl">${escapeHtml(c.initials)}</div>
               <div class="attendee-identity">
-                <span class="attendee-name">${escapeHtml(c.full_name)}</span>
+                <span class="attendee-name user-name-trigger js-view-user-btn" data-user-id="${c.id}" role="button" tabindex="0" title="View full personnel profile &amp; badge">${escapeHtml(c.full_name)}</span>
                 <span class="attendee-email">@${escapeHtml(c.username)} · ${escapeHtml(c.phone)}</span>
               </div>
             </div>
@@ -6797,6 +6804,7 @@
     const navView = document.getElementById('navigation-view-container');
     const owView = document.getElementById('overview-widgets-view-container');
     const addStaffBtn = document.getElementById('open-add-user-btn');
+    const deptBadgesTopBtn = document.getElementById('open-dept-badges-btn');
     const bulkUploadTopBtn = document.getElementById('open-bulk-upload-users-btn');
     const bulkEditTopBtn = document.getElementById('open-bulk-edit-users-btn');
     const addRoleBtn = document.getElementById('open-add-role-btn');
@@ -6836,6 +6844,7 @@
 
     const canManageUsers = canCurrentUserAddUser();
     if (addStaffBtn) addStaffBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
+    if (deptBadgesTopBtn) deptBadgesTopBtn.style.display = (mode === 'personnel' && isCurrentUserAdmin()) ? 'inline-flex' : 'none';
     if (bulkUploadTopBtn) bulkUploadTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
     if (bulkEditTopBtn) bulkEditTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
     if (addRoleBtn) addRoleBtn.style.display = mode === 'roles' ? 'inline-flex' : 'none';
@@ -9722,37 +9731,43 @@
           ? `<span class="status-badge status-badge-green-sm" style="font-size: 11px;">Active</span>`
           : `<span class="status-badge" style="background: #f1f5f9; color: #64748b; font-size: 11px;">Inactive</span>`;
 
+        const deptPrefix = escapeHtml((d.badge_prefix || getPresetPrefixForDepartment(d.name, d.code, 'grouped')).toUpperCase());
+
         return `
           <div class="data-table-row" style="display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border-color); font-size: 12px; gap: 8px;">
-            <div style="width: 110px;">
+            <div style="width: 100px;">
               <span class="status-badge status-badge-blue-sm" style="font-family: monospace; font-size: 11px; font-weight: 700; padding: 2px 7px;">
                 ${escapeHtml(d.code)}
               </span>
             </div>
 
-            <div style="width: 220px;">
+            <div style="width: 120px;">
+              <span class="dept-badge-prefix-pill" title="Badge format: ${deptPrefix}-01">${deptPrefix}-01</span>
+            </div>
+
+            <div style="width: 210px;">
               <div style="font-weight: 700; color: var(--text-primary); font-size: 13px;">${escapeHtml(d.name)}</div>
             </div>
 
-            <div style="flex: 1 0 240px; min-width: 0; color: var(--text-secondary); line-height: 1.4; padding-right: 10px;">
+            <div style="flex: 1 0 220px; min-width: 0; color: var(--text-secondary); line-height: 1.4; padding-right: 10px;">
               ${escapeHtml(d.description || 'General organizational division and operational unit.')}
             </div>
 
-            <div style="width: 120px; text-align: center;">
+            <div style="width: 110px; text-align: center;">
               <button type="button" class="btn-ghost-sm js-filter-crew-by-dept" data-dept-name="${escapeHtml(d.name)}" title="View ${d.staff_count || 0} assigned crew members in directory" style="background: rgba(37, 99, 235, 0.08); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                 <img src="assets/metric-users.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
                 <span>${d.staff_count || 0} Staff</span>
               </button>
             </div>
 
-            <div style="width: 120px; text-align: center;">
+            <div style="width: 110px; text-align: center;">
               <button type="button" class="btn-ghost-sm js-filter-roles-by-dept" data-dept-name="${escapeHtml(d.name)}" title="View ${d.roles_count || 0} roles in this department" style="background: rgba(147, 51, 234, 0.08); color: #7c3aed; border: 1px solid rgba(147, 51, 234, 0.2); border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                 <img src="assets/nav-payments.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
                 <span>${d.roles_count || 0} Roles</span>
               </button>
             </div>
 
-            <div style="width: 100px;">
+            <div style="width: 90px;">
               ${statusTag}
             </div>
 
@@ -9778,14 +9793,19 @@
     const titleEl = document.getElementById('dept-crud-modal-title');
     const idEl = document.getElementById('dept-crud-id');
     const codeEl = document.getElementById('dept-crud-code');
+    const prefixEl = document.getElementById('dept-crud-badge-prefix');
+    const prefixPreviewEl = document.getElementById('dept-crud-prefix-preview');
     const nameEl = document.getElementById('dept-crud-name');
     const descEl = document.getElementById('dept-crud-desc');
     const activeEl = document.getElementById('dept-crud-active');
 
     if (dept) {
+      const prefVal = (dept.badge_prefix || getPresetPrefixForDepartment(dept.name, dept.code, 'grouped')).toUpperCase();
       if (titleEl) titleEl.textContent = `Edit Department: ${dept.name}`;
       if (idEl) idEl.value = String(dept.id || 0);
       if (codeEl) codeEl.value = dept.code || '';
+      if (prefixEl) prefixEl.value = prefVal;
+      if (prefixPreviewEl) prefixPreviewEl.textContent = `${prefVal}-01`;
       if (nameEl) nameEl.value = dept.name || '';
       if (descEl) descEl.value = dept.description || '';
       if (activeEl) activeEl.checked = Number(dept.is_active) === 1;
@@ -9793,6 +9813,8 @@
       if (titleEl) titleEl.textContent = 'Add New Department';
       if (idEl) idEl.value = '0';
       if (codeEl) codeEl.value = '';
+      if (prefixEl) prefixEl.value = '';
+      if (prefixPreviewEl) prefixPreviewEl.textContent = 'REAV-01';
       if (nameEl) nameEl.value = '';
       if (descEl) descEl.value = '';
       if (activeEl) activeEl.checked = true;
@@ -16856,12 +16878,15 @@
               ${canBulkEdit ? `<input type="checkbox" class="bulk-row-checkbox js-user-select-cb" data-user-id="${uidNum}" ${isSelected ? 'checked' : ''} aria-label="Select ${escapeHtml(c.full_name)}" />` : ''}
             </div>
             <div class="col-user-personnel" style="flex: 1 0 240px; min-width: 0; display: flex; align-items: center; gap: 12px;">
-              <div class="user-avatar-wrap" style="${c.profile_image_url ? 'padding: 0;' : ''}">
-                ${avatarHtml}
-              </div>
-              <div class="user-name-stack" style="min-width: 0; overflow: hidden;">
-                <span class="user-full-name" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(c.full_name)}</span>
-                <span class="user-username">@${escapeHtml(c.username)}</span>
+              <div class="user-name-trigger js-view-user-btn" data-user-id="${uidNum}" role="button" tabindex="0"
+                title="Click to view profile, badge code &amp; activity" style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+                <div class="user-avatar-wrap" style="${c.profile_image_url ? 'padding: 0;' : ''}">
+                  ${avatarHtml}
+                </div>
+                <div class="user-name-stack" style="min-width: 0; overflow: hidden;">
+                  <span class="user-full-name" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(c.full_name)}</span>
+                  <span class="user-username">@${escapeHtml(c.username)}</span>
+                </div>
               </div>
             </div>
             <div class="col-user-role" style="width: 170px; display: flex; flex-direction: column; gap: 3px;">
@@ -17382,6 +17407,7 @@
     const dept = (document.getElementById('users-bulk-dept-select')?.value || '').trim();
     const role = (document.getElementById('users-bulk-role-select')?.value || '').trim();
     const syncClearance = Boolean(document.getElementById('users-bulk-sync-clearance')?.checked ?? true);
+    const syncBadgePrefix = Boolean(document.getElementById('users-bulk-sync-badge')?.checked ?? false);
 
     if (!dept && !role) {
       showToast('Pick a Department and/or Role to apply to the selected users.', 'error');
@@ -17405,6 +17431,7 @@
           department: dept,
           role: role,
           sync_clearance: syncClearance,
+          sync_badge_prefix: syncBadgePrefix,
         }),
       });
       const data = await res.json();
@@ -17580,6 +17607,7 @@
 
   async function saveBulkEditGridChanges() {
     const syncClearance = Boolean(document.getElementById('bulk-grid-sync-clearance')?.checked ?? true);
+    const syncBadgePrefix = Boolean(document.getElementById('bulk-grid-sync-badge')?.checked ?? false);
     const dirty = (state.bulkEditGridRows || []).filter((r) =>
       r.department !== r.orig_department || r.role !== r.orig_role || r.badge_status !== r.orig_status
     );
@@ -17602,6 +17630,7 @@
           action: 'bulk_update_users',
           mode: 'rows',
           sync_clearance: syncClearance,
+          sync_badge_prefix: syncBadgePrefix,
           updates: dirty.map((r) => ({
             id: r.id,
             department: r.department,
@@ -17630,6 +17659,449 @@
       if (saveBtn) {
         saveBtn.disabled = false;
         renderBulkEditGridTable();
+      }
+    }
+  }
+
+  // =========================================================================
+  // USER PROFILE VIEW MODAL (CLICK ON USER NAME)
+  // =========================================================================
+  function getPresetPrefixForDepartment(deptName, deptCode = '', preset = 'grouped') {
+    const n = String(deptName || '').trim().toLowerCase();
+    const c = String(deptCode || '').trim().toUpperCase();
+
+    if (preset === 'specialty') {
+      if (['audio', 'sound'].includes(n) || ['AUD', 'SND'].includes(c)) return 'REAUD';
+      if (['lighting', 'light'].includes(n) || c === 'LGT') return 'RELGT';
+      if (n === 'video' || c === 'VID') return 'REVID';
+      if (n === 'electrical' || c === 'ELC') return 'REELC';
+      if (n === 'rigging' || c === 'RIG') return 'RERIG';
+      if (n === 'interpretation' || ['INT', 'SIS'].includes(c)) return 'REINT';
+      if (n === 'decoration' || c === 'DECOR') return 'REDEC';
+      if (n === 'designing' || c === 'DES') return 'REDES';
+      if (n === 'furniture' || c === 'FUR') return 'REFUR';
+      if (['management', 'administration', 'executive'].includes(n) || ['MGNT', 'ADM', 'EXC'].includes(c)) return 'REMGT';
+      if (['production', 'event coordination', 'operations'].includes(n) || ['EVENT', 'OPS', 'PRD'].includes(c)) return 'REPDCT';
+      if (n === 'warehouse' || ['WRH', 'WHS'].includes(c)) return 'REWH';
+      if (['logistics', 'transport'].includes(n) || ['LOG', 'TRSP'].includes(c)) return 'RELOG';
+      if (n === 'security' || c === 'SEC') return 'RESEC';
+      if (n === 'support staff' || c === 'SUP') return 'RESUP';
+      const base = (c || n).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4);
+      return base ? `RE${base}` : 'RE';
+    }
+
+    if (preset === 'short') {
+      if (['audio', 'sound', 'lighting', 'light', 'video', 'electrical', 'rigging', 'interpretation', 'stage'].includes(n) || ['AUD', 'SND', 'LGT', 'VID', 'ELC', 'RIG', 'INT', 'SIS'].includes(c)) return 'AV';
+      if (['management', 'administration', 'executive'].includes(n) || ['MGNT', 'ADM', 'EXC'].includes(c)) return 'MG';
+      if (['production', 'event coordination', 'operations', 'designing', 'decoration', 'furniture'].includes(n) || ['EVENT', 'OPS', 'DES', 'DECOR', 'FUR'].includes(c)) return 'PR';
+      if (n === 'warehouse' || ['WRH', 'WHS'].includes(c)) return 'WH';
+      if (['logistics', 'transport'].includes(n) || ['LOG', 'TRSP'].includes(c)) return 'LG';
+      if (n === 'security' || c === 'SEC') return 'SC';
+      if (n === 'support staff' || c === 'SUP') return 'SP';
+      return ((c || n).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3) || 'RE');
+    }
+
+    // Default: 'grouped' (Option 1: REAV, REMGT, REPDCT, REWH, RELOG, RESEC, RESUP)
+    if (['audio', 'sound', 'lighting', 'light', 'video', 'electrical', 'rigging', 'interpretation', 'stage', 'technical', 'av'].includes(n) || ['AUD', 'SND', 'LGT', 'VID', 'ELC', 'RIG', 'INT', 'SIS'].includes(c)) return 'REAV';
+    if (['management', 'administration', 'admin', 'executive'].includes(n) || ['MGNT', 'MGT', 'ADM', 'EXC'].includes(c)) return 'REMGT';
+    if (['production', 'event coordination', 'operations', 'designing', 'decoration', 'furniture'].includes(n) || ['EVENT', 'OPS', 'DES', 'DECOR', 'FUR', 'PRD'].includes(c)) return 'REPDCT';
+    if (n === 'warehouse' || ['WRH', 'WHS'].includes(c)) return 'REWH';
+    if (['logistics', 'transport'].includes(n) || ['LOG', 'TRSP'].includes(c)) return 'RELOG';
+    if (['security', 'venue security', 'scurt'].includes(n) || c === 'SEC') return 'RESEC';
+    if (['support staff', 'support'].includes(n) || c === 'SUP') return 'RESUP';
+    if (n === 'it' || c === 'IT') return 'REIT';
+    const base = (c || n).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4);
+    return base ? `RE${base}` : 'RE';
+  }
+
+  function findDepartmentPrefixLive(deptName) {
+    const key = String(deptName || '').trim().toLowerCase();
+    const hit = (state.departments || []).find((d) =>
+      String(d.name || '').trim().toLowerCase() === key || String(d.code || '').trim().toLowerCase() === key
+    );
+    if (hit && hit.badge_prefix) return String(hit.badge_prefix).toUpperCase();
+    return getPresetPrefixForDepartment(deptName, '', 'grouped');
+  }
+
+  function openUserViewModal(userId) {
+    const uid = Number(userId || 0);
+    if (!uid) return;
+    state.viewingUserId = uid;
+    const inlineEdit = document.getElementById('user-view-inline-badge-edit');
+    if (inlineEdit) inlineEdit.style.display = 'none';
+    renderUserViewModal(uid);
+    document.getElementById('user-view-modal')?.classList.add('open');
+  }
+
+  function renderUserViewModal(userId) {
+    const c = (state.crew || []).find((u) => Number(u.id) === Number(userId));
+    if (!c) return;
+
+    const avatarEl = document.getElementById('user-view-avatar');
+    const nameEl = document.getElementById('user-view-modal-name');
+    const subEl = document.getElementById('user-view-subtitle');
+    const statusEl = document.getElementById('user-view-status-pill');
+    const pillsRow = document.getElementById('user-view-pills-row');
+    const badgeEl = document.getElementById('user-view-badge-code');
+    const rfidEl = document.getElementById('user-view-rfid-uid');
+    const staffEl = document.getElementById('user-view-staff-code');
+    const gridEl = document.getElementById('user-view-info-grid');
+    const dailyEl = document.getElementById('user-view-daily-state');
+    const logsEl = document.getElementById('user-view-recent-logs');
+    const unbindBtn = document.getElementById('user-view-unbind-btn');
+    const editBtn = document.getElementById('user-view-edit-btn');
+    const autogenBtn = document.getElementById('user-view-autogen-badge-btn');
+    const customToggleBtn = document.getElementById('user-view-custom-badge-toggle-btn');
+    const prefixHintEl = document.getElementById('user-view-dept-prefix-hint');
+
+    const isSusp = c.badge_status !== 'active' || Number(c.is_active) === 0;
+    const canManage = canCurrentUserAddUser();
+    const deptPrefix = findDepartmentPrefixLive(c.department);
+
+    if (avatarEl) {
+      avatarEl.innerHTML = c.profile_image_url
+        ? `<img src="${escapeHtml(c.profile_image_url)}" alt="${escapeHtml(c.full_name)}" onerror="this.remove(); this.parentElement.textContent='${escapeHtml(c.initials || 'CR')}';" />`
+        : escapeHtml(c.initials || 'CR');
+    }
+    if (nameEl) nameEl.textContent = c.full_name || c.username || `User #${c.id}`;
+    if (subEl) subEl.textContent = `@${c.username || '—'} · ${c.role_display || c.role || 'Staff'} · ${c.department || 'Operations'}`;
+    if (statusEl) {
+      statusEl.className = `status-badge ${isSusp ? 'status-badge-red-sm' : 'status-badge-green-sm'}`;
+      statusEl.textContent = isSusp ? 'Suspended' : 'Active';
+    }
+    if (pillsRow) {
+      pillsRow.innerHTML = `
+        <span class="tier-pill-soft ${escapeHtml(c.clearance_code || 'L2')}">
+          <span class="tier-code-badge tier-code-${escapeHtml(c.clearance_code || 'L2')}">${escapeHtml(c.clearance_code || 'L2')}</span>
+          <span>${escapeHtml(c.clearance_short || c.clearance_level || 'Technical')}</span>
+        </span>
+        <span class="dept-pill">${escapeHtml(c.department || 'Operations')}</span>
+        <span class="dept-badge-prefix-pill" title="Configured badge prefix for ${escapeHtml(c.department || 'Operations')}">Dept Prefix: ${escapeHtml(deptPrefix)}</span>
+      `;
+    }
+
+    if (badgeEl) badgeEl.textContent = c.badge_code || '—';
+    if (rfidEl) rfidEl.textContent = c.rfid_uid || 'No RFID';
+    if (staffEl) staffEl.textContent = c.staff_code || `ABL-${String(c.id).padStart(3, '0')}`;
+    if (prefixHintEl) prefixHintEl.textContent = `Suggested for ${c.department || 'dept'}: ${deptPrefix}-XX`;
+
+    if (autogenBtn) {
+      autogenBtn.style.display = canManage ? 'inline-flex' : 'none';
+      autogenBtn.textContent = `Assign ${deptPrefix}-XX`;
+    }
+    if (customToggleBtn) customToggleBtn.style.display = canManage ? 'inline-flex' : 'none';
+    if (editBtn) editBtn.style.display = canManage ? 'inline-flex' : 'none';
+    if (unbindBtn) {
+      const hasDev = Number(c.trusted_device_count || 0) > 0 && (isCurrentUserAdmin() || isCurrentUserStockManager());
+      unbindBtn.style.display = hasDev ? 'inline-flex' : 'none';
+    }
+
+    const stockLabelMap = { all: 'Full Facility Gate Access', assigned_only: 'Assigned Facility Gates Only', none: 'Venue Only (Restricted)' };
+    const venueLabelMap = { all: 'All Event Venues', assigned_only: 'Assigned Venues Only', none: 'Restricted' };
+    const phoneHtml = c.phone
+      ? `<a href="tel:${escapeHtml(c.phone)}" style="color: inherit; text-decoration: none;">${escapeHtml(c.phone)}</a>`
+      : '<span style="color:var(--text-muted);">Not provided</span>';
+    const emailHtml = c.email
+      ? `<a href="mailto:${escapeHtml(c.email)}" style="color: inherit; text-decoration: none;">${escapeHtml(c.email)}</a>`
+      : '<span style="color:var(--text-muted);">Not provided</span>';
+
+    if (gridEl) {
+      gridEl.innerHTML = `
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Phone Number</span>
+          <div class="user-view-info-value">${phoneHtml}</div>
+        </div>
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Email Address</span>
+          <div class="user-view-info-value">${emailHtml}</div>
+        </div>
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Role &amp; Department</span>
+          <div class="user-view-info-value">${escapeHtml(c.role_display || c.role || '—')} · ${escapeHtml(c.department || '—')}</div>
+        </div>
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Gate Permissions</span>
+          <div class="user-view-info-value">${escapeHtml(stockLabelMap[c.stock_access_mode] || c.stock_access_mode || 'Assigned')} / ${escapeHtml(venueLabelMap[c.venue_access_mode] || c.venue_access_mode || 'All Venues')}</div>
+        </div>
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Bound Devices &amp; Terminal</span>
+          <div class="user-view-info-value">${Number(c.trusted_device_count || 0)} trusted phone(s)${c.assigned_checkpoint_name ? ' · Locked: ' + escapeHtml(c.assigned_checkpoint_name) : ''}</div>
+        </div>
+        <div class="user-view-info-cell">
+          <span class="user-view-info-label">Badge Validity</span>
+          <div class="user-view-info-value">${c.issued_at ? `Issued ${escapeHtml(c.issued_at)}` : 'Active credential'}${c.expires_at ? ` · Exp ${escapeHtml(c.expires_at)}` : ''}</div>
+        </div>
+      `;
+    }
+
+    if (dailyEl) {
+      const ds = String(c.daily_state || 'ready');
+      if (ds === 'checked_in') {
+        dailyEl.className = 'status-badge status-badge-green-sm';
+        dailyEl.textContent = `On-Site${c.last_checkpoint_name ? ' · ' + c.last_checkpoint_name : ''}`;
+      } else if (ds === 'checked_out') {
+        dailyEl.className = 'status-badge status-badge-purple-sm';
+        dailyEl.textContent = 'Checked Out Today';
+      } else {
+        dailyEl.className = 'status-badge status-badge-blue-sm';
+        dailyEl.textContent = 'Not Checked In Today';
+      }
+    }
+
+    if (logsEl) {
+      const recent = (state.activityTimeline || [])
+        .filter((ev) => Number(ev.user_id) === Number(c.id))
+        .slice(0, 5);
+      if (recent.length === 0) {
+        logsEl.innerHTML = '<div style="color: var(--text-muted); font-size: 11.5px;">No gate check-in / check-out scans recorded in the current activity window.</div>';
+      } else {
+        logsEl.innerHTML = recent.map((ev) => {
+          const act = String(ev.action || '').toUpperCase();
+          const badgeCls = act.includes('DENIED') ? 'status-badge-red-sm' : (act.includes('OUT') ? 'status-badge-purple-sm' : 'status-badge-green-sm');
+          return `
+            <div class="user-view-log-row">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span class="status-badge ${badgeCls}" style="font-size:10px;">${escapeHtml(act.replace(/_/g, ' '))}</span>
+                <span style="font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ev.checkpoint_name || ev.location || 'Gate')}</span>
+              </div>
+              <span style="color:var(--text-muted);white-space:nowrap;">${escapeHtml(ev.time_label || ev.created_at || '')}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+  }
+
+  async function regenerateSingleUserBadge(userId, customCode = '') {
+    const uid = Number(userId || 0);
+    if (!uid) return;
+    try {
+      const res = await fetch('api.php?action=regenerate_user_badge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'regenerate_user_badge',
+          user_id: uid,
+          badge_code: customCode,
+          pad_digits: 2,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.payload) {
+        applyBootstrapPayload(data.payload, false);
+      }
+      if (data && data.ok) {
+        showToast(data.message || `Updated badge code to ${data.badge_code}`);
+        const inlineEdit = document.getElementById('user-view-inline-badge-edit');
+        if (inlineEdit) inlineEdit.style.display = 'none';
+        renderUserViewModal(uid);
+      } else {
+        showToast(data?.error || 'Could not update badge code.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error updating badge code.', 'error');
+    }
+  }
+
+  // =========================================================================
+  // PER-DEPARTMENT BADGE PREFIXES & BULK RE-NUMBERING MODAL
+  // =========================================================================
+  function openDeptBadgesModal() {
+    if (!isCurrentUserAdmin()) {
+      showToast('Permission denied: Only Administrators can configure department badge prefixes.', 'error');
+      return;
+    }
+
+    const depts = Array.isArray(state.departments) ? state.departments : [];
+    state.deptBadgeDraftPrefixes = depts.map((d) => ({
+      id: Number(d.id),
+      code: String(d.code || '').toUpperCase(),
+      name: String(d.name || ''),
+      badge_prefix: String(d.badge_prefix || getPresetPrefixForDepartment(d.name, d.code, 'grouped')).toUpperCase(),
+      staff_count: Number(d.staff_count || 0),
+    }));
+
+    // Populate scope dropdown
+    const scopeSel = document.getElementById('dept-badges-scope-select');
+    if (scopeSel) {
+      const uniqueCrewDepts = Array.from(new Set([
+        ...depts.map((d) => d.name),
+        ...(state.crew || []).map((c) => c.department).filter(Boolean),
+      ])).sort((a, b) => a.localeCompare(b));
+      scopeSel.innerHTML = '<option value="all">All Departments</option>'
+        + uniqueCrewDepts.map((dn) => `<option value="${escapeHtml(dn)}">${escapeHtml(dn)}</option>`).join('');
+      scopeSel.value = 'all';
+    }
+
+    renderDeptBadgePrefixRows();
+    document.getElementById('dept-badges-modal')?.classList.add('open');
+    fetchDeptBadgesPreview();
+  }
+
+  function renderDeptBadgePrefixRows() {
+    const tbody = document.getElementById('dept-badges-prefix-tbody');
+    if (!tbody) return;
+    const pad = Number(document.getElementById('dept-badges-pad-select')?.value || 2);
+    const sampleSeq = '1'.padStart(pad, '0');
+
+    tbody.innerHTML = (state.deptBadgeDraftPrefixes || []).map((d, idx) => `
+      <tr>
+        <td>
+          <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(d.name)}</div>
+          <div style="font-size: 10.5px; color: var(--text-muted);">${escapeHtml(d.code)} · ${d.staff_count} staff</div>
+        </td>
+        <td>
+          <input type="text" class="badge-prefix-input js-dept-prefix-input" data-idx="${idx}"
+            value="${escapeHtml(d.badge_prefix)}" maxlength="16" placeholder="REAV" />
+        </td>
+        <td>
+          <span class="dept-badge-prefix-pill js-dept-prefix-sample" data-idx="${idx}">${escapeHtml(d.badge_prefix || 'RE')}-${sampleSeq}</span>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function applyBadgePreset(presetKey) {
+    (state.deptBadgeDraftPrefixes || []).forEach((d) => {
+      d.badge_prefix = getPresetPrefixForDepartment(d.name, d.code, presetKey);
+    });
+    renderDeptBadgePrefixRows();
+    fetchDeptBadgesPreview();
+  }
+
+  async function fetchDeptBadgesPreview() {
+    const tbody = document.getElementById('dept-badges-preview-tbody');
+    const summaryEl = document.getElementById('dept-badges-preview-summary');
+    const applyBtn = document.getElementById('dept-badges-apply-btn');
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;padding:18px;color:var(--text-secondary);">Calculating badge preview...</td></tr>';
+    }
+
+    const padDigits = Number(document.getElementById('dept-badges-pad-select')?.value || 2);
+    const scopeDept = document.getElementById('dept-badges-scope-select')?.value || 'all';
+    const onlyLegacy = Boolean(document.getElementById('dept-badges-only-legacy')?.checked);
+
+    try {
+      const res = await fetch('api.php?action=department_badges_sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'department_badges_sync',
+          apply: false,
+          pad_digits: padDigits,
+          scope_department: scopeDept,
+          only_legacy: onlyLegacy,
+          prefixes: state.deptBadgeDraftPrefixes,
+        }),
+      });
+      const data = await res.json();
+      if (!data || !data.ok) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="3" style="color:#dc2626;padding:16px;">${escapeHtml(data?.error || 'Preview failed.')}</td></tr>`;
+        return;
+      }
+      const plan = Array.isArray(data.plan) ? data.plan : [];
+      state.deptBadgePreviewPlan = plan;
+
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <span class="bulk-stat-chip">Matched: ${data.total_matched || plan.length}</span>
+          <span class="bulk-stat-chip is-blue">Will Update: ${data.changed_count || 0}</span>
+        `;
+      }
+      if (applyBtn) {
+        const ch = Number(data.changed_count || 0);
+        applyBtn.textContent = ch > 0
+          ? `Save Prefixes & Update ${ch} ${ch === 1 ? 'Badge' : 'Badges'}`
+          : 'Save Prefixes (No Badge Changes)';
+      }
+
+      if (!tbody) return;
+      if (plan.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;padding:18px;color:var(--text-secondary);">No staff match the selected scope/filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = plan.map((p) => `
+        <tr class="${p.changed ? 'is-dirty' : ''}">
+          <td>
+            <div style="font-weight:600;color:var(--text-primary);">${escapeHtml(p.full_name)}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);">@${escapeHtml(p.username || '—')}</div>
+          </td>
+          <td><span class="dept-pill">${escapeHtml(p.department || '—')}</span></td>
+          <td style="font-family:monospace;font-size:11.5px;white-space:nowrap;">
+            <span style="color:var(--text-muted);text-decoration:${p.changed ? 'line-through' : 'none'};">${escapeHtml(p.old_badge)}</span>
+            ${p.changed ? ` <span style="color:var(--text-muted);">&rarr;</span> <strong style="color:#4f46e5;">${escapeHtml(p.new_badge)}</strong>` : ' <span style="color:#16a34a;">(unchanged)</span>'}
+          </td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="3" style="color:#dc2626;padding:16px;">Network error fetching badge preview.</td></tr>';
+    }
+  }
+
+  async function saveDeptBadgePrefixesOnly() {
+    const btn = document.getElementById('dept-badges-save-prefixes-only-btn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('api.php?action=save_department_badge_prefixes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_department_badge_prefixes',
+          prefixes: state.deptBadgeDraftPrefixes,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.payload) applyBootstrapPayload(data.payload, false);
+      if (data && data.ok) {
+        showToast(data.message || 'Department badge prefixes saved.');
+      } else {
+        showToast(data?.error || 'Failed to save badge prefixes.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error saving badge prefixes.', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function applyDeptBadgesSync() {
+    const btn = document.getElementById('dept-badges-apply-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Applying...';
+    }
+    const padDigits = Number(document.getElementById('dept-badges-pad-select')?.value || 2);
+    const scopeDept = document.getElementById('dept-badges-scope-select')?.value || 'all';
+    const onlyLegacy = Boolean(document.getElementById('dept-badges-only-legacy')?.checked);
+
+    try {
+      const res = await fetch('api.php?action=department_badges_sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'department_badges_sync',
+          apply: true,
+          save_prefixes: true,
+          pad_digits: padDigits,
+          scope_department: scopeDept,
+          only_legacy: onlyLegacy,
+          prefixes: state.deptBadgeDraftPrefixes,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.payload) applyBootstrapPayload(data.payload, false);
+      if (data && data.ok) {
+        showToast(data.message || 'Department badge codes updated.');
+        document.getElementById('dept-badges-modal')?.classList.remove('open');
+      } else {
+        showToast(data?.error || 'Failed to apply department badge codes.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error applying department badge codes.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Save Prefixes & Apply Badge Codes';
       }
     }
   }
@@ -20061,6 +20533,20 @@
         } catch (err) {
           showToast('Network error resetting device lock.');
         }
+        return;
+      }
+
+      // 14b. User Management: View User Profile Modal (Click on User Name)
+      const viewUserTrigger = e.target.closest('.js-view-user-btn');
+      if (viewUserTrigger) {
+        e.stopPropagation();
+        openUserViewModal(Number(viewUserTrigger.getAttribute('data-user-id')));
+        return;
+      }
+
+      // 14c. Open Per-Department Badge Prefix Manager
+      if (e.target.closest('.js-open-dept-badges-btn')) {
+        openDeptBadgesModal();
         return;
       }
 
@@ -23418,6 +23904,7 @@
         e.preventDefault();
         const id = Number(document.getElementById('dept-crud-id').value);
         const code = document.getElementById('dept-crud-code').value.trim().toUpperCase();
+        const badge_prefix = (document.getElementById('dept-crud-badge-prefix')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         const name = document.getElementById('dept-crud-name').value.trim();
         const description = document.getElementById('dept-crud-desc').value.trim();
         const is_active = document.getElementById('dept-crud-active').checked ? 1 : 0;
@@ -23437,7 +23924,7 @@
           const res = await fetch('api.php?action=save_department', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id, code, name, description, is_active }),
+            body: JSON.stringify({ id, code, badge_prefix, name, description, is_active }),
           });
           const data = await res.json();
           if (data && data.ok) {
@@ -24859,6 +25346,143 @@
     });
 
     document.getElementById('bulk-grid-save-btn')?.addEventListener('click', () => saveBulkEditGridChanges());
+
+    // Live preview for Department CRUD badge prefix input
+    document.getElementById('dept-crud-badge-prefix')?.addEventListener('input', (e) => {
+      const clean = (e.target.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const prev = document.getElementById('dept-crud-prefix-preview');
+      if (prev) prev.textContent = `${clean || 'REAV'}-01`;
+    });
+
+    // Keyboard activation for clickable user names
+    document.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('js-view-user-btn')) {
+        e.preventDefault();
+        openUserViewModal(Number(e.target.getAttribute('data-user-id')));
+      }
+    });
+
+    // User View Modal interactions
+    ['close-user-view-modal', 'close-user-view-x'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', () => {
+        document.getElementById('user-view-modal')?.classList.remove('open');
+      });
+    });
+
+    document.getElementById('user-view-copy-badge-btn')?.addEventListener('click', async () => {
+      const code = (document.getElementById('user-view-badge-code')?.textContent || '').trim();
+      if (!code || code === '—') return;
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast(`Copied badge code: ${code}`);
+      } catch (_) {
+        showToast(`Badge code: ${code}`);
+      }
+    });
+
+    document.getElementById('user-view-autogen-badge-btn')?.addEventListener('click', () => {
+      if (state.viewingUserId) {
+        regenerateSingleUserBadge(state.viewingUserId, '');
+      }
+    });
+
+    document.getElementById('user-view-custom-badge-toggle-btn')?.addEventListener('click', () => {
+      const box = document.getElementById('user-view-inline-badge-edit');
+      const inp = document.getElementById('user-view-custom-badge-input');
+      if (!box) return;
+      const isShowing = box.style.display === 'flex';
+      box.style.display = isShowing ? 'none' : 'flex';
+      if (!isShowing && inp) {
+        inp.value = (document.getElementById('user-view-badge-code')?.textContent || '').trim();
+        inp.focus();
+        inp.select();
+      }
+    });
+
+    document.getElementById('user-view-cancel-custom-badge-btn')?.addEventListener('click', () => {
+      const box = document.getElementById('user-view-inline-badge-edit');
+      if (box) box.style.display = 'none';
+    });
+
+    document.getElementById('user-view-save-custom-badge-btn')?.addEventListener('click', () => {
+      const val = (document.getElementById('user-view-custom-badge-input')?.value || '').trim().toUpperCase();
+      if (!val) {
+        showToast('Enter a badge code (e.g. REAV-01) or click Assign Dept Badge.', 'error');
+        return;
+      }
+      regenerateSingleUserBadge(state.viewingUserId, val);
+    });
+
+    document.getElementById('user-view-edit-btn')?.addEventListener('click', () => {
+      const uid = state.viewingUserId;
+      document.getElementById('user-view-modal')?.classList.remove('open');
+      if (uid) openUserModal(uid);
+    });
+
+    document.getElementById('user-view-unbind-btn')?.addEventListener('click', async () => {
+      const uid = state.viewingUserId;
+      if (!uid) return;
+      const c = (state.crew || []).find((u) => Number(u.id) === Number(uid));
+      if (!confirm(`Reset trusted phone/device binding for ${c?.full_name || 'this user'}?`)) return;
+      try {
+        const res = await fetch('api.php?action=reset_user_trusted_device', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset_user_trusted_device', user_id: uid }),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          showToast(data.message || 'Device binding reset.');
+          await fetchBootstrap(false);
+          renderUserViewModal(uid);
+        } else {
+          showToast(data?.error || 'Could not unbind device.', 'error');
+        }
+      } catch (_) {
+        showToast('Network error resetting device binding.', 'error');
+      }
+    });
+
+    // Per-Department Badge Prefix Manager modal interactions
+    document.getElementById('open-dept-badges-btn')?.addEventListener('click', () => openDeptBadgesModal());
+    document.getElementById('close-dept-badges-modal')?.addEventListener('click', () => {
+      document.getElementById('dept-badges-modal')?.classList.remove('open');
+    });
+
+    document.querySelectorAll('.js-badge-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-preset') || 'grouped';
+        applyBadgePreset(preset);
+      });
+    });
+
+    document.getElementById('dept-badges-prefix-tbody')?.addEventListener('input', (e) => {
+      const inp = e.target.closest('.js-dept-prefix-input');
+      if (!inp) return;
+      const idx = Number(inp.getAttribute('data-idx'));
+      const clean = (inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (state.deptBadgeDraftPrefixes[idx]) {
+        state.deptBadgeDraftPrefixes[idx].badge_prefix = clean;
+      }
+      const pad = Number(document.getElementById('dept-badges-pad-select')?.value || 2);
+      const sampleEl = document.querySelector(`.js-dept-prefix-sample[data-idx="${idx}"]`);
+      if (sampleEl) sampleEl.textContent = `${clean || 'RE'}-${'1'.padStart(pad, '0')}`;
+    });
+
+    document.getElementById('dept-badges-prefix-tbody')?.addEventListener('change', () => {
+      fetchDeptBadgesPreview();
+    });
+
+    ['dept-badges-scope-select', 'dept-badges-pad-select', 'dept-badges-only-legacy'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        renderDeptBadgePrefixRows();
+        fetchDeptBadgesPreview();
+      });
+    });
+
+    document.getElementById('dept-badges-refresh-preview-btn')?.addEventListener('click', () => fetchDeptBadgesPreview());
+    document.getElementById('dept-badges-save-prefixes-only-btn')?.addEventListener('click', () => saveDeptBadgePrefixesOnly());
+    document.getElementById('dept-badges-apply-btn')?.addEventListener('click', () => applyDeptBadgesSync());
 
     // Safety guard on Clearance select in modal
     const userClrSelect = document.getElementById('user-modal-clearance');

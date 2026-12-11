@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261211_v48" />
+  <link rel="stylesheet" href="styles.css?v=20261211_v49" />
 </head>
 
 <body>
@@ -2098,6 +2098,12 @@
                 <img src="assets/download.svg" alt="" class="svg-icon" />
                 <span>Export Roster</span>
               </button>
+              <button type="button" class="btn btn-secondary-38" id="open-dept-badges-btn"
+                style="border-color: rgba(79, 70, 229, 0.4); color: #4f46e5;"
+                title="Configure per-department badge prefixes (e.g. REAV-01, REMGT-01, REPDCT-01) and bulk re-number badges">
+                <img src="assets/id-card.svg" alt="" class="svg-icon" />
+                <span>Badge Codes by Dept</span>
+              </button>
               <button type="button" class="btn btn-secondary-38" id="open-bulk-edit-users-btn"
                 title="Edit Departments &amp; Roles in bulk across multiple users">
                 <img src="assets/edit.svg" alt="" class="svg-icon" />
@@ -2325,6 +2331,10 @@
                 <label class="bulk-sync-label" title="Automatically update each user's Clearance Tier (L1–L4) to match the newly assigned Role">
                   <input type="checkbox" id="users-bulk-sync-clearance" checked />
                   <span>Sync Tier</span>
+                </label>
+                <label class="bulk-sync-label" title="When changing Department, also issue the next sequential badge code for the new department (e.g. REAV-01)">
+                  <input type="checkbox" id="users-bulk-sync-badge" />
+                  <span>Update Badge</span>
                 </label>
                 <button type="button" class="btn btn-primary-32" id="users-bulk-apply-btn">
                   Apply to Selected
@@ -2569,13 +2579,19 @@
                   placeholder="Search departments by name, code, or description..." />
               </label>
 
-              <div style="display: flex; gap: 8px; align-items: center;">
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <select id="depts-filter-status" class="scan-mode-select" style="min-width: 150px;"
                   aria-label="Filter Department Status">
                   <option value="all">All Statuses</option>
                   <option value="active">Active Only</option>
                   <option value="inactive">Inactive Only</option>
                 </select>
+                <button type="button" class="btn btn-secondary-38 js-open-dept-badges-btn"
+                  style="border-color: rgba(79, 70, 229, 0.4); color: #4f46e5;"
+                  title="Configure badge prefixes per department and re-number badges">
+                  <img src="assets/id-card.svg" alt="" class="svg-icon" />
+                  <span>Manage Badge Prefixes</span>
+                </button>
                 <button type="button" class="btn btn-primary-38 js-open-create-dept-btn"
                   style="background: #0284c7; border-color: #0284c7; color: #fff;">
                   <img src="assets/plus-white.svg" alt="" class="svg-icon" />
@@ -2586,14 +2602,15 @@
 
             <!-- Departments Table Container -->
             <div class="users-table-wrap" style="overflow-x: auto; width: 100%; margin-top: 14px;">
-              <div style="min-width: 900px;">
+              <div style="min-width: 1020px;">
                 <div class="data-table-header">
-                  <div style="width: 110px;"><span class="th-label">Code</span></div>
-                  <div style="width: 220px;"><span class="th-label">Department Name</span></div>
-                  <div style="flex: 1 0 240px; min-width: 0;"><span class="th-label">Description / Scope</span></div>
-                  <div style="width: 120px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
-                  <div style="width: 120px; text-align: center;"><span class="th-label">Roles Count</span></div>
-                  <div style="width: 100px;"><span class="th-label">Status</span></div>
+                  <div style="width: 100px;"><span class="th-label">Code</span></div>
+                  <div style="width: 120px;"><span class="th-label">Badge Prefix</span></div>
+                  <div style="width: 210px;"><span class="th-label">Department Name</span></div>
+                  <div style="flex: 1 0 220px; min-width: 0;"><span class="th-label">Description / Scope</span></div>
+                  <div style="width: 110px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
+                  <div style="width: 110px; text-align: center;"><span class="th-label">Roles Count</span></div>
+                  <div style="width: 90px;"><span class="th-label">Status</span></div>
                   <div style="width: 120px; text-align: right;"><span class="th-label">Actions</span></div>
                 </div>
 
@@ -6239,6 +6256,10 @@
           <input type="checkbox" id="bulk-grid-sync-clearance" checked />
           <span>Auto-sync Clearance Tier</span>
         </label>
+        <label class="bulk-sync-label" title="When a user's Department changes, automatically assign the next sequential badge code for that department">
+          <input type="checkbox" id="bulk-grid-sync-badge" />
+          <span>Update Badge on Dept Change</span>
+        </label>
       </div>
 
       <!-- Inline Search inside Grid Modal -->
@@ -6271,6 +6292,193 @@
           <button type="button" class="btn btn-secondary-38" id="bulk-grid-reset-btn">Reset Edits</button>
           <button type="button" class="btn btn-primary-38" id="bulk-grid-save-btn">Save All Changes</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ====================================================================== -->
+  <!-- MODAL 8D: USER PROFILE VIEW MODAL (CLICK ON PERSONNEL NAME)            -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="user-view-modal" aria-hidden="true">
+    <div class="modal-card user-view-modal-card" role="dialog" aria-labelledby="user-view-modal-name">
+      <div class="user-view-hero">
+        <div class="user-view-avatar-lg" id="user-view-avatar">--</div>
+        <div style="flex: 1; min-width: 0;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h3 class="modal-title" id="user-view-modal-name" style="margin: 0;">Staff Member</h3>
+            <span class="status-badge status-badge-green-sm" id="user-view-status-pill">Active</span>
+          </div>
+          <div id="user-view-subtitle" style="font-size: 12.5px; color: var(--text-secondary); margin-top: 3px;">
+            @username · Role · Department
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;" id="user-view-pills-row"></div>
+        </div>
+        <button type="button" class="btn btn-secondary-32-sm" id="close-user-view-x" aria-label="Close">✕</button>
+      </div>
+
+      <!-- ID Badge & Quick Dept Badge Update Card -->
+      <div class="user-view-badge-panel">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <span class="user-view-kicker">Assigned Gate Badge Code</span>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px; flex-wrap: wrap;">
+              <span class="user-view-badge-code" id="user-view-badge-code">REAV-01</span>
+              <span class="user-view-rfid-pill" id="user-view-rfid-uid">RFID-8801</span>
+              <span class="user-view-rfid-pill" id="user-view-staff-code">ABL-001</span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="user-view-badge-actions">
+            <button type="button" class="btn btn-secondary-32-sm" id="user-view-copy-badge-btn" title="Copy badge code">
+              Copy Code
+            </button>
+            <button type="button" class="btn btn-secondary-32-sm" id="user-view-autogen-badge-btn"
+              style="border-color: rgba(79, 70, 229, 0.4); color: #4f46e5;"
+              title="Generate next sequential badge code for this user's department">
+              Assign Dept Badge
+            </button>
+          </div>
+        </div>
+
+        <div id="user-view-inline-badge-edit" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color); align-items: center; gap: 8px; flex-wrap: wrap;">
+          <input type="text" id="user-view-custom-badge-input" class="form-input" style="max-width: 210px; height: 32px; font-family: monospace; text-transform: uppercase; font-size: 12.5px;"
+            placeholder="e.g. REAV-01 or REMGT-01" maxlength="30" />
+          <button type="button" class="btn btn-primary-32" id="user-view-save-custom-badge-btn">Save Code</button>
+          <button type="button" class="btn btn-secondary-32-sm" id="user-view-cancel-custom-badge-btn">Cancel</button>
+          <span id="user-view-dept-prefix-hint" style="font-size: 11px; color: var(--text-muted);"></span>
+        </div>
+      </div>
+
+      <!-- Profile Details Grid -->
+      <div class="user-view-info-grid" id="user-view-info-grid"></div>
+
+      <!-- Today's Status & Recent Gate Logs -->
+      <div class="user-view-activity-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;">
+          <strong style="font-size: 12.5px; color: var(--text-primary);">Live Attendance &amp; Recent Gate Scans</strong>
+          <span id="user-view-daily-state" class="status-badge status-badge-blue-sm">Ready</span>
+        </div>
+        <div id="user-view-recent-logs" style="font-size: 12px; color: var(--text-secondary);"></div>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <button type="button" class="btn btn-secondary-38" id="close-user-view-modal">Close</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary-38" id="user-view-custom-badge-toggle-btn">
+            Custom Badge Code
+          </button>
+          <button type="button" class="btn btn-secondary-38" id="user-view-unbind-btn" style="display: none;">
+            📱 Unbind Device
+          </button>
+          <button type="button" class="btn btn-primary-38" id="user-view-edit-btn">
+            Edit Profile &amp; Permissions
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ====================================================================== -->
+  <!-- MODAL 8E: PER-DEPARTMENT BADGE PREFIXES & BULK RE-NUMBERING            -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="dept-badges-modal" aria-hidden="true">
+    <div class="modal-card bulk-modal-card" role="dialog" aria-labelledby="dept-badges-modal-title">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+        <div>
+          <h3 class="modal-title" id="dept-badges-modal-title" style="margin: 0;">Department Badge Code Prefixes &amp; Re-Numbering</h3>
+          <p style="margin: 4px 0 0; font-size: 12px; color: var(--text-secondary);">
+            Replace generic <code>REW-BADGE-XXXX</code> IDs with clean department codes like <code>REAV-01</code>, <code>REMGT-01</code>, and <code>REPDCT-01</code>. Preview all changes before applying.
+          </p>
+        </div>
+        <span class="status-badge status-badge-purple-sm">Per-Department Format</span>
+      </div>
+
+      <!-- Preset Schemes Selector -->
+      <div class="badge-preset-bar">
+        <span style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); margin-right: 4px;">Recommended Presets:</span>
+        <button type="button" class="btn btn-secondary-32-sm js-badge-preset-btn" data-preset="grouped"
+          title="Group Technical crafts under REAV, Management under REMGT, Production under REPDCT, Warehouse under REWH, Logistics under RELOG, Security under RESEC, Support under RESUP">
+          Option 1: Grouped Divisions (REAV / REMGT / REPDCT)
+        </button>
+        <button type="button" class="btn btn-secondary-32-sm js-badge-preset-btn" data-preset="specialty"
+          title="Separate prefix per craft: REAUD, RELGT, REVID, REELC, RERIG, REINT, REMGT, REPDCT, REDEC, REDES, REWH, RELOG, RESEC, RESUP">
+          Option 2: Per-Specialty (REAUD / RELGT / REVID…)
+        </button>
+        <button type="button" class="btn btn-secondary-32-sm js-badge-preset-btn" data-preset="short"
+          title="Ultra-short lanyard codes: AV-01, MG-01, PR-01, WH-01, LG-01, SC-01, SP-01">
+          Option 3: Compact 2-Letter (AV / MG / PR…)
+        </button>
+      </div>
+
+      <!-- Two-Column Layout: Left = Editable Dept Prefixes, Right = Options + Live User Preview -->
+      <div class="badge-manager-split">
+        <div class="badge-manager-pane">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <strong style="font-size: 12.5px; color: var(--text-primary);">1. Prefix per Department</strong>
+            <button type="button" class="btn btn-secondary-32-sm" id="dept-badges-save-prefixes-only-btn">
+              Save Prefixes Only
+            </button>
+          </div>
+          <div class="bulk-grid-scroll" style="max-height: 330px;">
+            <table class="bulk-edit-table">
+              <thead>
+                <tr>
+                  <th>Department</th>
+                  <th style="width: 115px;">Badge Prefix</th>
+                  <th style="width: 96px;">Sample</th>
+                </tr>
+              </thead>
+              <tbody id="dept-badges-prefix-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="badge-manager-pane">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+            <strong style="font-size: 12.5px; color: var(--text-primary);">2. Preview &amp; Re-Number Staff Badges</strong>
+            <button type="button" class="btn btn-secondary-32-sm" id="dept-badges-refresh-preview-btn">
+              Refresh Preview
+            </button>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-bottom: 8px;">
+            <select id="dept-badges-scope-select" class="scan-mode-select" style="width: 100%;" aria-label="Scope Department">
+              <option value="all">All Departments</option>
+            </select>
+            <select id="dept-badges-pad-select" class="scan-mode-select" style="width: 100%;" aria-label="Number Digits">
+              <option value="2">2 digits (-01)</option>
+              <option value="3">3 digits (-001)</option>
+            </select>
+          </div>
+
+          <label class="bulk-sync-label" style="margin-bottom: 8px; display: flex;">
+            <input type="checkbox" id="dept-badges-only-legacy" />
+            <span>Only update legacy badges (<code>REW-BADGE-*</code> / <code>ABL-BDG-*</code>); keep custom codes</span>
+          </label>
+
+          <div id="dept-badges-preview-summary" class="bulk-summary-strip" style="margin-bottom: 8px;"></div>
+
+          <div class="bulk-grid-scroll" style="max-height: 245px;">
+            <table class="bulk-edit-table">
+              <thead>
+                <tr>
+                  <th>Personnel</th>
+                  <th>Department</th>
+                  <th>Old &rarr; New Badge</th>
+                </tr>
+              </thead>
+              <tbody id="dept-badges-preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <button type="button" class="btn btn-secondary-38" id="close-dept-badges-modal">Close</button>
+        <button type="button" class="btn btn-primary-38" id="dept-badges-apply-btn">
+          Save Prefixes &amp; Apply Badge Codes
+        </button>
       </div>
     </div>
   </div>
@@ -6508,16 +6716,24 @@
       </div>
       <form id="dept-crud-form">
         <input type="hidden" id="dept-crud-id" value="0" />
-        <div style="display: grid; grid-template-columns: 140px 1fr; gap: 12px; margin-bottom: 12px;">
+        <div style="display: grid; grid-template-columns: 115px 135px 1fr; gap: 10px; margin-bottom: 12px;">
           <div class="form-field">
             <label class="form-label" for="dept-crud-code">Code *</label>
             <input type="text" id="dept-crud-code" class="form-input" placeholder="e.g. AUD" maxlength="10"
               style="text-transform: uppercase;" required />
           </div>
           <div class="form-field">
+            <label class="form-label" for="dept-crud-badge-prefix">Badge Prefix</label>
+            <input type="text" id="dept-crud-badge-prefix" class="form-input" placeholder="e.g. REAV" maxlength="16"
+              style="text-transform: uppercase; font-family: monospace;" />
+          </div>
+          <div class="form-field">
             <label class="form-label" for="dept-crud-name">Department Name *</label>
             <input type="text" id="dept-crud-name" class="form-input" placeholder="e.g. Audio Engineering" required />
           </div>
+        </div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: -6px; margin-bottom: 12px;">
+          New badges in this department will format as <strong id="dept-crud-prefix-preview" style="font-family: monospace; color: var(--text-primary);">REAV-01</strong> (auto-incremented).
         </div>
         <div class="form-field" style="margin-bottom: 12px;">
           <label class="form-label" for="dept-crud-desc">Description &amp; Operational Scope</label>
@@ -7865,7 +8081,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261211_v48"></script>
+  <script src="app.js?v=20261211_v49"></script>
 </body>
 
 </html>

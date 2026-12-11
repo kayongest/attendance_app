@@ -184,13 +184,101 @@ function normalizeClearanceTier(string $rawLevel, string $role = 'user'): array
     return $cachedMatrix['L1_VENUE_BASIC'] ?? $cachedMatrix['L1'] ?? reset($cachedMatrix);
 }
 
+function sanitizeBadgePrefix(string $raw): string
+{
+    $clean = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', trim($raw)));
+    return substr($clean, 0, 16);
+}
+
 function formatRewBadgeCode(int $userId, ?string $dbBadgeCode = null): string
 {
     $trimmed = strtoupper(trim((string) $dbBadgeCode));
-    if (strpos($trimmed, 'REW-BADGE-') === 0) {
+    if ($trimmed !== '' && preg_match('/^[A-Z0-9][A-Z0-9\-_]{1,30}$/', $trimmed)) {
         return $trimmed;
     }
     return 'REW-BADGE-' . str_pad((string) $userId, 4, '0', STR_PAD_LEFT);
+}
+
+function resolveDepartmentBadgePrefix(PDO $pdo, string $department, ?array &$cache = null): string
+{
+    if ($cache === null) {
+        $cache = [];
+        ensureDepartmentsTable($pdo);
+        try {
+            $rows = $pdo->query("SELECT `code`, `name`, `badge_prefix` FROM `departments`")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $pref = sanitizeBadgePrefix((string) ($r['badge_prefix'] ?? ''));
+                if ($pref === '') {
+                    $pref = defaultBadgePrefixForDepartment((string) ($r['name'] ?? ''), (string) ($r['code'] ?? ''));
+                }
+                $dn = strtolower(trim((string) ($r['name'] ?? '')));
+                $dc = strtolower(trim((string) ($r['code'] ?? '')));
+                if ($dn !== '') $cache[$dn] = $pref;
+                if ($dc !== '') $cache[$dc] = $pref;
+            }
+        } catch (Throwable $e) {}
+    }
+    $key = strtolower(trim($department));
+    if ($key !== '' && isset($cache[$key])) {
+        return $cache[$key];
+    }
+    return defaultBadgePrefixForDepartment($department, '');
+}
+
+function generateNextDepartmentBadgeCode(
+    PDO $pdo,
+    string $department,
+    int $excludeUserId = 0,
+    int $padDigits = 2,
+    ?string $prefixOverride = null,
+    array &$reservedCodes = []
+): string {
+    $prefix = $prefixOverride !== null && trim($prefixOverride) !== ''
+        ? sanitizeBadgePrefix($prefixOverride)
+        : resolveDepartmentBadgePrefix($pdo, $department);
+    if ($prefix === '') {
+        $prefix = 'REW';
+    }
+    $pad = max(2, min(4, $padDigits));
+    $likePattern = $prefix . '-%';
+    $usedNums = [];
+    $usedExact = [];
+    try {
+        if ($excludeUserId > 0) {
+            $st = $pdo->prepare("SELECT `badge_code` FROM `user_badges` WHERE `user_id` != ? AND UPPER(`badge_code`) LIKE ?");
+            $st->execute([$excludeUserId, $likePattern]);
+        } else {
+            $st = $pdo->prepare("SELECT `badge_code` FROM `user_badges` WHERE UPPER(`badge_code`) LIKE ?");
+            $st->execute([$likePattern]);
+        }
+        while ($bc = $st->fetchColumn()) {
+            $u = strtoupper(trim((string) $bc));
+            $usedExact[$u] = true;
+            if (preg_match('/^' . preg_quote($prefix, '/') . '-(\d+)$/', $u, $m)) {
+                $usedNums[(int) $m[1]] = true;
+            }
+        }
+    } catch (Throwable $e) {}
+
+    foreach ($reservedCodes as $rc => $_) {
+        $u = strtoupper((string) $rc);
+        $usedExact[$u] = true;
+        if (preg_match('/^' . preg_quote($prefix, '/') . '-(\d+)$/', $u, $m)) {
+            $usedNums[(int) $m[1]] = true;
+        }
+    }
+
+    $seq = 1;
+    while (isset($usedNums[$seq])) {
+        $seq++;
+    }
+    $candidate = $prefix . '-' . str_pad((string) $seq, $pad, '0', STR_PAD_LEFT);
+    while (isset($usedExact[strtoupper($candidate)])) {
+        $seq++;
+        $candidate = $prefix . '-' . str_pad((string) $seq, $pad, '0', STR_PAD_LEFT);
+    }
+    $reservedCodes[strtoupper($candidate)] = true;
+    return $candidate;
 }
 
 function formatStaffCode(int $userId): string
@@ -516,9 +604,13 @@ function getDepartmentsList(PDO $pdo, array $crew = []): array
                     $rolesCount = (int) $rStmt->fetchColumn();
                 } catch (Throwable $e) {}
 
+                $rawPrefix = sanitizeBadgePrefix((string) ($r['badge_prefix'] ?? ''));
+                $effectivePrefix = $rawPrefix !== '' ? $rawPrefix : defaultBadgePrefixForDepartment((string) $r['name'], (string) $r['code']);
+
                 $list[] = [
                     'id' => (int) $r['id'],
                     'code' => strtoupper(trim((string)$r['code'])),
+                    'badge_prefix' => $effectivePrefix,
                     'name' => trim((string)$r['name']),
                     'description' => trim((string)($r['description'] ?? '')),
                     'is_active' => (int) ($r['is_active'] ?? 1),
@@ -4283,8 +4375,8 @@ function findCrewMemberByScanInput(array $crew, string $scanInput): ?array
         }
     }
 
-    // 2. Match trailing digits on REW-BADGE-XXXX / ABL-BDG-XXXX / ABL-XXX
-    if (preg_match('/(\d{1,4})$/', $upper, $m)) {
+    // 2. Match trailing digits strictly on legacy REW-BADGE-XXXX / ABL-BDG-XXXX / ABL-XXX formats
+    if (preg_match('/^(?:REW-BADGE|ABL-BDG|ABL)-(\d{1,5})$/', $upper, $m)) {
         $parsedId = (int) $m[1];
         foreach ($crew as $cm) {
             if ((int) $cm['id'] === $parsedId) {
@@ -4404,7 +4496,12 @@ function resolveScanInputWithAntiShadowing(
         ];
     }
 
-    $looksLikeBadge = (stripos($cleanInput, 'REW-BADGE-') === 0 || stripos($cleanInput, 'RFID-') === 0 || stripos($cleanInput, 'ABL-') === 0);
+    $looksLikeBadge = (
+        stripos($cleanInput, 'REW-BADGE-') === 0
+        || stripos($cleanInput, 'RFID-') === 0
+        || stripos($cleanInput, 'ABL-') === 0
+        || (bool) preg_match('/^[A-Z]{2,16}-\d{1,6}(?:-\d{1,3})?$/i', $cleanInput)
+    );
     $methodUsed = ($hasManualUserId || !$looksLikeBadge) ? 'manual_name' : 'badge_scan';
 
     if ($cpPolicy === 'qr_strict' && !$hasSupervisorPin && $scanMode !== 'verify_only') {
@@ -8302,9 +8399,17 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $id = (int) $pdo->lastInsertId();
         }
 
-        // Ensure badge values
+        // Ensure badge values (use department-configured prefix like REAV-01, REMGT-01, REPDCT-01 when blank)
+        $badgeCode = strtoupper($badgeCode);
         if ($badgeCode === '') {
-            $badgeCode = 'REW-BADGE-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+            if (!$isNewRecord) {
+                $prevBadgeSt = $pdo->prepare("SELECT `badge_code` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
+                $prevBadgeSt->execute([$id]);
+                $prevBadge = strtoupper(trim((string) ($prevBadgeSt->fetchColumn() ?: '')));
+                $badgeCode = $prevBadge !== '' ? $prevBadge : generateNextDepartmentBadgeCode($pdo, $department, $id, 2);
+            } else {
+                $badgeCode = generateNextDepartmentBadgeCode($pdo, $department, $id, 2);
+            }
         }
         if ($rfidUid === '') {
             $rfidUid = 'RFID-88' . str_pad((string) $id, 2, '0', STR_PAD_LEFT);
@@ -8960,7 +9065,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     }
                     $newId = (int) $pdo->lastInsertId();
 
-                    $finalBadge = $badgeCode !== '' ? $badgeCode : ('REW-BADGE-' . str_pad((string) $newId, 4, '0', STR_PAD_LEFT));
+                    $finalBadge = $badgeCode !== '' ? strtoupper($badgeCode) : generateNextDepartmentBadgeCode($pdo, $department, $newId, 2);
                     $finalRfid = $rfidUid !== '' ? $rfidUid : ('RFID-88' . str_pad((string) $newId, 2, '0', STR_PAD_LEFT));
 
                     $chkBadge = $pdo->prepare("SELECT `id` FROM `user_badges` WHERE `badge_code` = ? LIMIT 1");
@@ -9005,6 +9110,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         if ($action === 'bulk_update_users') {
             $mode = strtolower(trim((string) ($jsonBody['mode'] ?? 'batch')));
             $syncClearanceDefault = !array_key_exists('sync_clearance', $jsonBody) || (bool) $jsonBody['sync_clearance'];
+            $syncBadgeDefault = !empty($jsonBody['sync_badge_prefix']);
             $callerId = (int) ($caller['id'] ?? 0);
             $callerIsAdmin = in_array(strtolower(trim((string) ($caller['role'] ?? ''))), ['admin', 'administrator', 'manager'], true);
 
@@ -9134,9 +9240,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                             ->execute([$uid]);
                     }
 
-                    $shouldSyncBadge = ($newAccessModes !== null && $item['sync_clearance']) || $newBadgeStatus !== null;
+                    $deptChanged = (strcasecmp($newDept, $curDept) !== 0);
+                    $shouldSyncBadge = ($newAccessModes !== null && $item['sync_clearance']) || $newBadgeStatus !== null || ($syncBadgeDefault && $deptChanged);
                     if ($shouldSyncBadge) {
-                        $chkB = $pdo->prepare("SELECT `id`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
+                        $chkB = $pdo->prepare("SELECT `id`, `badge_code`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status` FROM `user_badges` WHERE `user_id` = ? LIMIT 1");
                         $chkB->execute([$uid]);
                         $bRow = $chkB->fetch(PDO::FETCH_ASSOC);
 
@@ -9144,15 +9251,27 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                         $stkVal = ($newAccessModes !== null && $item['sync_clearance']) ? $newAccessModes['stock_access_mode'] : (string) ($bRow['stock_access_mode'] ?? 'assigned_only');
                         $venVal = ($newAccessModes !== null && $item['sync_clearance']) ? $newAccessModes['venue_access_mode'] : (string) ($bRow['venue_access_mode'] ?? 'all');
                         $stVal = $newBadgeStatus !== null ? $newBadgeStatus : (string) ($bRow['badge_status'] ?? 'active');
+                        $newBadgeCodeVal = (string) ($bRow['badge_code'] ?? '');
+                        if ($syncBadgeDefault && $deptChanged) {
+                            $newBadgeCodeVal = generateNextDepartmentBadgeCode($pdo, $newDept, $uid, 2);
+                        }
 
                         if ($bRow) {
-                            $pdo->prepare("
-                                UPDATE `user_badges`
-                                SET `clearance_level` = ?, `stock_access_mode` = ?, `venue_access_mode` = ?, `badge_status` = ?
-                                WHERE `user_id` = ?
-                            ")->execute([$clrVal, $stkVal, $venVal, $stVal, $uid]);
+                            if ($newBadgeCodeVal !== '' && $newBadgeCodeVal !== (string) ($bRow['badge_code'] ?? '')) {
+                                $pdo->prepare("
+                                    UPDATE `user_badges`
+                                    SET `badge_code` = ?, `clearance_level` = ?, `stock_access_mode` = ?, `venue_access_mode` = ?, `badge_status` = ?
+                                    WHERE `user_id` = ?
+                                ")->execute([$newBadgeCodeVal, $clrVal, $stkVal, $venVal, $stVal, $uid]);
+                            } else {
+                                $pdo->prepare("
+                                    UPDATE `user_badges`
+                                    SET `clearance_level` = ?, `stock_access_mode` = ?, `venue_access_mode` = ?, `badge_status` = ?
+                                    WHERE `user_id` = ?
+                                ")->execute([$clrVal, $stkVal, $venVal, $stVal, $uid]);
+                            }
                         } else {
-                            $bCode = 'REW-BADGE-' . str_pad((string) $uid, 4, '0', STR_PAD_LEFT);
+                            $bCode = $newBadgeCodeVal !== '' ? $newBadgeCodeVal : generateNextDepartmentBadgeCode($pdo, $newDept, $uid, 2);
                             $rUid = 'RFID-88' . str_pad((string) $uid, 2, '0', STR_PAD_LEFT);
                             $pdo->prepare("
                                 INSERT INTO `user_badges`
@@ -9326,6 +9445,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
         $name = trim((string) ($_POST['name'] ?? $jsonBody['name'] ?? ''));
         $code = strtoupper(trim((string) ($_POST['code'] ?? $jsonBody['code'] ?? '')));
+        $badgePrefix = sanitizeBadgePrefix((string) ($_POST['badge_prefix'] ?? $jsonBody['badge_prefix'] ?? ''));
         $description = trim((string) ($_POST['description'] ?? $jsonBody['description'] ?? ''));
         $isActive = isset($_POST['is_active']) ? (int) $_POST['is_active'] : (int) ($jsonBody['is_active'] ?? 1);
 
@@ -9336,6 +9456,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         if ($code === '') {
             $code = strtoupper(substr(preg_replace('/[^a-zA-Z0-9]/', '', $name), 0, 6));
         }
+        if ($badgePrefix === '') {
+            $badgePrefix = defaultBadgePrefixForDepartment($name, $code);
+        }
+
+        ensureDepartmentsTable($pdo);
 
         if ($id > 0) {
             $chk = $pdo->prepare("SELECT `id` FROM `departments` WHERE `code` = ? AND `id` != ?");
@@ -9344,9 +9469,9 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 echo json_encode(['ok' => false, 'error' => "Department code '{$code}' is already in use by another department."]);
                 exit;
             }
-            $stmt = $pdo->prepare("UPDATE `departments` SET `name` = ?, `code` = ?, `description` = ?, `is_active` = ? WHERE `id` = ?");
-            $stmt->execute([$name, $code, $description, $isActive, $id]);
-            $msg = "Department '{$name}' updated successfully.";
+            $stmt = $pdo->prepare("UPDATE `departments` SET `name` = ?, `code` = ?, `badge_prefix` = ?, `description` = ?, `is_active` = ? WHERE `id` = ?");
+            $stmt->execute([$name, $code, $badgePrefix, $description, $isActive, $id]);
+            $msg = "Department '{$name}' updated successfully (Badge Prefix: {$badgePrefix}).";
         } else {
             $chk = $pdo->prepare("SELECT `id` FROM `departments` WHERE `code` = ?");
             $chk->execute([$code]);
@@ -9354,10 +9479,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 echo json_encode(['ok' => false, 'error' => "Department code '{$code}' already exists."]);
                 exit;
             }
-            $stmt = $pdo->prepare("INSERT INTO `departments` (`name`, `code`, `description`, `is_active`) VALUES (?, ?, ?, ?)");
-            $stmt->execute([$name, $code, $description, $isActive]);
+            $stmt = $pdo->prepare("INSERT INTO `departments` (`name`, `code`, `badge_prefix`, `description`, `is_active`) VALUES (?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $code, $badgePrefix, $description, $isActive]);
             $id = (int) $pdo->lastInsertId();
-            $msg = "Department '{$name}' created successfully.";
+            $msg = "Department '{$name}' created successfully (Badge Prefix: {$badgePrefix}).";
         }
 
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
@@ -9366,6 +9491,315 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'message' => $msg,
             'department_id' => $id,
             'departments' => $full['departments'],
+        ]);
+        exit;
+    }
+
+    if ($action === 'save_department_badge_prefixes') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_department', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureDepartmentsTable($pdo);
+        $prefixes = $jsonBody['prefixes'] ?? [];
+        if (!is_array($prefixes) || empty($prefixes)) {
+            echo json_encode(['ok' => false, 'error' => 'No department badge prefixes submitted.']);
+            exit;
+        }
+        $upd = $pdo->prepare("UPDATE `departments` SET `badge_prefix` = ? WHERE `id` = ?");
+        $updated = 0;
+        foreach ($prefixes as $item) {
+            if (!is_array($item)) continue;
+            $did = (int) ($item['id'] ?? 0);
+            $pref = sanitizeBadgePrefix((string) ($item['badge_prefix'] ?? ''));
+            if ($did > 0 && $pref !== '') {
+                $upd->execute([$pref, $did]);
+                $updated++;
+            }
+        }
+        $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+        echo json_encode([
+            'ok' => true,
+            'message' => "Saved badge prefixes for {$updated} departments.",
+            'updated_count' => $updated,
+            'payload' => $full,
+        ]);
+        exit;
+    }
+
+    if ($action === 'department_badges_sync') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_department', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureDepartmentsTable($pdo);
+
+        $apply = !empty($jsonBody['apply']);
+        $savePrefixes = !array_key_exists('save_prefixes', $jsonBody) || (bool) $jsonBody['save_prefixes'];
+        $padDigits = max(2, min(4, (int) ($jsonBody['pad_digits'] ?? 2)));
+        $scopeDept = trim((string) ($jsonBody['scope_department'] ?? 'all'));
+        $onlyLegacy = !empty($jsonBody['only_legacy']);
+        $customPrefixesIn = is_array($jsonBody['prefixes'] ?? null) ? $jsonBody['prefixes'] : [];
+
+        // Build effective department -> prefix map (DB + unsaved overrides from modal)
+        $deptRows = $pdo->query("SELECT `id`, `code`, `name`, `badge_prefix` FROM `departments` ORDER BY `name` ASC")->fetchAll(PDO::FETCH_ASSOC);
+        $overrideById = [];
+        $overrideByName = [];
+        foreach ($customPrefixesIn as $pItem) {
+            if (!is_array($pItem)) continue;
+            $pref = sanitizeBadgePrefix((string) ($pItem['badge_prefix'] ?? ''));
+            if ($pref === '') continue;
+            $did = (int) ($pItem['id'] ?? 0);
+            $dname = strtolower(trim((string) ($pItem['name'] ?? '')));
+            if ($did > 0) $overrideById[$did] = $pref;
+            if ($dname !== '') $overrideByName[$dname] = $pref;
+        }
+
+        $deptPrefixLookup = [];
+        foreach ($deptRows as $dr) {
+            $did = (int) $dr['id'];
+            $dn = strtolower(trim((string) $dr['name']));
+            $dc = strtolower(trim((string) $dr['code']));
+            $pref = $overrideById[$did]
+                ?? $overrideByName[$dn]
+                ?? sanitizeBadgePrefix((string) ($dr['badge_prefix'] ?? ''))
+                ?: defaultBadgePrefixForDepartment((string) $dr['name'], (string) $dr['code']);
+            if ($dn !== '') $deptPrefixLookup[$dn] = $pref;
+            if ($dc !== '') $deptPrefixLookup[$dc] = $pref;
+        }
+        foreach ($overrideByName as $dn => $pref) {
+            $deptPrefixLookup[$dn] = $pref;
+        }
+
+        // Persist updated department prefixes first if applying
+        if ($apply && $savePrefixes && !empty($overrideById)) {
+            $updPref = $pdo->prepare("UPDATE `departments` SET `badge_prefix` = ? WHERE `id` = ?");
+            foreach ($overrideById as $did => $pref) {
+                $updPref->execute([$pref, $did]);
+            }
+        }
+
+        // Load all users + current badges ordered stably by ID
+        $users = $pdo->query("
+            SELECT u.`id`, u.`full_name`, u.`username`, u.`department`, u.`role`,
+                   ub.`badge_code`, ub.`clearance_level`
+            FROM `users` u
+            LEFT JOIN `user_badges` ub ON ub.`user_id` = u.`id`
+            ORDER BY u.`id` ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        $scopeLower = strtolower($scopeDept);
+        $isLegacyBadge = static function (string $code): bool {
+            $u = strtoupper(trim($code));
+            return $u === '' || strpos($u, 'REW-BADGE-') === 0 || strpos($u, 'ABL-BDG-') === 0 || strpos($u, 'ABL-') === 0;
+        };
+
+        // Determine which users are selected for re-numbering vs untouched
+        $targetUsers = [];
+        $untouchedCodes = [];
+        foreach ($users as $u) {
+            $uid = (int) $u['id'];
+            $uDept = trim((string) ($u['department'] ?? 'Operations'));
+            $uDeptLower = strtolower($uDept);
+            $curBadge = strtoupper(trim((string) ($u['badge_code'] ?? '')));
+
+            $prefix = $deptPrefixLookup[$uDeptLower] ?? defaultBadgePrefixForDepartment($uDept, '');
+            $inScope = ($scopeLower === 'all' || $scopeLower === '' || $uDeptLower === $scopeLower || strtolower($prefix) === $scopeLower);
+            $matchesLegacy = (!$onlyLegacy || $isLegacyBadge($curBadge));
+
+            if ($inScope && $matchesLegacy) {
+                $targetUsers[] = [
+                    'id' => $uid,
+                    'full_name' => (string) ($u['full_name'] ?: $u['username'] ?: ('User #' . $uid)),
+                    'username' => (string) ($u['username'] ?? ''),
+                    'department' => $uDept,
+                    'role' => (string) ($u['role'] ?? 'user'),
+                    'old_badge' => $curBadge !== '' ? $curBadge : ('REW-BADGE-' . str_pad((string) $uid, 4, '0', STR_PAD_LEFT)),
+                    'prefix' => $prefix,
+                    'has_badge_row' => ($u['badge_code'] !== null),
+                ];
+            } elseif ($curBadge !== '') {
+                $untouchedCodes[$curBadge] = true;
+            }
+        }
+
+        // Assign sequential numbers per prefix (skipping any codes already held by untouched users)
+        $prefixCounters = [];
+        $plan = [];
+        $changedCount = 0;
+        foreach ($targetUsers as $tu) {
+            $pref = $tu['prefix'];
+            $seq = ($prefixCounters[$pref] ?? 0) + 1;
+            while (true) {
+                $cand = $pref . '-' . str_pad((string) $seq, $padDigits, '0', STR_PAD_LEFT);
+                if (!isset($untouchedCodes[strtoupper($cand)])) {
+                    break;
+                }
+                $seq++;
+            }
+            $prefixCounters[$pref] = $seq;
+            $untouchedCodes[strtoupper($cand)] = true;
+
+            $changed = (strtoupper($tu['old_badge']) !== strtoupper($cand));
+            if ($changed) $changedCount++;
+
+            $plan[] = [
+                'user_id' => $tu['id'],
+                'full_name' => $tu['full_name'],
+                'username' => $tu['username'],
+                'department' => $tu['department'],
+                'prefix' => $pref,
+                'old_badge' => $tu['old_badge'],
+                'new_badge' => $cand,
+                'changed' => $changed,
+                'has_badge_row' => $tu['has_badge_row'],
+            ];
+        }
+
+        if (!$apply) {
+            echo json_encode([
+                'ok' => true,
+                'preview' => true,
+                'total_matched' => count($plan),
+                'changed_count' => $changedCount,
+                'plan' => $plan,
+            ]);
+            exit;
+        }
+
+        // Safe two-phase update inside transaction so swapping e.g. REAV-02 <-> REAV-01 never hits UNIQUE constraint
+        $appliedCount = 0;
+        try {
+            $pdo->beginTransaction();
+            $toSwap = array_values(array_filter($plan, static fn($p) => $p['changed'] || !$p['has_badge_row']));
+
+            // Phase 1: Assign temporary unique codes for existing badge rows being changed
+            $tmpUpd = $pdo->prepare("UPDATE `user_badges` SET `badge_code` = ? WHERE `user_id` = ?");
+            foreach ($toSwap as $p) {
+                if ($p['has_badge_row']) {
+                    $tmpCode = 'TMP-' . $p['user_id'] . '-' . substr(md5((string) $p['user_id'] . microtime(true)), 0, 6);
+                    $tmpUpd->execute([$tmpCode, $p['user_id']]);
+                }
+            }
+
+            // Phase 2: Write final department-prefixed badge codes (or insert missing user_badges row)
+            $finalUpd = $pdo->prepare("UPDATE `user_badges` SET `badge_code` = ? WHERE `user_id` = ?");
+            $finalIns = $pdo->prepare("
+                INSERT INTO `user_badges`
+                (`user_id`, `badge_code`, `rfid_uid`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status`, `issued_at`, `expires_at`)
+                VALUES (?, ?, ?, 'L2_TECH_STAGE', 'assigned_only', 'all', 'active', CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 YEAR))
+            ");
+            foreach ($toSwap as $p) {
+                if ($p['has_badge_row']) {
+                    $finalUpd->execute([$p['new_badge'], $p['user_id']]);
+                } else {
+                    $rfid = 'RFID-88' . str_pad((string) $p['user_id'], 2, '0', STR_PAD_LEFT);
+                    $finalIns->execute([$p['user_id'], $p['new_badge'], $rfid]);
+                }
+                $appliedCount++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            echo json_encode(['ok' => false, 'error' => 'Failed to update badge codes: ' . $e->getMessage()]);
+            exit;
+        }
+
+        $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+        echo json_encode([
+            'ok' => true,
+            'applied' => true,
+            'updated_count' => $appliedCount,
+            'message' => "Updated {$appliedCount} badge " . ($appliedCount === 1 ? 'code' : 'codes') . " using department prefixes.",
+            'payload' => $full,
+        ]);
+        exit;
+    }
+
+    if ($action === 'regenerate_user_badge') {
+        $caller = getCallerUser($pdo);
+        $uid = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? 0);
+        if ($uid <= 0) {
+            echo json_encode(['ok' => false, 'error' => 'Valid user_id is required.']);
+            exit;
+        }
+        $uSt = $pdo->prepare("
+            SELECT u.`id`, u.`full_name`, u.`username`, u.`department`, u.`role`,
+                   ub.`badge_code`, ub.`clearance_level`
+            FROM `users` u
+            LEFT JOIN `user_badges` ub ON ub.`user_id` = u.`id`
+            WHERE u.`id` = ?
+            LIMIT 1
+        ");
+        $uSt->execute([$uid]);
+        $target = $uSt->fetch(PDO::FETCH_ASSOC);
+        if (!$target) {
+            echo json_encode(['ok' => false, 'error' => 'User not found.']);
+            exit;
+        }
+        $authCheck = canCallerPerformAction('save_user', $caller, [
+            'clearance_level' => (string) ($target['clearance_level'] ?? 'L2_TECH_STAGE'),
+            'role' => (string) ($target['role'] ?? 'user'),
+        ]);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+
+        $customCode = strtoupper(trim((string) ($_POST['badge_code'] ?? $jsonBody['badge_code'] ?? '')));
+        $padDigits = max(2, min(4, (int) ($_POST['pad_digits'] ?? $jsonBody['pad_digits'] ?? 2)));
+        $prefixOverride = trim((string) ($_POST['prefix'] ?? $jsonBody['prefix'] ?? ''));
+
+        if ($customCode !== '') {
+            if (!preg_match('/^[A-Z0-9][A-Z0-9\-_]{1,30}$/', $customCode)) {
+                echo json_encode(['ok' => false, 'error' => 'Badge code may only contain letters, numbers, hyphens, and underscores.']);
+                exit;
+            }
+            $dup = $pdo->prepare("SELECT `user_id` FROM `user_badges` WHERE UPPER(`badge_code`) = UPPER(?) AND `user_id` != ? LIMIT 1");
+            $dup->execute([$customCode, $uid]);
+            if ($dup->fetch()) {
+                echo json_encode(['ok' => false, 'error' => "Badge code '{$customCode}' is already assigned to another staff member."]);
+                exit;
+            }
+            $newBadge = $customCode;
+        } else {
+            $newBadge = generateNextDepartmentBadgeCode(
+                $pdo,
+                (string) ($target['department'] ?? 'Operations'),
+                $uid,
+                $padDigits,
+                $prefixOverride !== '' ? $prefixOverride : null
+            );
+        }
+
+        if ($target['badge_code'] !== null) {
+            $pdo->prepare("UPDATE `user_badges` SET `badge_code` = ? WHERE `user_id` = ?")->execute([$newBadge, $uid]);
+        } else {
+            $rfid = 'RFID-88' . str_pad((string) $uid, 2, '0', STR_PAD_LEFT);
+            $tier = normalizeClearanceTier('', (string) ($target['role'] ?? 'user'));
+            $pdo->prepare("
+                INSERT INTO `user_badges`
+                (`user_id`, `badge_code`, `rfid_uid`, `clearance_level`, `stock_access_mode`, `venue_access_mode`, `badge_status`, `issued_at`, `expires_at`)
+                VALUES (?, ?, ?, ?, 'assigned_only', 'all', 'active', CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 YEAR))
+            ")->execute([$uid, $newBadge, $rfid, $tier['key']]);
+        }
+
+        $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+        echo json_encode([
+            'ok' => true,
+            'user_id' => $uid,
+            'badge_code' => $newBadge,
+            'message' => "Updated badge code for {$target['full_name']} to {$newBadge}.",
+            'payload' => $full,
         ]);
         exit;
     }

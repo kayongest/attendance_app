@@ -1333,6 +1333,64 @@ function resolveStandalonePortalConfig(PDO $pdo, string $portalKey = '', int $wh
     return null;
 }
 
+if (!function_exists('defaultBadgePrefixForDepartment')) {
+    function defaultBadgePrefixForDepartment(string $name, string $code = ''): string
+    {
+        $n = strtolower(trim($name));
+        $c = strtoupper(trim($code));
+
+        // Technical / AV craft departments -> REAV (e.g. REAV-01)
+        $avNames = ['audio', 'sound', 'lighting', 'light', 'video', 'electrical', 'rigging', 'interpretation', 'stage', 'technical', 'av'];
+        $avCodes = ['AUD', 'SND', 'LGT', 'VID', 'ELC', 'RIG', 'INT', 'SIS', 'STG', 'AV'];
+        if (in_array($n, $avNames, true) || in_array($c, $avCodes, true)) {
+            return 'REAV';
+        }
+
+        // Management / Administration / Executive -> REMGT (e.g. REMGT-01)
+        $mgtNames = ['management', 'administration', 'admin', 'executive', 'finance', 'hr'];
+        $mgtCodes = ['MGNT', 'MGT', 'ADM', 'EXC', 'FIN', 'HR'];
+        if (in_array($n, $mgtNames, true) || in_array($c, $mgtCodes, true)) {
+            return 'REMGT';
+        }
+
+        // Production / Event Coordination / Operations / Design / Decor / Furniture -> REPDCT (e.g. REPDCT-01)
+        $prodNames = ['production', 'event coordination', 'events', 'operations', 'designing', 'design', 'decoration', 'decor', 'furniture'];
+        $prodCodes = ['PRD', 'PDCT', 'EVENT', 'OPS', 'DES', 'DECOR', 'FUR'];
+        if (in_array($n, $prodNames, true) || in_array($c, $prodCodes, true)) {
+            return 'REPDCT';
+        }
+
+        // Warehouse / Stock -> REWH
+        if (in_array($n, ['warehouse', 'stock', 'store', 'inventory'], true) || in_array($c, ['WRH', 'WHS', 'STK'], true)) {
+            return 'REWH';
+        }
+
+        // Logistics / Transport -> RELOG
+        if (in_array($n, ['logistics', 'transport', 'fleet', 'drivers'], true) || in_array($c, ['LOG', 'TRSP', 'TRP'], true)) {
+            return 'RELOG';
+        }
+
+        // Security -> RESEC
+        if (in_array($n, ['security', 'venue security', 'scurt'], true) || in_array($c, ['SEC'], true)) {
+            return 'RESEC';
+        }
+
+        // Support Staff / Stagehands -> RESUP
+        if (in_array($n, ['support staff', 'support', 'stagehands', 'crew'], true) || in_array($c, ['SUP'], true)) {
+            return 'RESUP';
+        }
+
+        // IT / Systems -> REIT
+        if ($n === 'it' || $c === 'IT') {
+            return 'REIT';
+        }
+
+        $base = preg_replace('/[^A-Z0-9]/', '', strtoupper($c !== '' ? $c : $n));
+        $base = substr((string) $base, 0, 4);
+        return $base !== '' ? ('RE' . $base) : 'RE';
+    }
+}
+
 function ensureDepartmentsTable(PDO $pdo): void
 {
     try {
@@ -1340,6 +1398,7 @@ function ensureDepartmentsTable(PDO $pdo): void
             CREATE TABLE IF NOT EXISTS `departments` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
                 `code` VARCHAR(32) NOT NULL UNIQUE,
+                `badge_prefix` VARCHAR(20) DEFAULT NULL,
                 `name` VARCHAR(100) NOT NULL,
                 `description` TEXT DEFAULT NULL,
                 `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -1347,24 +1406,45 @@ function ensureDepartmentsTable(PDO $pdo): void
                 `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         ");
+
+        // Ensure `badge_prefix` column exists on pre-existing databases
+        try {
+            $colChk = $pdo->query("SHOW COLUMNS FROM `departments` LIKE 'badge_prefix'");
+            if ($colChk && !$colChk->fetch()) {
+                $pdo->exec("ALTER TABLE `departments` ADD COLUMN `badge_prefix` VARCHAR(20) DEFAULT NULL AFTER `code`");
+            }
+        } catch (Throwable $e) {}
+
         $seedDepts = [
-            ['VID', 'Video', 'LED walls, SDI/fiber switching, cameras, and projection technicians.'],
-            ['SND', 'Sound', 'FOH audio arrays, monitor consoles, wireless RF, and sound engineering.'],
-            ['LGT', 'Lighting', 'DMX universes, moving fixtures, dimmers, and stage lighting control.'],
-            ['ELC', 'Electrical', 'Three-phase power distribution, generators, UPS, and stage power safety.'],
-            ['RIG', 'Rigging', 'Truss motors, overhead rigging, bridle loads, and fall-arrest safety.'],
-            ['INT', 'Interpretation', 'Simultaneous interpretation booths, Bosch/IR receivers, and language channels.'],
-            ['SUP', 'Support Staff', 'Stagehands, loaders, runners, and general event operations crew.'],
-            ['OPS', 'Operations', 'Project Managers, Event Coordinators, and Technical Leads.'],
-            ['WHS', 'Warehouse', 'Facility gate controllers, staging vaults, and logistics dispatch.'],
-            ['SEC', 'Security', 'Perimeter control, badge verification, and venue access enforcement.'],
-            ['EXC', 'Executive', 'Directors and executive all-access oversight.'],
-            ['LOG', 'Logistics', 'Fleet drivers and cross-site crew transport coordination.'],
+            ['VID', 'REAV', 'Video', 'LED walls, SDI/fiber switching, cameras, and projection technicians.'],
+            ['SND', 'REAV', 'Sound', 'FOH audio arrays, monitor consoles, wireless RF, and sound engineering.'],
+            ['LGT', 'REAV', 'Lighting', 'DMX universes, moving fixtures, dimmers, and stage lighting control.'],
+            ['ELC', 'REAV', 'Electrical', 'Three-phase power distribution, generators, UPS, and stage power safety.'],
+            ['RIG', 'REAV', 'Rigging', 'Truss motors, overhead rigging, bridle loads, and fall-arrest safety.'],
+            ['INT', 'REAV', 'Interpretation', 'Simultaneous interpretation booths, Bosch/IR receivers, and language channels.'],
+            ['SUP', 'RESUP', 'Support Staff', 'Stagehands, loaders, runners, and general event operations crew.'],
+            ['OPS', 'REPDCT', 'Operations', 'Project Managers, Event Coordinators, and Technical Leads.'],
+            ['WHS', 'REWH', 'Warehouse', 'Facility gate controllers, staging vaults, and logistics dispatch.'],
+            ['SEC', 'RESEC', 'Security', 'Perimeter control, badge verification, and venue access enforcement.'],
+            ['EXC', 'REMGT', 'Executive', 'Directors and executive all-access oversight.'],
+            ['LOG', 'RELOG', 'Logistics', 'Fleet drivers and cross-site crew transport coordination.'],
         ];
-        $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `name`, `description`, `is_active`) VALUES (?, ?, ?, 1)");
+        $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `badge_prefix`, `name`, `description`, `is_active`) VALUES (?, ?, ?, ?, 1)");
         foreach ($seedDepts as $d) {
             $ins->execute($d);
         }
+
+        // Backfill default badge_prefix ONLY for departments that do not have one yet
+        try {
+            $missing = $pdo->query("SELECT `id`, `code`, `name` FROM `departments` WHERE `badge_prefix` IS NULL OR `badge_prefix` = ''")->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($missing)) {
+                $upd = $pdo->prepare("UPDATE `departments` SET `badge_prefix` = ? WHERE `id` = ?");
+                foreach ($missing as $m) {
+                    $pref = defaultBadgePrefixForDepartment((string) ($m['name'] ?? ''), (string) ($m['code'] ?? ''));
+                    $upd->execute([$pref, (int) $m['id']]);
+                }
+            }
+        } catch (Throwable $e) {}
     } catch (Throwable $e) {}
 }
 
