@@ -1036,7 +1036,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261204_v31') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261215_v32') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1415,7 +1415,22 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_dispatch_workbench_admin_only_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261204_v31') ON DUPLICATE KEY UPDATE `setting_value` = '20261204_v31'")->execute();
+        // One-time migration: ensure security_manager can access Dispatch Flow even when nav roles were customized
+        $migSecMgrDispatch = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_security_manager_dispatch_v1' LIMIT 1");
+        $migSecMgrDispatch->execute();
+        if (!$migSecMgrDispatch->fetchColumn()) {
+            $pdo->prepare("
+                UPDATE `navigation_items`
+                SET `allowed_roles` = CONCAT(`allowed_roles`, ',security_manager')
+                WHERE (`nav_key` = 'dispatch_flow' OR `nav_target` = 'dispatch-flow')
+                  AND LOWER(TRIM(COALESCE(`allowed_roles`, ''))) != 'all'
+                  AND TRIM(COALESCE(`allowed_roles`, '')) != ''
+                  AND FIND_IN_SET('security_manager', REPLACE(LOWER(`allowed_roles`), ' ', '')) = 0
+            ")->execute();
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_security_manager_dispatch_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261215_v32') ON DUPLICATE KEY UPDATE `setting_value` = '20261215_v32'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -1767,6 +1782,19 @@ function getDefaultOverviewWidgetItems(): array
         ],
         [
             'parent_key' => '',
+            'widget_key' => 'overview_dispatch_requests',
+            'label' => 'Dispatch Requests Card (Master)',
+            'selector' => '#screen-overview #overview-dispatch-requests-card',
+            'dom_id' => 'overview-dispatch-requests-card',
+            'node_id' => '',
+            'category' => 'dispatch',
+            'allowed_roles' => 'security_manager',
+            'sort_order' => 13,
+            'is_enabled' => 1,
+            'description' => 'Assigned event dispatch requests card with quick approval and Dispatch Flow shortcuts',
+        ],
+        [
+            'parent_key' => '',
             'widget_key' => 'overview_timeline_card',
             'label' => 'User Activity Timeline Widget (Master)',
             'selector' => '#screen-overview .timeline-card-overview',
@@ -2066,7 +2094,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261123_v28') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261215_v29') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2128,7 +2156,37 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             }
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_seeded_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261123_v28') ON DUPLICATE KEY UPDATE `setting_value` = '20261123_v28'")->execute();
+        // One-time migration: register Dispatch Requests dashboard card for existing databases
+        $migOwDispatch = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_dispatch_v1' LIMIT 1");
+        $migOwDispatch->execute();
+        if ($forceReset || !$migOwDispatch->fetchColumn()) {
+            $insOwDispatch = $pdo->prepare("
+                INSERT IGNORE INTO `overview_widget_controls`
+                (`parent_key`, `widget_key`, `label`, `selector`, `dom_id`, `node_id`, `category`, `allowed_roles`, `sort_order`, `is_enabled`, `description`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            foreach (getDefaultOverviewWidgetItems() as $it) {
+                if ((string) ($it['widget_key'] ?? '') === 'overview_dispatch_requests') {
+                    $insOwDispatch->execute([
+                        $it['parent_key'],
+                        $it['widget_key'],
+                        $it['label'],
+                        $it['selector'],
+                        $it['dom_id'],
+                        $it['node_id'],
+                        $it['category'],
+                        $it['allowed_roles'],
+                        (int) $it['sort_order'],
+                        (int) $it['is_enabled'],
+                        $it['description'],
+                    ]);
+                    break;
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261215_v29') ON DUPLICATE KEY UPDATE `setting_value` = '20261215_v29'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }

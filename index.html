@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261211_v49" />
+  <link rel="stylesheet" href="styles.css?v=20261215_v51" />
 </head>
 
 <body>
@@ -623,6 +623,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Dispatch Requests Card (Role-scoped via overview_widget_controls) -->
+        <section class="overview-dispatch-card" id="overview-dispatch-requests-card" style="display: none;"></section>
 
         <!-- Split Row: User Activity Timeline (2:3516) 1st + Hourly Venue vs Stock Traffic Chart (2:3454) 2nd -->
         <div class="split-row" data-node-id="2:3453">
@@ -2893,6 +2896,7 @@
                   <option value="header">Page Header &amp; Intro</option>
                   <option value="checkpoint">Checkpoint Selector Bar</option>
                   <option value="kpi">Gate Telemetry KPI Cards</option>
+                  <option value="dispatch">Dispatch Requests Card</option>
                   <option value="timeline">User Activity Timeline</option>
                   <option value="techlead">Tech Lead Crew Card</option>
                   <option value="allocation">Traffic &amp; On-Site Card</option>
@@ -6915,6 +6919,8 @@
               Event Coordinator</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb"
                 value="tech_lead,technical_lead" /> Technical Lead</label>
+            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="security_manager" />
+              Security Manager</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="stock_manager" /> Site
               Manager</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="stock_controller" />
@@ -6990,6 +6996,8 @@
               Event Coordinator</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb"
                 value="tech_lead,technical_lead" /> Technical Lead</label>
+            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="security_manager" />
+              Security Manager</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="stock_manager" /> Site
               Manager</label>
             <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="stock_controller" />
@@ -8081,7 +8089,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261211_v49"></script>
+  <script src="app.js?v=20261215_v51"></script>
 </body>
 
 </html>

@@ -1069,9 +1069,56 @@
   let isBootstrapInFlight = false;
   let bootstrapRequestSeq = 0;
   let activeBootstrapAbortCtrl = null;
+  let isDispatchSaveInFlight = false;
+  let isBackgroundBootstrapApply = false;
+
+  function cancelPendingBootstrapPoll() {
+    bootstrapRequestSeq += 1;
+    if (activeBootstrapAbortCtrl) {
+      try { activeBootstrapAbortCtrl.abort(); } catch (_) { }
+      activeBootstrapAbortCtrl = null;
+      isBootstrapInFlight = false;
+    }
+  }
+
+  function hasUnsavedDispatchSupportDraft(rootEl = null) {
+    const containers = rootEl
+      ? [rootEl]
+      : [
+        document.getElementById('dispatch-flow-inspector'),
+        document.getElementById('settings-dispatch-flow-inspector'),
+      ];
+    for (const container of containers) {
+      if (!container) continue;
+      if (!rootEl) {
+        if (container.id === 'dispatch-flow-inspector' && state.activeScreen !== 'dispatch-flow') continue;
+        if (container.id === 'settings-dispatch-flow-inspector' && !(state.activeScreen === 'settings' && state.settingsTab === 'dispatch')) continue;
+      }
+      const box = container.querySelector('.df-support-deploy-box');
+      if (box) {
+        const savedIds = String(box.getAttribute('data-saved-ids') || '');
+        const currentIds = Array.from(box.querySelectorAll('.js-df-sm-support-cb:checked'))
+          .map((cb) => Number(cb.value))
+          .filter((n) => n > 0)
+          .sort((a, b) => a - b)
+          .join(',');
+        if (currentIds !== savedIds) return true;
+        const savedNote = String(box.getAttribute('data-saved-note') || '').trim();
+        const currentNote = String(box.querySelector('.js-df-sm-deploy-note')?.value || '').trim();
+        if (currentNote !== savedNote) return true;
+        const filterVal = String(box.querySelector('.js-df-sup-filter')?.value || '').trim();
+        if (filterVal !== '') return true;
+      }
+      if (container.querySelector('.df-pending-sup-reqs input[type="checkbox"]:checked')) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   async function fetchBootstrap(preserveVerification = false, options = {}) {
     const force = Boolean(options && options.force);
+    const isBackgroundPoll = Boolean(options && options.backgroundPoll);
     if (isBootstrapInFlight) {
       if (!force) return;
       if (activeBootstrapAbortCtrl) {
@@ -1098,7 +1145,12 @@
       }
       if (reqSeq !== bootstrapRequestSeq) return;
       if (data && data.ok) {
-        applyBootstrapPayload(data, preserveVerification);
+        if (isBackgroundPoll) isBackgroundBootstrapApply = true;
+        try {
+          applyBootstrapPayload(data, preserveVerification);
+        } finally {
+          if (isBackgroundPoll) isBackgroundBootstrapApply = false;
+        }
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -1158,10 +1210,11 @@
       });
       const activeEl = document.activeElement;
       const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable);
-      if (hasModal || isTyping || isBootstrapInFlight) return;
+      const inDispatchSupportBox = Boolean(activeEl && activeEl.closest && activeEl.closest('.df-support-deploy-box, .df-pending-sup-reqs'));
+      if (hasModal || isTyping || inDispatchSupportBox || isBootstrapInFlight || isDispatchSaveInFlight || hasUnsavedDispatchSupportDraft()) return;
 
       try {
-        await fetchBootstrap(true);
+        await fetchBootstrap(true, { backgroundPoll: true });
       } catch (e) {
         // silent polling catch
       }
@@ -2010,6 +2063,9 @@
       bc.textContent = pageTitles[screenKey] || pageTitles[resolvedKey] || (matchedNavItem ? matchedNavItem.label : 'Gate Dashboard');
     }
 
+    if (resolvedKey === 'overview') {
+      renderOverviewDispatchRequestsCard();
+    }
     if (resolvedKey === 'events') {
       loadStockManagerData();
       switchEventsHubTab(state.eventsHubTab || 'directory');
@@ -2192,6 +2248,413 @@
         `;
       }).join('');
     }
+  }
+
+  function renderOverviewDispatchRequestsCard() {
+    const card = document.getElementById('overview-dispatch-requests-card');
+    if (!card) return;
+    if (!state.currentUser) {
+      card.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+
+    const owItems = Array.isArray(state.overviewWidgetsConfig?.items) ? state.overviewWidgetsConfig.items : [];
+    const hasOwConfig = owItems.some((it) => String(it.widget_key) === 'overview_dispatch_requests');
+    const permitted = hasOwConfig
+      ? isOverviewWidgetPermitted('overview_dispatch_requests')
+      : isCurrentUserSecurityManagerOnly();
+    if (!permitted) {
+      card.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+
+    const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isTechLeadOnly = isCurrentUserTechLeadOnly();
+    const canOpenDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
+    const visibleEvents = getVisibleEventsList();
+
+    const entries = visibleEvents.map((ev) => {
+      const evId = String(ev.raw_id || ev.id || '');
+      const ctx = getDispatchContextData(evId);
+      const ts = ctx.tierStates || {};
+      const m = ts.metrics || {};
+      const isDisabled = Number(ev.is_active ?? 1) === 0;
+      const orig = ctx.originator || getEventRequestOriginatorInfo(ev);
+      const sIso = ev.start_date || ev.date || '';
+      const eIso = ev.end_date || sIso;
+      const durLbl = ev.duration_label || computeEventDuration(sIso, eIso).label;
+      const dateText = sIso
+        ? (eIso && eIso !== sIso ? `${formatDateDdMmYyyy(sIso)} → ${formatDateDdMmYyyy(eIso)} (${durLbl})` : `${formatDateDdMmYyyy(sIso)} (${durLbl})`)
+        : durLbl;
+      const pendingReqs = (ctx.supportReqs || []).filter((r) => String(r.status || '').toLowerCase() === 'pending');
+      const supNeed = Number(m.supportReqNeed || 0);
+      const supConf = Number(m.supportConfirmedCount || 0);
+      const techNeed = Number(m.techReqTotal || 0);
+      const techTotal = Number(m.techTotal || 0);
+      const techConf = Number(m.techConfirmedCount || 0);
+      const supNotes = String(ev.requirements?.support_notes || '').trim();
+      const cmdNotes = String(ev.requirements?.notes || '').trim();
+
+      const techTrackSummary = !ctx.hasTechLead
+        ? 'Tech Track: Unassigned'
+        : (!ctx.isApproved
+          ? 'Tech Track: Awaiting Tech Lead approval'
+          : (ts.tier3_technicians?.approved
+            ? `Tech Track: Ready (${techConf}/${techTotal})`
+            : (ts.tier2_tech_lead?.approved
+              ? `Tech Track: ${techConf}/${techTotal} confirmed`
+              : `Tech Track: Staffing (${techTotal}${techNeed > 0 ? `/${techNeed}` : ''})`)));
+
+      const supportTrackSummary = !m.hasAnySupportScope
+        ? 'Support Staff: None requested'
+        : `Support Staff: ${supConf}${supNeed > 0 ? `/${supNeed}` : ''} confirmed`;
+
+      let priority = 3;
+      let bucket = 'done';
+      let badgeClass = 'status-badge-green-sm';
+      let badgeLabel = '✓ Gate Ready';
+      let secondaryBadgeHtml = '';
+      let targetTier = isSecMgrOnly ? 'tier4_support' : 'tier1_command';
+      let openLabel = canOpenDispatch ? 'View Flow →' : 'Inspect';
+      let openPrimary = false;
+      let approveMode = '';
+
+      if (isDisabled) {
+        priority = 4;
+        bucket = 'disabled';
+        badgeClass = 'status-badge-neutral-sm';
+        badgeLabel = 'Disabled';
+        openLabel = canOpenDispatch ? 'View Flow →' : '';
+      } else if (isSecMgrOnly) {
+        targetTier = 'tier4_support';
+        if (m.hasAnySupportScope && !ctx.isSmApproved) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Awaiting Approval';
+          openLabel = canOpenDispatch ? 'Open Tier 4 →' : 'Review Support';
+          if (canCurrentUserApproveSecurityManager(ev)) {
+            approveMode = 'security_manager';
+          } else {
+            openPrimary = true;
+          }
+        } else if (m.hasAnySupportScope && !ts.tier4_support?.approved) {
+          priority = 1;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = supNeed > 0 && supConf < supNeed
+            ? `Staffing Needed (${supConf}/${supNeed})`
+            : (pendingReqs.length > 0 ? `Fulfill Support (${pendingReqs.length})` : 'Confirm Support Staff');
+          openLabel = canOpenDispatch ? 'Assign Support →' : 'Confirm Support';
+          openPrimary = true;
+        } else if (!ts.site_ops?.unlocked) {
+          priority = 2;
+          bucket = 'done';
+          badgeClass = 'status-badge-green-sm';
+          badgeLabel = m.hasAnySupportScope ? '✓ Support Confirmed' : '✓ No Support Needed';
+          secondaryBadgeHtml = '<span class="status-badge status-badge-blue-sm">Waiting on Tech Track</span>';
+        }
+      } else if (isTechLeadOnly) {
+        if (!ctx.isApproved) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Awaiting Approval';
+          targetTier = 'tier1_command';
+          openLabel = canOpenDispatch ? 'Review Brief →' : 'Inspect';
+          if (canCurrentUserApproveTechLead(ev)) {
+            approveMode = 'tech_lead';
+          } else {
+            openPrimary = true;
+          }
+        } else if (ts.tier2_tech_lead?.unlocked && !ts.tier2_tech_lead?.approved) {
+          priority = 1;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = `Assign Crew (${techTotal}${techNeed > 0 ? `/${techNeed}` : ''})`;
+          targetTier = 'tier2_tech_lead';
+          openLabel = canOpenDispatch ? 'Assign Crew →' : 'Schedule Roster';
+          openPrimary = true;
+        } else if (!ts.tier3_technicians?.approved) {
+          priority = (m.techDeclinedCount || 0) > 0 ? 1 : 2;
+          bucket = (m.techDeclinedCount || 0) > 0 ? 'action' : 'done';
+          badgeClass = (m.techDeclinedCount || 0) > 0 ? 'status-badge-red-sm' : 'status-badge-blue-sm';
+          badgeLabel = (m.techDeclinedCount || 0) > 0
+            ? `${m.techDeclinedCount} Declined`
+            : `Crew Confirming (${techConf}/${techTotal})`;
+          targetTier = 'tier3_technicians';
+        } else if (!ts.site_ops?.unlocked) {
+          priority = 2;
+          bucket = 'done';
+          badgeClass = 'status-badge-green-sm';
+          badgeLabel = '✓ Tech Confirmed';
+          secondaryBadgeHtml = '<span class="status-badge status-badge-blue-sm">Waiting on Support Track</span>';
+          targetTier = 'site_ops';
+        } else {
+          targetTier = 'site_ops';
+        }
+      } else {
+        // Admin / PM / Event Coordinator / Site Manager view (when enabled in Customize Widgets)
+        if (!ctx.hasTechLead) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Assign Tech Lead';
+          targetTier = 'tier1_command';
+          openPrimary = true;
+          openLabel = canOpenDispatch ? 'Open Tier 1 →' : 'Inspect';
+        } else if (!ctx.isApproved && m.hasAnySupportScope && !ctx.isSmApproved) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Awaiting Parallel Approvals';
+          targetTier = 'tier1_command';
+          openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
+        } else if (!ctx.isApproved) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Awaiting Tech Lead';
+          targetTier = 'tier1_command';
+          openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
+        } else if (m.hasAnySupportScope && !ctx.isSmApproved) {
+          priority = 0;
+          bucket = 'action';
+          badgeClass = 'status-badge-amber-sm';
+          badgeLabel = 'Awaiting Security Manager';
+          targetTier = 'tier4_support';
+          openLabel = canOpenDispatch ? 'Open Tier 4 →' : 'Inspect';
+        } else if (!ts.site_ops?.unlocked) {
+          priority = 1;
+          bucket = 'action';
+          badgeClass = 'status-badge-blue-sm';
+          badgeLabel = (m.hasAnySupportScope && !ts.tier4_support?.approved) ? 'Support Staffing Pending' : 'In Progress';
+          targetTier = (m.hasAnySupportScope && !ts.tier4_support?.approved) ? 'tier4_support' : 'tier2_tech_lead';
+          openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
+        } else {
+          targetTier = 'site_ops';
+        }
+      }
+
+      if (!isDisabled && pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly)) {
+        secondaryBadgeHtml += `<span class="status-badge status-badge-purple-sm">+${pendingReqs.length} Ad-Hoc Request${pendingReqs.length === 1 ? '' : 's'}</span>`;
+      }
+
+      const sortKey = `${sIso || '0000-00-00'}-${String(ev.id || 0).padStart(10, '0')}`;
+      return {
+        ev,
+        evId,
+        ctx,
+        orig,
+        dateText,
+        pendingReqs,
+        supNotes,
+        cmdNotes,
+        techTrackSummary,
+        supportTrackSummary,
+        priority,
+        bucket,
+        badgeClass,
+        badgeLabel,
+        secondaryBadgeHtml,
+        targetTier,
+        openLabel,
+        openPrimary,
+        approveMode,
+        isDisabled,
+        sortKey,
+      };
+    });
+
+    entries.sort((a, b) => a.priority - b.priority || b.sortKey.localeCompare(a.sortKey));
+
+    const actionCount = entries.filter((x) => x.bucket === 'action').length;
+    const doneCount = entries.filter((x) => x.bucket === 'done').length;
+    const activeFilter = ['all', 'action', 'done'].includes(state.overviewDispatchFilter)
+      ? state.overviewDispatchFilter
+      : 'all';
+    const filtered = activeFilter === 'action'
+      ? entries.filter((x) => x.bucket === 'action')
+      : (activeFilter === 'done' ? entries.filter((x) => x.bucket === 'done') : entries);
+
+    const summaryPillHtml = actionCount > 0
+      ? `<span class="status-badge status-badge-amber-sm">${actionCount} Needs Action</span>`
+      : (entries.length > 0
+        ? `<span class="status-badge status-badge-green-sm">✓ All Up to Date</span>`
+        : `<span class="status-badge status-badge-neutral-sm">0 Assigned</span>`);
+
+    const trackPillHtml = isSecMgrOnly
+      ? '<span class="status-badge status-badge-purple-sm">Tier 4 · Support Track</span>'
+      : '';
+
+    const subtitleText = isSecMgrOnly
+      ? 'Incoming event dispatch requests and Tier 4 Support Staff deployments assigned to you. Approve directly or open Dispatch Flow to confirm crew.'
+      : 'Active event dispatch requests and parallel track readiness across your assigned events.';
+
+    const rowsHtml = entries.length === 0
+      ? `
+        <div class="overview-dispatch-empty">
+          <strong>No dispatch requests assigned yet</strong>
+          <span>${isSecMgrOnly ? 'When an event assigns you as Security Manager for Tier 4 Support, the dispatch request will appear here.' : 'Event dispatch requests assigned to your role will appear here for review and action.'}</span>
+        </div>
+      `
+      : (filtered.length === 0
+        ? `
+          <div class="overview-dispatch-empty">
+            <strong>No requests match this filter</strong>
+            <span>Switch back to All (${entries.length}) to review every assigned event dispatch request.</span>
+          </div>
+        `
+        : filtered.map((item) => {
+          const { ev, evId, ctx, orig, pendingReqs } = item;
+          const metaParts = [
+            ev.location || '',
+            item.dateText || '',
+            `Call ${(ev.call_time || '08:00').slice(0, 5)}`,
+            `Requested by ${orig.name}${orig.roleLabel ? ` (${orig.roleLabel})` : ''}`,
+          ];
+          if (isSecMgrOnly && ctx.hasTechLead) {
+            metaParts.push(`Tech Lead: ${ctx.tlName}`);
+          } else if (!isSecMgrOnly && ctx.hasSecurityManager) {
+            metaParts.push(`Security Mgr: ${ctx.smName}`);
+          }
+          const briefLines = [];
+          if (item.supNotes) {
+            briefLines.push(`<span><strong>Support Brief:</strong> ${escapeHtml(item.supNotes)}</span>`);
+          }
+          if (!isSecMgrOnly && item.cmdNotes) {
+            briefLines.push(`<span><strong>Command Brief:</strong> ${escapeHtml(item.cmdNotes)}</span>`);
+          }
+          const adhocHtml = (pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly))
+            ? pendingReqs.map((sr) => {
+              const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ');
+              return `
+                <div class="overview-dispatch-adhoc">
+                  <strong>Ad-hoc #${Number(sr.id)}:</strong> ${escapeHtml(rolesStr || 'Support Crew')}
+                  <span>— by ${escapeHtml(sr.requested_by_name || 'Supervisor')}${sr.notes ? ` · ${escapeHtml(sr.notes)}` : ''}</span>
+                </div>
+              `;
+            }).join('')
+            : '';
+
+          const canFallbackModal = !canOpenDispatch && !item.isDisabled && (canCurrentUserApproveSecurityManager(ev) || canCurrentUserAssignEvents());
+          const approveBtnHtml = item.approveMode === 'security_manager'
+            ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+            : (item.approveMode === 'tech_lead'
+              ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+              : '');
+          const openBtnHtml = (item.openLabel && (canOpenDispatch || canFallbackModal))
+            ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
+            : '';
+
+          return `
+            <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
+              <div class="overview-dispatch-row-main">
+                <div class="overview-dispatch-row-title">
+                  <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
+                  <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
+                  ${item.secondaryBadgeHtml}
+                </div>
+                <div class="overview-dispatch-row-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
+                <div class="overview-dispatch-row-progress">
+                  <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
+                  <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
+                </div>
+                ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
+                ${adhocHtml}
+              </div>
+              <div class="overview-dispatch-row-actions">
+                ${approveBtnHtml}
+                ${openBtnHtml}
+              </div>
+            </div>
+          `;
+        }).join(''));
+
+    const filtersHtml = entries.length > 0
+      ? `
+        <div class="overview-dispatch-filters" role="tablist" aria-label="Filter dispatch requests">
+          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-od-filter="all">All (${entries.length})</button>
+          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'action' ? ' active' : ''}" data-od-filter="action">Needs Action (${actionCount})</button>
+          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'done' ? ' active' : ''}" data-od-filter="done">Confirmed / Ready (${doneCount})</button>
+        </div>
+      `
+      : '';
+
+    card.style.display = '';
+    card.innerHTML = `
+      <div class="overview-dispatch-header">
+        <div class="overview-dispatch-heading">
+          <div class="overview-dispatch-title-row">
+            <h2 class="directory-title-18" style="margin: 0;">Dispatch Requests</h2>
+            ${summaryPillHtml}
+            ${trackPillHtml}
+          </div>
+          <p class="directory-desc" style="margin: 3px 0 0;">${escapeHtml(subtitleText)}</p>
+        </div>
+        ${canOpenDispatch ? `
+          <div class="overview-dispatch-header-actions">
+            <button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>
+          </div>
+        ` : ''}
+      </div>
+      ${filtersHtml}
+      <div class="overview-dispatch-list">${rowsHtml}</div>
+    `;
+
+    card.querySelectorAll('[data-od-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.overviewDispatchFilter = btn.getAttribute('data-od-filter') || 'all';
+        renderOverviewDispatchRequestsCard();
+      });
+    });
+
+    card.querySelector('.js-od-open-all-btn')?.addEventListener('click', () => {
+      const firstEv = entries[0];
+      if (firstEv) {
+        selectDispatchTarget(firstEv.evId, firstEv.targetTier);
+      }
+      switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+      renderDispatchViews();
+    });
+
+    card.querySelectorAll('.js-od-open-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const evId = String(btn.getAttribute('data-event-id') || '');
+        const tierKey = String(btn.getAttribute('data-tier-key') || (isSecMgrOnly ? 'tier4_support' : 'tier1_command'));
+        if (isScreenPermittedForCurrentUser('dispatch-flow')) {
+          selectDispatchTarget(evId, tierKey);
+          switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+        } else {
+          const matched = getVisibleEventsList().find((e) => String(e.raw_id || e.id) === evId);
+          if (matched) openVenueCrudModal(matched);
+        }
+      });
+    });
+
+    card.querySelectorAll('.js-od-approve-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const evId = String(btn.getAttribute('data-event-id') || '');
+        const mode = String(btn.getAttribute('data-mode') || '');
+        if (!evId) return;
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Approving...';
+        try {
+          if (mode === 'security_manager') {
+            await approveEventSecurityManager(evId);
+          } else if (mode === 'tech_lead') {
+            await approveEventTechLead(evId);
+          }
+        } catch (err) {
+          showToast(err.message || 'Failed to approve dispatch request.', 'error');
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+    });
   }
 
   function renderAll() {
@@ -3262,6 +3725,7 @@
       scheduleRosterBtn.style.display = canCurrentUserAssignEvents() ? 'inline-flex' : 'none';
     }
 
+    renderOverviewDispatchRequestsCard();
     applyOverviewWidgetVisibility();
   }
 
@@ -7310,8 +7774,14 @@
       });
     });
     card.querySelector('.js-inbox-open-dispatch-btn')?.addEventListener('click', () => {
-      switchScreen('settings');
-      switchSettingsTab('dispatch');
+      if (isScreenPermittedForCurrentUser('dispatch-flow')) {
+        selectDispatchTarget(pendingSupReqs[0]?.event_id || null, 'tier4_support');
+        switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+        renderDispatchViews();
+      } else {
+        switchScreen('settings');
+        switchSettingsTab('dispatch');
+      }
     });
     const pastGroup = card.querySelector('.tech-past-assignments-group');
     if (pastGroup) {
@@ -7326,7 +7796,7 @@
   function renderMyAssignmentsInboxCard() {
     const myAsg = Array.isArray(state.myPendingAssignments) ? state.myPendingAssignments : [];
     const pendingSupReqs = (state.eventSupportRequests || []).filter((r) => String(r.status) === 'pending');
-    const canFulfillSupport = isCurrentUserAdmin() || isCurrentUserStockManager() || isCurrentUserEventCommand();
+    const canFulfillSupport = isCurrentUserAdmin() || isCurrentUserSecurityManager() || isCurrentUserStockManager() || isCurrentUserEventCommand();
 
     renderAssignmentInboxIntoCard(document.getElementById('my-assignments-inbox-card'), {
       assignments: myAsg,
@@ -10145,6 +10615,7 @@
     if (tokens.some((t) => t === 'manager' || t === 'project_manager')) labels.push('Manager');
     if (tokens.includes('event_coordinator')) labels.push('Coord');
     if (tokens.some((t) => t === 'tech_lead' || t === 'technical_lead')) labels.push('Tech Lead');
+    if (tokens.includes('security_manager')) labels.push('Sec Mgr');
     if (tokens.includes('stock_manager')) labels.push('Site Mgr');
     if (tokens.includes('stock_controller')) labels.push('Gate Ctrl');
     if (tokens.some((t) => ['technician', 'sound_engineer', 'lighting_tech', 'video_director', 'stage_manager', 'rigging_lead', 'electrical_tech', 'interpretation_tech', 'support_staff', 'user', 'security', 'driver'].includes(t))) {
@@ -10469,6 +10940,7 @@
         localStorage.setItem('ability_overview_widgets_config', JSON.stringify(state.overviewWidgetsConfig));
       } catch (e) { }
     }
+    renderOverviewDispatchRequestsCard();
     applyOverviewWidgetVisibility();
     if (state.activeScreen === 'users' && state.usersViewMode === 'overview-widgets') {
       renderOverviewWidgetsManagerScreen();
@@ -10564,6 +11036,22 @@
         metricsGrid.setAttribute('data-widget-hidden', 'true');
       } else {
         metricsGrid.removeAttribute('data-widget-hidden');
+      }
+    }
+
+    // Hide .overview-top-block wrapper when all header/checkpoint/KPI sections inside it are hidden
+    const topBlock = overviewScreen.querySelector(':scope > .overview-top-block');
+    if (topBlock) {
+      const anyKpiCardVisible = isOverviewWidgetPermitted('overview_metrics_grid') &&
+        ['overview_kpi_badges', 'overview_kpi_onsite', 'overview_kpi_checkins', 'overview_kpi_exceptions']
+          .some((k) => isOverviewWidgetPermitted(k));
+      const anyTopVisible = isOverviewWidgetPermitted('overview_page_intro') ||
+        isOverviewWidgetPermitted('overview_checkpoint_bar') ||
+        anyKpiCardVisible;
+      if (!anyTopVisible) {
+        topBlock.setAttribute('data-widget-hidden', 'true');
+      } else {
+        topBlock.removeAttribute('data-widget-hidden');
       }
     }
 
@@ -11974,73 +12462,97 @@
   }
 
   async function approveEventTechLead(eventId, note = '') {
-    const res = await fetch('api.php?action=approve_event_tech_lead', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'approve_event_tech_lead',
-        event_id: String(eventId),
-        note: String(note || '').trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data || !data.ok) {
-      throw new Error((data && data.error) || 'Failed to approve dispatch request.');
+    isDispatchSaveInFlight = true;
+    cancelPendingBootstrapPoll();
+    try {
+      const res = await fetch('api.php?action=approve_event_tech_lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve_event_tech_lead',
+          event_id: String(eventId),
+          note: String(note || '').trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to approve dispatch request.');
+      }
+      cancelPendingBootstrapPoll();
+      applyBootstrapPayload(data, true);
+      state.selectedDispatchTier = 'tier2_tech_lead';
+      state.dispatchTierUserPinned = true;
+      renderVenueSecurityPage();
+      renderDispatchViews();
+      showToast(data.message || 'Dispatch request approved by Technical Lead.', 'success');
+      return data;
+    } finally {
+      isDispatchSaveInFlight = false;
     }
-    applyBootstrapPayload(data, true);
-    state.selectedDispatchTier = 'tier2_tech_lead';
-    state.dispatchTierUserPinned = true;
-    renderVenueSecurityPage();
-    renderDispatchViews();
-    showToast(data.message || 'Dispatch request approved by Technical Lead.', 'success');
-    return data;
   }
 
   async function approveEventSecurityManager(eventId, note = '') {
-    const res = await fetch('api.php?action=approve_event_security_manager', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'approve_event_security_manager',
-        event_id: String(eventId),
-        note: String(note || '').trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data || !data.ok) {
-      throw new Error((data && data.error) || 'Failed to approve Tier 4 support request.');
+    isDispatchSaveInFlight = true;
+    cancelPendingBootstrapPoll();
+    try {
+      const res = await fetch('api.php?action=approve_event_security_manager', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve_event_security_manager',
+          event_id: String(eventId),
+          note: String(note || '').trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to approve Tier 4 support request.');
+      }
+      cancelPendingBootstrapPoll();
+      applyBootstrapPayload(data, true);
+      state.selectedDispatchTier = 'tier4_support';
+      state.dispatchTierUserPinned = true;
+      renderVenueSecurityPage();
+      renderDispatchViews();
+      showToast(data.message || 'Tier 4 support request approved by Security Manager.', 'success');
+      return data;
+    } finally {
+      isDispatchSaveInFlight = false;
     }
-    applyBootstrapPayload(data, true);
-    state.selectedDispatchTier = 'tier4_support';
-    state.dispatchTierUserPinned = true;
-    renderVenueSecurityPage();
-    renderDispatchViews();
-    showToast(data.message || 'Tier 4 support request approved by Security Manager.', 'success');
-    return data;
   }
 
   async function assignEventSupportStaff(eventId, userIds = [], note = '', allowEmpty = false) {
     const cleanIds = Array.from(new Set((userIds || []).map(Number).filter((n) => n > 0)));
-    const res = await fetch('api.php?action=assign_event_support_staff', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'assign_event_support_staff',
-        event_id: String(eventId),
-        user_ids: cleanIds,
-        note: String(note || '').trim(),
-        allow_empty: allowEmpty ? '1' : '0',
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data || !data.ok) {
-      throw new Error((data && data.error) || 'Failed to confirm deployed Support Staff.');
+    isDispatchSaveInFlight = true;
+    cancelPendingBootstrapPoll();
+    try {
+      const res = await fetch('api.php?action=assign_event_support_staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign_event_support_staff',
+          event_id: String(eventId),
+          user_ids: cleanIds,
+          note: String(note || '').trim(),
+          allow_empty: allowEmpty ? '1' : '0',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to confirm deployed Support Staff.');
+      }
+      state.lastSavedSupportRoster = {
+        eventId: String(eventId),
+        count: cleanIds.length,
+        savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+      };
+      cancelPendingBootstrapPoll();
+      applyBootstrapPayload(data, true);
+      showToast(data.message || 'Support Staff deployment confirmed.', 'success');
+      return data;
+    } finally {
+      isDispatchSaveInFlight = false;
     }
-    applyBootstrapPayload(data, true);
-    renderVenueSecurityPage();
-    renderDispatchViews();
-    showToast(data.message || 'Support Staff deployment confirmed.', 'success');
-    return data;
   }
 
   async function postVenueDeptConfirmation(eventId, dept, status, comment, silentToast = false) {
@@ -14203,7 +14715,17 @@
       });
     });
 
-    if (inspectorEl) {
+    const existingBoxEvId = inspectorEl?.querySelector('.df-support-deploy-box')?.getAttribute('data-event-id') || '';
+    const nextEvId = ctx.activeEv ? String(ctx.activeEv.raw_id || ctx.activeEv.id || '') : '';
+    const preserveInspectorForPoll = Boolean(
+      inspectorEl
+      && isBackgroundBootstrapApply
+      && activeNode.tierKey === 'tier4_support'
+      && existingBoxEvId === nextEvId
+      && (isDispatchSaveInFlight || hasUnsavedDispatchSupportDraft(inspectorEl) || Boolean(inspectorEl.contains(document.activeElement)))
+    );
+
+    if (inspectorEl && !preserveInspectorForPoll) {
       const activeEv = ctx.activeEv;
       const evId = activeEv ? String(activeEv.raw_id || activeEv.id || '') : '';
       const isActiveEvDisabled = Boolean(activeEv && Number(activeEv.is_active ?? 1) === 0);
@@ -14479,6 +15001,21 @@
         const pendingReqs = supportReqs.filter((r) => String(r.status || '').toLowerCase() === 'pending');
 
         if (canAssignSupportHere) {
+          const supportPoolIdSet = new Set(supportPool.map((sp) => Number(sp.id)));
+          const savedVisibleIds = Array.from(deployedSupportIdSet)
+            .filter((id) => supportPoolIdSet.has(id))
+            .sort((a, b) => a - b)
+            .join(',');
+          const savedNoteVal = String(activeEv?.security_manager_approval_note || '');
+          const savedMeta = (state.lastSavedSupportRoster && String(state.lastSavedSupportRoster.eventId) === evId)
+            ? state.lastSavedSupportRoster
+            : null;
+          const initialSavePillHtml = savedMeta
+            ? `<span class="status-badge status-badge-green-sm js-df-sm-save-state">✓ Saved at ${escapeHtml(savedMeta.savedAt)}</span>`
+            : `<span class="status-badge status-badge-amber-sm js-df-sm-save-state" style="display:none;">Unsaved changes</span>`;
+          const poolShortfallHtml = (supReqNeed > 0 && supportPool.length < supReqNeed)
+            ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Only <strong>${supportPool.length}</strong> eligible Support Staff exist in Users &amp; Roles (target: <strong>${supReqNeed}</strong>). Saved selections are stored immediately; add more Support Staff or adjust the event target to mark Tier 4 complete.</div>`
+            : '';
           workspaceBodyHtml = `
             <div class="df-command-extras">
               ${activeEvDisabledBanner}
@@ -14486,11 +15023,12 @@
                 Requested by <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Security Manager: <strong>${escapeHtml(ctx.smName)}</strong> · Confirmed: <strong>${tsMetrics.supportConfirmedCount || 0}${supReqNeed > 0 ? `/${supReqNeed}` : `/${tsMetrics.supportTotal || 0}`}</strong>
               </div>
               ${supNotes ? `<div class="df-brief-callout"><strong>Support / Security Brief:</strong> ${escapeHtml(supNotes)}</div>` : ''}
-              <div class="df-support-deploy-box">
+              <div class="df-support-deploy-box" data-event-id="${escapeHtml(evId)}" data-saved-ids="${escapeHtml(savedVisibleIds)}" data-saved-note="${escapeHtml(savedNoteVal)}">
                 <div class="df-support-deploy-head">
                   <span style="font-size:12px;font-weight:700;color:var(--text-primary);">Select &amp; Confirm Support Staff to Deploy</span>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     ${supportPool.length > 6 ? `<input type="search" class="form-input js-df-sup-filter" placeholder="Filter staff..." style="height:26px;width:140px;font-size:11px;padding:0 8px;" />` : ''}
+                    ${initialSavePillHtml}
                     <span class="status-badge status-badge-purple-sm js-df-sm-sel-count">${deployedSupportIdSet.size}${supReqNeed > 0 ? ` / ${supReqNeed} target` : ' selected'}</span>
                   </div>
                 </div>
@@ -14516,6 +15054,7 @@
                   <input type="text" class="form-input js-df-sm-deploy-note" value="${escapeHtml(activeEv?.security_manager_approval_note || '')}" placeholder="Deployment note (e.g. Gate A perimeter & loading bay)..." />
                   <button type="button" class="btn btn-primary-32 js-df-confirm-support-roster-btn">✓ Confirm Deployed Support Staff</button>
                 </div>
+                ${poolShortfallHtml}
               </div>
               ${pendingReqs.length ? `
                 <div class="df-pending-sup-reqs">
@@ -14760,9 +15299,34 @@
       // Bind inline Support Staff checklist & filter inside Tier 4
       const supReqNeed = Number(tsMetrics.supportReqNeed || 0);
       const updateInlineSmCount = () => {
-        const cnt = inspectorEl.querySelectorAll('.js-df-sm-support-cb:checked').length;
+        const checkedEls = Array.from(inspectorEl.querySelectorAll('.js-df-sm-support-cb:checked'));
+        const cnt = checkedEls.length;
         const badge = inspectorEl.querySelector('.js-df-sm-sel-count');
         if (badge) badge.textContent = `${cnt}${supReqNeed > 0 ? ` / ${supReqNeed} target` : ' selected'}`;
+        const box = inspectorEl.querySelector('.df-support-deploy-box');
+        const savePill = inspectorEl.querySelector('.js-df-sm-save-state');
+        if (box && savePill) {
+          const curIds = checkedEls.map((el) => Number(el.value)).filter((n) => n > 0).sort((a, b) => a - b).join(',');
+          const savedIds = String(box.getAttribute('data-saved-ids') || '');
+          const curNote = String(box.querySelector('.js-df-sm-deploy-note')?.value || '').trim();
+          const savedNote = String(box.getAttribute('data-saved-note') || '').trim();
+          if (curIds !== savedIds || curNote !== savedNote) {
+            savePill.className = 'status-badge status-badge-amber-sm js-df-sm-save-state';
+            savePill.textContent = 'Unsaved changes';
+            savePill.style.display = '';
+          } else {
+            const savedMeta = (state.lastSavedSupportRoster && String(state.lastSavedSupportRoster.eventId) === evId)
+              ? state.lastSavedSupportRoster
+              : null;
+            if (savedMeta) {
+              savePill.className = 'status-badge status-badge-green-sm js-df-sm-save-state';
+              savePill.textContent = `✓ Saved at ${savedMeta.savedAt}`;
+              savePill.style.display = '';
+            } else {
+              savePill.style.display = 'none';
+            }
+          }
+        }
       };
       inspectorEl.querySelectorAll('.js-df-sm-support-cb').forEach((cb) => {
         cb.addEventListener('change', () => {
@@ -14770,6 +15334,7 @@
           updateInlineSmCount();
         });
       });
+      inspectorEl.querySelector('.js-df-sm-deploy-note')?.addEventListener('input', updateInlineSmCount);
       inspectorEl.querySelector('.js-df-sup-filter')?.addEventListener('input', (e) => {
         const q = String(e.currentTarget.value || '').trim().toLowerCase();
         inspectorEl.querySelectorAll('.df-support-check-item').forEach((item) => {
@@ -14835,6 +15400,8 @@
             return;
           }
           btn.disabled = true;
+          isDispatchSaveInFlight = true;
+          cancelPendingBootstrapPoll();
           try {
             const res = await fetch('api.php?action=fulfill_support_request', {
               method: 'POST',
@@ -14843,12 +15410,14 @@
             });
             const data = await res.json();
             if (!res.ok || !data.ok) throw new Error(data?.error || 'Failed to fulfill support request.');
+            cancelPendingBootstrapPoll();
             applyBootstrapPayload(data, true);
-            renderDispatchViews();
             showToast(data.message || 'Support staff assigned.', 'success');
           } catch (err) {
             showToast(err.message || 'Network error fulfilling support request.', 'error');
             btn.disabled = false;
+          } finally {
+            isDispatchSaveInFlight = false;
           }
         });
       });
