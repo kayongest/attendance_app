@@ -3096,6 +3096,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         } catch (Throwable $e) {}
     }
     $canSeeTerminalPins = in_array($sessionRole, ['admin', 'manager', 'administrator', 'stock_manager'], true);
+    $canSeeEventVenuePins = $canSeeTerminalPins || in_array($sessionRole, ['tech_lead', 'technical_lead', 'project_manager', 'event_coordinator'], true);
 
     // 0. Preload Users Lookup for Name/ID resolution across warehouses and events
     $usersLookup = [];
@@ -3167,6 +3168,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
     // 2. Load Event Venues
     $eventRows = $pdo->query("SELECT * FROM `events` ORDER BY CASE WHEN `id` REGEXP '^[0-9]+$' THEN CAST(`id` AS UNSIGNED) ELSE 0 END DESC, COALESCE(`start_date`, `date`) DESC, `id` DESC LIMIT 50")->fetchAll();
     $eventVenues = [];
+    $eventTerminalPinsByRawId = [];
     $fallbackIdx = 1001;
     foreach ($eventRows as $er) {
         $rawId = (string) ($er['id'] ?? $fallbackIdx);
@@ -3294,8 +3296,8 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
             'map_x' => isset($er['map_x']) && $er['map_x'] !== null ? (float) $er['map_x'] : null,
             'map_y' => isset($er['map_y']) && $er['map_y'] !== null ? (float) $er['map_y'] : null,
         ];
-        if ($canSeeTerminalPins) {
-            $evItem['terminal_pin'] = trim((string) ($er['terminal_pin'] ?? ''));
+        if ($canSeeEventVenuePins) {
+            $eventTerminalPinsByRawId[$rawId] = trim((string) ($er['terminal_pin'] ?? ''));
         }
         $eventVenues[] = $evItem;
         $fallbackIdx++;
@@ -3313,6 +3315,13 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
             static fn(array $ev): bool => canCallerAccessEventRecord($ev, $callerLockRow, (array) ($ev['assigned_technicians'] ?? []))
         ))
         : $allEventVenues;
+    if ($canSeeEventVenuePins) {
+        foreach ($visibleEventVenues as &$vevPin) {
+            $vevRawId = (string) ($vevPin['raw_id'] ?? $vevPin['id'] ?? '');
+            $vevPin['terminal_pin'] = $eventTerminalPinsByRawId[$vevRawId] ?? '';
+        }
+        unset($vevPin);
+    }
     $visibleEventKeySet = [];
     foreach ($visibleEventVenues as $vev) {
         if (isset($vev['raw_id']) && (string) $vev['raw_id'] !== '') {
@@ -8090,10 +8099,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 exit;
             }
         } else {
-            requireAuthorizedCaller(
+            $caller = requireAuthorizedCaller(
                 $pdo,
-                ['admin', 'manager', 'administrator', 'tech_lead', 'technical_lead', 'project_manager', 'stock_manager'],
-                'Permission denied: Updating Event Venue Terminal PINs requires Technical Lead, Site Manager, or Administrator privileges.'
+                ['admin', 'manager', 'administrator', 'tech_lead', 'technical_lead', 'project_manager', 'event_coordinator', 'stock_manager'],
+                'Permission denied: Updating Event Venue Terminal PINs requires Technical Lead, Project Manager, Event Coordinator, Site Manager, or Administrator privileges.'
             );
         }
 
@@ -8132,21 +8141,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             exit;
         }
 
-        $evIdNumeric = (int) $cpIdRaw;
-        $evRow = null;
-        $evStmt = $pdo->query("SELECT `id`, `title` FROM `events`");
-        while ($candidate = $evStmt->fetch()) {
-            $cidRaw = (string) ($candidate['id'] ?? '');
-            $cidNum = is_numeric($cidRaw) ? (int) $cidRaw : crc32($cidRaw);
-            if ($cidRaw === $cpIdRaw || ($evIdNumeric > 0 && $cidNum === $evIdNumeric)) {
-                $evRow = $candidate;
-                break;
-            }
-        }
-        if (!$evRow) {
-            echo json_encode(['ok' => false, 'error' => 'Event Venue checkpoint not found']);
-            exit;
-        }
+        $evRow = fetchAuthorizedEventOrFail(
+            $pdo,
+            $cpIdRaw,
+            $caller,
+            'Event Venue checkpoint not found',
+            'Permission denied: You can only update Terminal PINs for Event Venues assigned to you.'
+        );
         $pdo->prepare("UPDATE `events` SET `terminal_pin` = ? WHERE `id` = ?")->execute([$pin, (string) $evRow['id']]);
         $evName = (string) ($evRow['title'] ?? 'Event Venue');
         echo json_encode([
@@ -8164,7 +8165,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
     if ($action === 'verify_terminal_pin') {
         $caller = requireAuthorizedCaller(
             $pdo,
-            ['admin', 'manager', 'administrator', 'stock_manager', 'tech_lead', 'stock_controller'],
+            ['admin', 'manager', 'administrator', 'stock_manager', 'tech_lead', 'technical_lead', 'project_manager', 'event_coordinator', 'stock_controller'],
             'Permission denied: Unlocking a Gate Terminal requires an authorized operator session.'
         );
         $cpType = trim((string) ($_POST['checkpoint_type'] ?? $jsonBody['checkpoint_type'] ?? 'stock_warehouse'));
@@ -8234,11 +8235,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         // Event Venue PIN validation against DB `events.terminal_pin` (supports numeric IDs and UUIDs)
         $evRow = null;
         try {
-            $evStmt = $pdo->query("SELECT `id`, `title`, `terminal_pin` FROM `events`");
+            $evStmt = $pdo->query("SELECT * FROM `events`");
             while ($candidate = $evStmt->fetch()) {
                 $cidRaw = (string) ($candidate['id'] ?? '');
                 $cidNum = is_numeric($cidRaw) ? (int) $cidRaw : crc32($cidRaw);
-                if ($cidRaw === $cpIdRaw || ($cpId > 0 && $cidNum === $cpId)) {
+                if ($cidRaw === $cpIdRaw || (is_numeric($cpIdRaw) && $cidNum === $cpId)) {
                     $evRow = $candidate;
                     break;
                 }
@@ -8247,6 +8248,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         if (!$evRow) {
             echo json_encode(['ok' => false, 'error' => 'Event Venue checkpoint not found']);
+            exit;
+        }
+        if (!canCallerAccessEventRecord($evRow, $caller)) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: You can only unlock Event Venue terminals assigned to you.']);
             exit;
         }
 

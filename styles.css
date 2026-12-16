@@ -5278,6 +5278,68 @@ body[data-user-role="technical_lead"] #overview-allocation-card .map-radar-pulse
   border-radius: 8px;
 }
 
+.warehouse-pin-filter-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.warehouse-pin-filter-bar .cp-type-btn {
+  height: 28px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.warehouse-pin-filter-bar .cp-type-btn.active-all {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(108, 71, 214, 0.25);
+}
+
+.warehouse-pin-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.2);
+  color: inherit;
+}
+
+.warehouse-pin-filter-bar .cp-type-btn.active-all .warehouse-pin-tab-count,
+.warehouse-pin-filter-bar .cp-type-btn.active-stock .warehouse-pin-tab-count,
+.warehouse-pin-filter-bar .cp-type-btn.active-venue .warehouse-pin-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.warehouse-pin-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  padding: 6px 2px 2px;
+}
+
+.warehouse-pin-group-label:first-child {
+  padding-top: 0;
+}
+
+.warehouse-pin-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-color);
+  background: var(--bg-subtle);
+}
+
 .warehouse-pin-list {
   display: flex;
   flex-direction: column;
@@ -5297,6 +5359,15 @@ body[data-user-role="technical_lead"] #overview-allocation-card .map-radar-pulse
   border: 1px solid var(--border-color);
 }
 
+.warehouse-pin-row.is-active {
+  border-color: var(--brand-primary);
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+
+.warehouse-pin-row.is-disabled {
+  opacity: 0.72;
+}
+
 .warehouse-pin-row-info {
   display: flex;
   flex-direction: column;
@@ -5305,14 +5376,44 @@ body[data-user-role="technical_lead"] #overview-allocation-card .map-radar-pulse
 }
 
 .warehouse-pin-row-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
+  min-width: 0;
+}
+
+.warehouse-pin-row-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warehouse-pin-row-badge {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+}
+
+.warehouse-pin-row-badge.is-muted {
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--text-muted);
 }
 
 .warehouse-pin-row-sub {
   font-size: 11px;
   color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .warehouse-pin-row-actions {
@@ -5331,6 +5432,13 @@ body[data-user-role="technical_lead"] #overview-allocation-card .map-radar-pulse
   background: var(--brand-soft);
   color: var(--brand-primary);
   border: 1px solid rgba(139, 92, 246, 0.25);
+}
+
+.warehouse-pin-code-pill.is-unset {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+  border-color: var(--border-color);
+  font-weight: 600;
 }
 
 [data-theme="dark"] .terminal-lock-status-pill.unlocked {

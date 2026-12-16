@@ -4195,13 +4195,21 @@
     const cleanPin = String(pin || '').trim();
     if (!cleanPin) return { ok: false, error: 'Please enter a Terminal PIN.' };
     try {
+      const activeRawId = (state.checkpointType === 'event_venue'
+        && state.activeCheckpoint
+        && state.activeCheckpoint.type === 'event_venue'
+        && Number(state.activeCheckpoint.id) === Number(state.checkpointId)
+        && state.activeCheckpoint.raw_id != null
+        && String(state.activeCheckpoint.raw_id).trim() !== '')
+        ? String(state.activeCheckpoint.raw_id).trim()
+        : state.checkpointId;
       const res = await fetch('api.php?action=verify_terminal_pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'verify_terminal_pin',
           checkpoint_type: state.checkpointType,
-          checkpoint_id: state.checkpointId,
+          checkpoint_id: activeRawId,
           pin: cleanPin,
         }),
       });
@@ -4305,8 +4313,7 @@
       quickTips.style.display = locked ? 'none' : 'flex';
     }
     if (pinMgrBtn) {
-      const canManagePins = isCurrentUserAdmin() || isCurrentUserStockManager() || isCurrentUserTechLead();
-      pinMgrBtn.style.display = canManagePins ? 'inline-flex' : 'none';
+      pinMgrBtn.style.display = canCurrentUserManageAnyPins() ? 'inline-flex' : 'none';
     }
     if (quickbar) quickbar.style.display = locked ? 'none' : 'flex';
     if (scanForm) scanForm.style.display = locked ? 'none' : 'flex';
@@ -4331,27 +4338,69 @@
     }
   }
 
+  const pinManagerFilterState = {
+    modal: 'all',
+    page: 'all',
+  };
+
+  function canCurrentUserManageWarehousePins() {
+    return isCurrentUserAdmin() || isCurrentUserStockManager();
+  }
+
+  function canCurrentUserManageVenuePins() {
+    return isCurrentUserAdmin() || isCurrentUserStockManager() || isCurrentUserTechLead() || isCurrentUserEventCommand();
+  }
+
+  function canCurrentUserManageAnyPins() {
+    return canCurrentUserManageWarehousePins() || canCurrentUserManageVenuePins();
+  }
+
+  function isPinItemActive(item) {
+    if (!item || item.cpType !== state.checkpointType) return false;
+    const activeIdStr = state.checkpointId != null ? String(state.checkpointId) : '';
+    const activeRawStr = state.activeCheckpoint && state.activeCheckpoint.raw_id != null
+      ? String(state.activeCheckpoint.raw_id)
+      : '';
+    return item.cpId === activeIdStr
+      || (item.numId !== '' && item.numId === activeIdStr)
+      || (activeRawStr !== '' && item.rawId !== '' && item.rawId === activeRawStr);
+  }
+
   function getManageablePinCheckpoints() {
-    const canManageWarehouses = isCurrentUserAdmin() || isCurrentUserStockManager();
-    const canManageVenues = isCurrentUserAdmin() || isCurrentUserStockManager() || isCurrentUserTechLead();
+    const canManageWarehouses = canCurrentUserManageWarehousePins();
+    const canManageVenues = canCurrentUserManageVenuePins();
+    const isAdmin = isCurrentUserAdmin();
     const warehouses =
       (state.checkpoints.stock_warehouses && state.checkpoints.stock_warehouses.length > 0
         ? state.checkpoints.stock_warehouses
         : state.stockManager.warehouses) || [];
-    const events = state.checkpoints.events || [];
+    const visibleEvents = getVisibleEventsList();
+    const events = (isAdmin
+      ? visibleEvents.slice()
+      : visibleEvents.filter((ev) => Number(ev?.is_active ?? 1) !== 0)
+    ).sort((a, b) => {
+      const aDisabled = Number(a?.is_active ?? 1) === 0 ? 1 : 0;
+      const bDisabled = Number(b?.is_active ?? 1) === 0 ? 1 : 0;
+      return aDisabled - bDisabled;
+    });
     const items = [];
 
     if (canManageWarehouses) {
       warehouses.forEach((w) => {
-        const cpId = String(w.id);
+        if (!w || w.id == null) return;
+        const cpId = String(w.id).trim();
+        if (!cpId) return;
         items.push({
           key: `stock_warehouse:${cpId}`,
           cpType: 'stock_warehouse',
           cpId,
+          numId: cpId,
+          rawId: cpId,
           typeLabel: '🏭 Facility Gate',
           name: w.name || 'Warehouse',
           code: w.code || 'STK',
           location: w.location || '',
+          isDisabled: false,
           pin: resolveWarehousePinClient(w),
         });
       });
@@ -4359,16 +4408,28 @@
 
     if (canManageVenues) {
       events.forEach((ev) => {
-        const cpId = String(ev.id || ev.raw_id || '');
+        if (!ev) return;
+        const rawId = ev.raw_id != null ? String(ev.raw_id).trim() : '';
+        const numId = ev.id != null ? String(ev.id).trim() : '';
+        const cpId = rawId || numId;
         if (!cpId) return;
+        const isDisabled = Number(ev.is_active ?? 1) === 0;
+        const displayName = String(ev.title || ev.name || 'Event Venue').trim() || 'Event Venue';
+        const dateLabel = String(ev.start_date || ev.date || '').trim();
+        const codeLabel = String(ev.code || ev.event_code || dateLabel || 'EVT').trim();
+        const locLabel = String(ev.location || '').trim();
+        const showLoc = locLabel && !displayName.toLowerCase().includes(locLabel.toLowerCase()) ? locLabel : '';
         items.push({
           key: `event_venue:${cpId}`,
           cpType: 'event_venue',
           cpId,
+          numId,
+          rawId,
           typeLabel: '🎪 Event Venue',
-          name: ev.name || ev.title || 'Event Venue',
-          code: ev.code || ev.event_code || 'EVT',
-          location: ev.location || '',
+          name: displayName,
+          code: codeLabel,
+          location: showLoc,
+          isDisabled,
           pin: ev.terminal_pin ? String(ev.terminal_pin).trim() : '',
         });
       });
@@ -4377,61 +4438,183 @@
     return { canManageWarehouses, canManageVenues, items };
   }
 
-  function renderWarehousePinList() {
-    const listEl = document.getElementById('warehouse-pin-list');
-    const selEl = document.getElementById('wh-pin-select');
-    const { items } = getManageablePinCheckpoints();
+  function renderCheckpointPinManagerSection(opts) {
+    const {
+      filterBarId,
+      filterBtnSelector,
+      listId,
+      selectId,
+      selectLabelId,
+      inputId,
+      saveBtnId,
+      editBtnClass,
+      filterMode = 'all',
+      preferActive = false,
+    } = opts;
+    const filterBarEl = document.getElementById(filterBarId);
+    const listEl = document.getElementById(listId);
+    const selEl = document.getElementById(selectId);
+    const selLabelEl = document.getElementById(selectLabelId);
+    const pinValInput = document.getElementById(inputId);
+    const saveBtn = document.getElementById(saveBtnId);
+    const { canManageWarehouses, canManageVenues, items } = getManageablePinCheckpoints();
+    const whItems = items.filter((i) => i.cpType === 'stock_warehouse');
+    const evItems = items.filter((i) => i.cpType === 'event_venue');
+
+    let effectiveFilter = filterMode;
+    if (!canManageWarehouses && canManageVenues) {
+      effectiveFilter = 'event_venue';
+    } else if (canManageWarehouses && !canManageVenues) {
+      effectiveFilter = 'stock_warehouse';
+    } else if (!['all', 'stock_warehouse', 'event_venue'].includes(effectiveFilter)) {
+      effectiveFilter = 'all';
+    }
+
+    if (filterBarEl) {
+      const showFilterBar = canManageWarehouses && canManageVenues;
+      filterBarEl.style.display = showFilterBar ? 'inline-flex' : 'none';
+      if (showFilterBar) {
+        const counts = {
+          all: items.length,
+          stock_warehouse: whItems.length,
+          event_venue: evItems.length,
+        };
+        filterBarEl.querySelectorAll(filterBtnSelector).forEach((btn) => {
+          const val = btn.getAttribute('data-pin-filter') || 'all';
+          const isActive = val === effectiveFilter;
+          btn.classList.remove('active-all', 'active-stock', 'active-venue');
+          if (isActive) {
+            btn.classList.add(val === 'stock_warehouse' ? 'active-stock' : (val === 'event_venue' ? 'active-venue' : 'active-all'));
+          }
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          const countEl = btn.querySelector('[data-pin-count]');
+          if (countEl) countEl.textContent = String(counts[val] ?? 0);
+        });
+      }
+    }
+
+    const visibleItems = effectiveFilter === 'stock_warehouse'
+      ? whItems
+      : (effectiveFilter === 'event_venue' ? evItems : items);
+
+    const renderRow = (item) => {
+      const activeRow = isPinItemActive(item);
+      const subText = `${item.typeLabel} · ${item.code}${item.location ? ` · ${item.location}` : ''}`;
+      return `
+        <div class="warehouse-pin-row${activeRow ? ' is-active' : ''}${item.isDisabled ? ' is-disabled' : ''}">
+          <div class="warehouse-pin-row-info">
+            <span class="warehouse-pin-row-name" title="${escapeHtml(item.name)}">
+              <span class="warehouse-pin-row-name-text">${escapeHtml(item.name)}</span>
+              ${activeRow ? '<span class="warehouse-pin-row-badge">Active</span>' : ''}
+              ${item.isDisabled ? '<span class="warehouse-pin-row-badge is-muted">Disabled</span>' : ''}
+            </span>
+            <span class="warehouse-pin-row-sub" title="${escapeHtml(subText)}">${escapeHtml(subText)}</span>
+          </div>
+          <div class="warehouse-pin-row-actions">
+            <span class="warehouse-pin-code-pill${item.pin ? '' : ' is-unset'}">PIN: ${item.pin ? escapeHtml(item.pin) : 'Not Set'}</span>
+            <button type="button" class="btn btn-secondary-32-sm ${editBtnClass}" data-cp-key="${escapeHtml(item.key)}" data-pin="${escapeHtml(item.pin)}">Edit</button>
+          </div>
+        </div>
+      `;
+    };
 
     if (listEl) {
-      if (items.length === 0) {
-        listEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 12px;">No manageable terminal checkpoints found for your role.</div>`;
+      if (!canManageWarehouses && !canManageVenues) {
+        listEl.innerHTML = `<div class="warehouse-pin-empty">No manageable terminal checkpoints found for your role.</div>`;
+      } else if (effectiveFilter === 'all' && canManageWarehouses && canManageVenues) {
+        const whHtml = whItems.length > 0
+          ? whItems.map(renderRow).join('')
+          : `<div class="warehouse-pin-empty">No active facility gates found.</div>`;
+        const evHtml = evItems.length > 0
+          ? evItems.map(renderRow).join('')
+          : `<div class="warehouse-pin-empty">No active event venues found. Create an event venue first to set its terminal PIN.</div>`;
+        listEl.innerHTML = `
+          <div class="warehouse-pin-group-label">Facility Gates (${whItems.length})</div>
+          ${whHtml}
+          <div class="warehouse-pin-group-label">Event Venues (${evItems.length})</div>
+          ${evHtml}
+        `;
+      } else if (visibleItems.length === 0) {
+        const emptyMsg = effectiveFilter === 'event_venue'
+          ? 'No active event venues found. Create an event venue first to set its terminal PIN.'
+          : 'No active facility gates found.';
+        listEl.innerHTML = `<div class="warehouse-pin-empty">${emptyMsg}</div>`;
       } else {
-        listEl.innerHTML = items
-          .map((item) => `
-            <div class="warehouse-pin-row">
-              <div class="warehouse-pin-row-info">
-                <span class="warehouse-pin-row-name">${escapeHtml(item.name)}</span>
-                <span class="warehouse-pin-row-sub">${escapeHtml(item.typeLabel)} · ${escapeHtml(item.code)}${item.location ? ` · ${escapeHtml(item.location)}` : ''}</span>
-              </div>
-              <div class="warehouse-pin-row-actions">
-                <span class="warehouse-pin-code-pill">PIN: ${item.pin ? escapeHtml(item.pin) : 'Not Set'}</span>
-                <button type="button" class="btn btn-secondary-32-sm js-edit-wh-pin-btn" data-cp-key="${escapeHtml(item.key)}" data-pin="${escapeHtml(item.pin)}">Edit</button>
-              </div>
-            </div>
-          `)
-          .join('');
+        listEl.innerHTML = visibleItems.map(renderRow).join('');
       }
+    }
+
+    if (selLabelEl) {
+      selLabelEl.textContent = effectiveFilter === 'event_venue'
+        ? 'Event Venue Terminal'
+        : (effectiveFilter === 'stock_warehouse' ? 'Facility Gate Terminal' : 'Checkpoint Terminal');
     }
 
     if (selEl) {
-      const prevVal = selEl.value;
-      const whItems = items.filter((i) => i.cpType === 'stock_warehouse');
-      const evItems = items.filter((i) => i.cpType === 'event_venue');
-      const renderOpt = (i) => `<option value="${escapeHtml(i.key)}">${escapeHtml(i.name)} (${escapeHtml(i.code)})</option>`;
+      const prevVal = preferActive ? '' : selEl.value;
+      const renderOpt = (i) => `<option value="${escapeHtml(i.key)}">${escapeHtml(i.name)} (${escapeHtml(i.code)}${i.isDisabled ? ' · Disabled' : ''})</option>`;
       let html = '';
-      if (whItems.length > 0) {
-        html += `<optgroup label="Facility Gates (Stock Warehouses)">${whItems.map(renderOpt).join('')}</optgroup>`;
+      if (effectiveFilter === 'all') {
+        if (whItems.length > 0) {
+          html += `<optgroup label="Facility Gates (Stock Warehouses)">${whItems.map(renderOpt).join('')}</optgroup>`;
+        }
+        if (evItems.length > 0) {
+          html += `<optgroup label="Event Venues">${evItems.map(renderOpt).join('')}</optgroup>`;
+        }
+      } else if (visibleItems.length > 0) {
+        html = visibleItems.map(renderOpt).join('');
       }
-      if (evItems.length > 0) {
-        html += `<optgroup label="Event Venues">${evItems.map(renderOpt).join('')}</optgroup>`;
-      }
-      selEl.innerHTML = html || `<option value="">No checkpoints available</option>`;
 
-      const activeKey = `${state.checkpointType}:${state.checkpointId}`;
-      if (prevVal && items.some((i) => i.key === prevVal)) {
+      if (!html) {
+        const emptyOpt = effectiveFilter === 'event_venue'
+          ? 'No event venues available'
+          : (effectiveFilter === 'stock_warehouse' ? 'No facility gates available' : 'No checkpoints available');
+        selEl.innerHTML = `<option value="">${emptyOpt}</option>`;
+        selEl.disabled = true;
+      } else {
+        selEl.innerHTML = html;
+        selEl.disabled = false;
+      }
+
+      const activeItem = visibleItems.find(isPinItemActive) || null;
+      if (prevVal && visibleItems.some((i) => i.key === prevVal)) {
         selEl.value = prevVal;
-      } else if (items.some((i) => i.key === activeKey)) {
-        selEl.value = activeKey;
-      } else if (items.length > 0) {
-        selEl.value = items[0].key;
+      } else if (activeItem) {
+        selEl.value = activeItem.key;
+      } else if (visibleItems.length > 0) {
+        selEl.value = visibleItems[0].key;
+      } else {
+        selEl.value = '';
       }
 
-      const selectedItem = items.find((i) => i.key === selEl.value);
-      const pinValInput = document.getElementById('wh-pin-value');
-      if (pinValInput && selectedItem && !pinValInput.matches(':focus')) {
-        pinValInput.value = selectedItem.pin;
+      const selectedItem = visibleItems.find((i) => i.key === selEl.value) || null;
+      if (pinValInput) {
+        pinValInput.disabled = !selectedItem;
+        if (!pinValInput.matches(':focus')) {
+          pinValInput.value = selectedItem ? selectedItem.pin : '';
+        }
+      }
+      if (saveBtn) {
+        saveBtn.disabled = !selectedItem;
       }
     }
+
+    return effectiveFilter;
+  }
+
+  function renderWarehousePinList(options = {}) {
+    pinManagerFilterState.modal = renderCheckpointPinManagerSection({
+      filterBarId: 'warehouse-pin-filter-bar',
+      filterBtnSelector: '.js-wh-pin-filter-btn',
+      listId: 'warehouse-pin-list',
+      selectId: 'wh-pin-select',
+      selectLabelId: 'wh-pin-select-label',
+      inputId: 'wh-pin-value',
+      saveBtnId: 'save-warehouse-pin-btn',
+      editBtnClass: 'js-edit-wh-pin-btn',
+      filterMode: pinManagerFilterState.modal,
+      preferActive: Boolean(options && options.preferActive),
+    });
   }
 
   function buildBadgeQrSvg(codeText) {
@@ -4871,7 +5054,16 @@
   function openWarehousePinModal() {
     const modal = document.getElementById('warehouse-pin-modal');
     if (!modal) return;
-    renderWarehousePinList();
+    const canWh = canCurrentUserManageWarehousePins();
+    const canEv = canCurrentUserManageVenuePins();
+    if (state.checkpointType === 'event_venue' && canEv) {
+      pinManagerFilterState.modal = 'event_venue';
+    } else if (canWh) {
+      pinManagerFilterState.modal = 'all';
+    } else if (canEv) {
+      pinManagerFilterState.modal = 'event_venue';
+    }
+    renderWarehousePinList({ preferActive: true });
     modal.classList.add('open');
   }
 
@@ -13388,46 +13580,17 @@
       screenBadgeEl.textContent = state.terminalScreenLocked ? 'Terminal Screen: PIN Locked' : 'Terminal Screen: Unlocked';
     }
 
-    const { items } = getManageablePinCheckpoints();
-    const listEl = document.getElementById('page-warehouse-pin-list');
-    const selEl = document.getElementById('page-wh-pin-select');
-    if (listEl) {
-      listEl.innerHTML = items.length === 0
-        ? '<div style="font-size: 12px; color: var(--text-muted); padding: 12px;">No manageable terminal checkpoints found for your role.</div>'
-        : items.map((item) => `
-            <div class="warehouse-pin-row">
-              <div class="warehouse-pin-row-info">
-                <span class="warehouse-pin-row-name">${escapeHtml(item.name)}</span>
-                <span class="warehouse-pin-row-sub">${escapeHtml(item.typeLabel)} · ${escapeHtml(item.code)}${item.location ? ` · ${escapeHtml(item.location)}` : ''}</span>
-              </div>
-              <div class="warehouse-pin-row-actions">
-                <span class="warehouse-pin-code-pill">PIN: ${item.pin ? escapeHtml(item.pin) : 'Not Set'}</span>
-                <button type="button" class="btn btn-secondary-32-sm js-page-edit-wh-pin-btn" data-cp-key="${escapeHtml(item.key)}" data-pin="${escapeHtml(item.pin)}">Edit</button>
-              </div>
-            </div>
-          `).join('');
-    }
-    if (selEl) {
-      const prevVal = selEl.value;
-      const whItems = items.filter((i) => i.cpType === 'stock_warehouse');
-      const evItems = items.filter((i) => i.cpType === 'event_venue');
-      const renderOpt = (i) => `<option value="${escapeHtml(i.key)}">${escapeHtml(i.name)} (${escapeHtml(i.code)})</option>`;
-      let html = '';
-      if (whItems.length > 0) html += `<optgroup label="Facility Gates (Stock Warehouses)">${whItems.map(renderOpt).join('')}</optgroup>`;
-      if (evItems.length > 0) html += `<optgroup label="Event Venues">${evItems.map(renderOpt).join('')}</optgroup>`;
-      selEl.innerHTML = html || '<option value="">No checkpoints available</option>';
-
-      const activeKey = `${state.checkpointType}:${state.checkpointId}`;
-      if (prevVal && items.some((i) => i.key === prevVal)) selEl.value = prevVal;
-      else if (items.some((i) => i.key === activeKey)) selEl.value = activeKey;
-      else if (items.length > 0) selEl.value = items[0].key;
-
-      const selectedItem = items.find((i) => i.key === selEl.value);
-      const pinValInput = document.getElementById('page-wh-pin-value');
-      if (pinValInput && selectedItem && !pinValInput.matches(':focus')) {
-        pinValInput.value = selectedItem.pin;
-      }
-    }
+    pinManagerFilterState.page = renderCheckpointPinManagerSection({
+      filterBarId: 'page-warehouse-pin-filter-bar',
+      filterBtnSelector: '.js-page-wh-pin-filter-btn',
+      listId: 'page-warehouse-pin-list',
+      selectId: 'page-wh-pin-select',
+      selectLabelId: 'page-wh-pin-select-label',
+      inputId: 'page-wh-pin-value',
+      saveBtnId: 'page-save-warehouse-pin-btn',
+      editBtnClass: 'js-page-edit-wh-pin-btn',
+      filterMode: pinManagerFilterState.page,
+    });
   }
 
   function renderResetScansPage() {
@@ -21678,8 +21841,8 @@
     const openWhPinMgrBtn = document.getElementById('terminal-pin-manager-btn');
     if (openWhPinMgrBtn) {
       openWhPinMgrBtn.addEventListener('click', () => {
-        if (!isCurrentUserAdmin() && !isCurrentUserStockManager() && !isCurrentUserTechLead()) {
-          showToast('Access Restricted: Terminal PIN configuration requires Technical Lead, Stock Manager, or Administrator privileges.');
+        if (!canCurrentUserManageAnyPins()) {
+          showToast('Access Restricted: Terminal PIN configuration requires Technical Lead, Project Manager, Event Coordinator, Site Manager, or Administrator privileges.');
           return;
         }
         openWarehousePinModal();
@@ -21697,6 +21860,20 @@
       });
     }
 
+    const whPinFilterBarEl = document.getElementById('warehouse-pin-filter-bar');
+    if (whPinFilterBarEl) {
+      whPinFilterBarEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-wh-pin-filter-btn');
+        if (!btn) return;
+        const nextFilter = btn.getAttribute('data-pin-filter') || 'all';
+        if (pinManagerFilterState.modal === nextFilter) return;
+        pinManagerFilterState.modal = nextFilter;
+        const valEl = document.getElementById('wh-pin-value');
+        if (valEl && document.activeElement === valEl) valEl.blur();
+        renderWarehousePinList();
+      });
+    }
+
     const whPinListEl = document.getElementById('warehouse-pin-list');
     if (whPinListEl) {
       whPinListEl.addEventListener('click', (e) => {
@@ -21706,7 +21883,14 @@
         const pin = editBtn.getAttribute('data-pin') || '';
         const selEl = document.getElementById('wh-pin-select');
         const valEl = document.getElementById('wh-pin-value');
-        if (selEl && cpKey) selEl.value = cpKey;
+        if (selEl && cpKey) {
+          selEl.value = cpKey;
+          if (selEl.value !== cpKey) {
+            pinManagerFilterState.modal = 'all';
+            renderWarehousePinList();
+            selEl.value = cpKey;
+          }
+        }
         if (valEl) {
           valEl.value = pin;
           valEl.focus();
@@ -21728,8 +21912,8 @@
     }
 
     async function submitCheckpointPinUpdate(selectId, valueId, saveBtnId) {
-      if (!isCurrentUserAdmin() && !isCurrentUserStockManager() && !isCurrentUserTechLead()) {
-        showToast('Access Restricted: Terminal PIN configuration requires Technical Lead, Stock Manager, or Administrator privileges.');
+      if (!canCurrentUserManageAnyPins()) {
+        showToast('Access Restricted: Terminal PIN configuration requires Technical Lead, Project Manager, Event Coordinator, Site Manager, or Administrator privileges.');
         return;
       }
       const rawKey = (document.getElementById(selectId)?.value || '').trim();
@@ -21741,11 +21925,20 @@
         showToast('Please select a checkpoint terminal.');
         return;
       }
+      if (cpType === 'stock_warehouse' && !canCurrentUserManageWarehousePins()) {
+        showToast('Access Restricted: Updating Facility Gate PINs requires Site Manager or Administrator privileges.');
+        return;
+      }
+      if (cpType === 'event_venue' && !canCurrentUserManageVenuePins()) {
+        showToast('Access Restricted: Updating Event Venue PINs requires Technical Lead, Project Manager, Event Coordinator, Site Manager, or Administrator privileges.');
+        return;
+      }
       if (!/^[A-Za-z0-9]{4,12}$/.test(pin)) {
         showToast('PIN must be 4–12 digits or alphanumeric characters.');
         return;
       }
       if (saveBtn) saveBtn.disabled = true;
+      cancelPendingBootstrapPoll();
       try {
         const res = await fetch('api.php?action=save_checkpoint_pin', {
           method: 'POST',
@@ -21758,7 +21951,18 @@
           }),
         });
         const data = await res.json();
-        if (data && data.ok) {
+        if (res.ok && data && data.ok) {
+          const savedRawId = data.raw_id != null ? String(data.raw_id) : String(cpId);
+          const savedNumId = data.checkpoint_id != null ? String(data.checkpoint_id) : String(cpId);
+          const matchesSavedEvent = (ev) => {
+            if (!ev) return false;
+            const eid = ev.id != null ? String(ev.id) : '';
+            const eraw = ev.raw_id != null ? String(ev.raw_id) : '';
+            return eid === String(cpId)
+              || eraw === String(cpId)
+              || eid === savedNumId
+              || (eraw !== '' && eraw === savedRawId);
+          };
           if (cpType === 'stock_warehouse') {
             const wid = Number(cpId);
             (state.checkpoints.stock_warehouses || []).forEach((w) => {
@@ -21767,20 +21971,29 @@
             (state.stockManager.warehouses || []).forEach((w) => {
               if (Number(w.id) === wid) w.terminal_pin = pin;
             });
-          } else {
-            (state.checkpoints.events || []).forEach((ev) => {
-              if (String(ev.id) === String(cpId) || String(ev.raw_id || '') === String(cpId)) {
-                ev.terminal_pin = pin;
-              }
+            (state.checkpoints.directory || []).forEach((cp) => {
+              if (cp && cp.type === 'stock_warehouse' && Number(cp.id) === wid) cp.terminal_pin = pin;
             });
-          }
-          if (state.activeCheckpoint && state.checkpointType === cpType && String(state.checkpointId) === String(cpId)) {
-            state.activeCheckpoint.terminal_pin = pin;
+            if (state.activeCheckpoint && state.checkpointType === 'stock_warehouse' && Number(state.checkpointId) === wid) {
+              state.activeCheckpoint.terminal_pin = pin;
+            }
+          } else {
+            (state.checkpoints.event_venues || []).forEach((ev) => {
+              if (matchesSavedEvent(ev)) ev.terminal_pin = pin;
+            });
+            (state.checkpoints.directory || []).forEach((cp) => {
+              if (cp && cp.type === 'event_venue' && matchesSavedEvent(cp)) cp.terminal_pin = pin;
+            });
+            if (state.activeCheckpoint && state.checkpointType === 'event_venue' && matchesSavedEvent(state.activeCheckpoint)) {
+              state.activeCheckpoint.terminal_pin = pin;
+            }
           }
           renderWarehousePinList();
           renderStationLockPage();
           showToast(data.message || 'Checkpoint Terminal PIN saved');
-          await fetchBootstrap(false);
+          await fetchBootstrap(false, { force: true });
+          renderWarehousePinList();
+          renderStationLockPage();
           if (cpType === 'stock_warehouse') {
             loadStockManagerData();
           }
@@ -21790,7 +22003,7 @@
       } catch (err) {
         showToast('Error saving checkpoint PIN');
       } finally {
-        if (saveBtn) saveBtn.disabled = false;
+        if (saveBtn) saveBtn.disabled = !(document.getElementById(selectId)?.value || '').trim();
       }
     }
 
@@ -21803,6 +22016,20 @@
     }
 
     // Station Lock Dedicated Page Controls
+    const pageWhPinFilterBarEl = document.getElementById('page-warehouse-pin-filter-bar');
+    if (pageWhPinFilterBarEl) {
+      pageWhPinFilterBarEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-page-wh-pin-filter-btn');
+        if (!btn) return;
+        const nextFilter = btn.getAttribute('data-pin-filter') || 'all';
+        if (pinManagerFilterState.page === nextFilter) return;
+        pinManagerFilterState.page = nextFilter;
+        const valEl = document.getElementById('page-wh-pin-value');
+        if (valEl && document.activeElement === valEl) valEl.blur();
+        renderStationLockPage();
+      });
+    }
+
     const pageWhPinListEl = document.getElementById('page-warehouse-pin-list');
     if (pageWhPinListEl) {
       pageWhPinListEl.addEventListener('click', (e) => {
@@ -21812,7 +22039,14 @@
         const pin = editBtn.getAttribute('data-pin') || '';
         const selEl = document.getElementById('page-wh-pin-select');
         const valEl = document.getElementById('page-wh-pin-value');
-        if (selEl && cpKey) selEl.value = cpKey;
+        if (selEl && cpKey) {
+          selEl.value = cpKey;
+          if (selEl.value !== cpKey) {
+            pinManagerFilterState.page = 'all';
+            renderStationLockPage();
+            selEl.value = cpKey;
+          }
+        }
         if (valEl) {
           valEl.value = pin;
           valEl.focus();
