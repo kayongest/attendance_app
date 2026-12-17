@@ -13591,7 +13591,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         $endTs = strtotime($endDate . ' 23:59:59') ?: time();
         $expiresTs = max(time() + (86400 * 3), $endTs + (86400 * 2));
-        $dateLabel = ($endDate && $endDate !== $startDate) ? "{$startDate} to {$endDate}" : $startDate;
+        $fmtNiceDate = static function (string $d): string {
+            $ts = strtotime($d);
+            return $ts ? date('d M Y', $ts) : $d;
+        };
+        $dateLabel = ($endDate && $endDate !== $startDate)
+            ? ($fmtNiceDate($startDate) . ' -> ' . $fmtNiceDate($endDate))
+            : $fmtNiceDate($startDate);
         $baseUrl = buildAppPublicBaseUrl();
 
         $stAsg = $pdo->prepare("
@@ -13628,20 +13634,26 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $confirmUrl = "{$baseUrl}/confirm.php?t=" . rawurlencode($token);
 
             $lines = [
-                "Hi {$fullName},",
-                "You are dispatched for *{$evTitle}*",
-                "📍 Venue: {$evLocation}",
-                "📅 Date: {$dateLabel}",
-                "⏰ Call Time: {$callTime}",
-                "🔧 Dept / Track: {$branch}",
-                "👤 Lead: {$leadDisplay}",
+                "*REAV · CREW DISPATCH NOTICE*",
+                "━━━━━━━━━━━━━━━━━━━━━━",
+                "Hello *{$fullName}*,",
+                "You have been scheduled for:",
+                "",
+                "*Event:* {$evTitle}",
+                "*Venue:* {$evLocation}",
+                "*Date:* {$dateLabel}",
+                "*Call Time:* {$callTime} CAT",
+                "*Department:* {$branch}",
+                "*Lead:* {$leadDisplay}",
             ];
             if ($briefNote !== '') {
-                $lines[] = "📝 Brief: {$briefNote}";
+                $lines[] = "*Brief:* _{$briefNote}_";
             }
-            $lines[] = "";
-            $lines[] = "Tap here to confirm your deployment (1 tap, no login):";
+            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
+            $lines[] = "*Confirm your attendance (1 tap, no login):*";
             $lines[] = $confirmUrl;
+            $lines[] = "";
+            $lines[] = "_Powered by REAV App · Rwanda Events Operations_";
             $messageText = implode("\n", $lines);
             $waUrl = $waPhone !== '' ? ('https://wa.me/' . $waPhone . '?text=' . rawurlencode($messageText)) : '';
 
@@ -13658,40 +13670,41 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'wa_url' => $waUrl,
             ];
 
-            $stIcon = $status === 'confirmed' ? '✅' : ($status === 'declined' ? '❌' : '⏳');
-            $groupedForBroadcast[$branch][] = "• {$fullName} ({$stIcon})";
+            $stTag = $status === 'confirmed' ? 'Confirmed' : ($status === 'declined' ? 'Declined' : 'Pending');
+            $groupedForBroadcast[$branch][] = "  - {$fullName} ({$stTag})";
         }
 
         $trackHeading = $trackIn === 'tech' ? 'TECHNICAL CREW CALL SHEET' : ($trackIn === 'support' ? 'SUPPORT STAFF DEPLOYMENT SHEET' : 'EVENT CREW DISPATCH CALL SHEET');
         $bcLines = [
-            "📋 *{$trackHeading}*",
-            "*{$evTitle}*",
-            "📍 Venue: {$evLocation}",
-            "📅 Date: {$dateLabel}",
-            "⏰ Call Time: {$callTime}",
+            "*REAV · {$trackHeading}*",
+            "━━━━━━━━━━━━━━━━━━━━━━",
+            "*Event:* {$evTitle}",
+            "*Venue:* {$evLocation}",
+            "*Date:* {$dateLabel}",
+            "*Call Time:* {$callTime} CAT",
         ];
         if ($trackIn !== 'support' && $techLeadName !== '') {
-            $bcLines[] = "🎛️ Tech Lead: {$techLeadName}";
+            $bcLines[] = "*Tech Lead:* {$techLeadName}";
         }
         if ($trackIn !== 'tech' && $secMgrName !== '') {
-            $bcLines[] = "🛡️ Security Mgr: {$secMgrName}";
+            $bcLines[] = "*Security Mgr:* {$secMgrName}";
         }
         $bcNote = $trackIn === 'support' ? $supportNotes : ($techNotes ?: $supportNotes);
         if ($bcNote !== '') {
-            $bcLines[] = "📝 Brief: {$bcNote}";
+            $bcLines[] = "*Brief:* _{$bcNote}_";
         }
         if (!empty($groupedForBroadcast)) {
-            $bcLines[] = "";
+            $bcLines[] = "━━━━━━━━━━━━━━━━━━━━━━";
             $bcLines[] = "*Assigned Crew (" . count($members) . "):*";
             foreach ($groupedForBroadcast as $dept => $names) {
-                $bcLines[] = "*{$dept}:*";
+                $bcLines[] = "*{$dept}*";
                 foreach ($names as $n) {
                     $bcLines[] = $n;
                 }
             }
         }
-        $bcLines[] = "";
-        $bcLines[] = "Please confirm your individual WhatsApp link before call time.";
+        $bcLines[] = "━━━━━━━━━━━━━━━━━━━━━━";
+        $bcLines[] = "_Please confirm via your individual REAV link before call time._";
         $groupBroadcastText = implode("\n", $bcLines);
 
         echo json_encode([
