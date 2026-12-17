@@ -2059,6 +2059,108 @@
     }
   }
 
+  const OVERVIEW_TAB_KEYS = ['gatesOperations', 'eventsDispatch', 'liveActivities', 'productionCrew_Roaster'];
+
+  function getSavedOverviewTab() {
+    try {
+      const saved = localStorage.getItem('ability_overview_active_tab');
+      if (saved && OVERVIEW_TAB_KEYS.includes(saved)) return saved;
+    } catch (_) {}
+    return 'gatesOperations';
+  }
+
+  function isOverviewTabAvailable(tabKey) {
+    const overviewScreen = document.getElementById('screen-overview');
+    if (!overviewScreen) return true;
+    if (tabKey === 'gatesOperations') {
+      const topBlock = overviewScreen.querySelector('.overview-top-block');
+      const roleMetrics = document.getElementById('overview-role-metrics-section');
+      const topVisible = topBlock && topBlock.getAttribute('data-widget-hidden') !== 'true';
+      const roleVisible = roleMetrics && roleMetrics.style.display !== 'none' && roleMetrics.getAttribute('data-widget-hidden') !== 'true';
+      return Boolean(topVisible || roleVisible);
+    }
+    if (tabKey === 'eventsDispatch') {
+      const card = document.getElementById('overview-dispatch-requests-card');
+      return Boolean(card && card.style.display !== 'none' && card.getAttribute('data-widget-hidden') !== 'true' && card.innerHTML.trim() !== '');
+    }
+    if (tabKey === 'liveActivities') {
+      const sec = document.getElementById('overview-section-activity');
+      return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
+    }
+    if (tabKey === 'productionCrew_Roaster') {
+      if (typeof isCurrentUserTechLeadOnly === 'function' && isCurrentUserTechLeadOnly()) return false;
+      const sec = document.getElementById('overview-section-roster');
+      return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
+    }
+    return true;
+  }
+
+  function setActiveOverviewTab(tabKey, opts = {}) {
+    const persist = opts.persist !== false;
+    const target = OVERVIEW_TAB_KEYS.includes(tabKey) ? tabKey : 'gatesOperations';
+    state.overviewActiveTab = target;
+    if (persist) {
+      try {
+        localStorage.setItem('ability_overview_active_tab', target);
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('#overview-tabs-bar [data-overview-tab]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-overview-tab') === target;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+    document.querySelectorAll('#screen-overview .overview-tab-panel[data-overview-panel]').forEach((panel) => {
+      const isAct = panel.getAttribute('data-overview-panel') === target;
+      panel.classList.toggle('is-active', isAct);
+    });
+
+    // Ensure dynamic visualizations resize/refresh cleanly when revealed
+    if (target === 'liveActivities') {
+      if (state.mapViewMode === 'cos' && typeof renderOverviewCosView === 'function') {
+        renderOverviewCosView();
+      } else if (typeof renderHourlyTrafficChart === 'function') {
+        renderHourlyTrafficChart();
+      }
+    }
+  }
+
+  function syncOverviewDashboardTabs() {
+    const bar = document.getElementById('overview-tabs-bar');
+    if (!bar) return;
+
+    // Update live count badges on Dashboard tabs
+    const evBadge = document.getElementById('ov-tab-badge-events');
+    if (evBadge) {
+      const evCount = typeof getVisibleEventsList === 'function' ? getVisibleEventsList().length : (Array.isArray(state.events) ? state.events.length : 0);
+      evBadge.textContent = String(evCount);
+    }
+    const actBadge = document.getElementById('ov-tab-badge-activity');
+    if (actBadge) {
+      const logCount = Array.isArray(state.logs) ? state.logs.length : 0;
+      actBadge.textContent = String(logCount);
+    }
+
+    const available = [];
+    OVERVIEW_TAB_KEYS.forEach((key) => {
+      const ok = isOverviewTabAvailable(key);
+      const btn = bar.querySelector(`[data-overview-tab="${key}"]`);
+      if (btn) btn.style.display = ok ? '' : 'none';
+      if (ok) available.push(key);
+    });
+
+    // If no tabs reported available (e.g. initial boot before data loads), keep all visible
+    if (available.length === 0) {
+      bar.querySelectorAll('[data-overview-tab]').forEach((btn) => { btn.style.display = ''; });
+      setActiveOverviewTab(state.overviewActiveTab || getSavedOverviewTab(), { persist: false });
+      return;
+    }
+
+    const desired = state.overviewActiveTab || getSavedOverviewTab();
+    const chosen = available.includes(desired) ? desired : available[0];
+    setActiveOverviewTab(chosen, { persist: false });
+  }
+
   function applyOverviewCollapsibleState() {
     const map = getOverviewCollapsedMap();
     document.querySelectorAll('.overview-collapsible-section[data-collapse-key]').forEach((sec) => {
@@ -2068,6 +2170,7 @@
       const btn = sec.querySelector('.js-overview-collapse-toggle');
       if (btn) btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
     });
+    syncOverviewDashboardTabs();
   }
 
   function switchScreen(screenKey, scrollToId = null, opts = {}) {
@@ -2270,6 +2373,7 @@
 
     if (resolvedKey === 'overview') {
       renderOverviewDispatchRequestsCard();
+      syncOverviewDashboardTabs();
     }
     if (resolvedKey === 'events') {
       loadStockManagerData();
@@ -2842,6 +2946,7 @@
             </div>
           </div>
         `;
+        syncOverviewDashboardTabs();
         return;
       }
       card.style.display = 'none';
@@ -2851,6 +2956,7 @@
         const tlOnlyCard = isOverviewWidgetPermitted('overview_techlead_card') && !isCurrentUserAdmin();
         roleMetricsSec.style.display = tlOnlyCard ? '' : 'none';
       }
+      syncOverviewDashboardTabs();
       return;
     }
 
@@ -3992,6 +4098,7 @@
       isTechLeadOnly,
       isPmCommand,
     });
+    syncOverviewDashboardTabs();
   }
 
   let overviewLiveEventTimerId = null;
@@ -6003,34 +6110,35 @@
       renderNotificationsList();
     }
 
-    const k = state.kpis;
+    const k = state.kpis || {};
+    const hasLiveData = Boolean(state.crew.length > 0 || typeof k.activeBadges === 'number');
     const sideUserCount = document.getElementById('sidebar-users-count');
     if (sideUserCount) {
-      sideUserCount.textContent = String(state.crew.length).padStart(2, '0');
+      sideUserCount.textContent = hasLiveData ? String(state.crew.length).padStart(2, '0') : '—';
     }
     document.querySelectorAll('.js-kpi-active-badges').forEach((el) => {
-      el.textContent = String(k.activeBadges ?? 14);
+      el.textContent = hasLiveData ? String(k.activeBadges ?? 0) : '—';
     });
     document.querySelectorAll('.js-stat-total-people').forEach((el) => {
-      el.textContent = String(k.totalStaff ?? state.crew.length);
+      el.textContent = hasLiveData ? String(k.totalStaff ?? state.crew.length) : '—';
     });
     document.querySelectorAll('.js-stat-onsite').forEach((el) => {
-      el.textContent = String(k.currentlyOnSite ?? state.rollCallList.length);
+      el.textContent = hasLiveData ? String(k.currentlyOnSite ?? state.rollCallList.length) : '—';
     });
     document.querySelectorAll('.js-kpi-total-granted').forEach((el) => {
-      el.textContent = String(k.totalGrantedToday ?? 0);
+      el.textContent = hasLiveData ? String(k.totalGrantedToday ?? 0) : '—';
     });
     document.querySelectorAll('.js-kpi-venue-checkins').forEach((el) => {
-      el.textContent = String(k.venueCheckinsToday ?? 0);
+      el.textContent = hasLiveData ? String(k.venueCheckinsToday ?? 0) : '—';
     });
     document.querySelectorAll('.js-kpi-stock-checkins').forEach((el) => {
-      el.textContent = String(k.stockCheckinsToday ?? 0);
+      el.textContent = hasLiveData ? String(k.stockCheckinsToday ?? 0) : '—';
     });
     document.querySelectorAll('.js-kpi-venue-vs-stock').forEach((el) => {
-      el.textContent = `${k.venueCheckinsToday ?? 0} Venue · ${k.stockCheckinsToday ?? 0} Stock Gate`;
+      el.textContent = hasLiveData ? `${k.venueCheckinsToday ?? 0} Venue · ${k.stockCheckinsToday ?? 0} Stock Gate` : 'Syncing live check-ins…';
     });
     document.querySelectorAll('.js-kpi-late-denied').forEach((el) => {
-      el.textContent = String((k.lateArrivalsToday ?? 0) + (k.deniedScansToday ?? 0));
+      el.textContent = hasLiveData ? String((k.lateArrivalsToday ?? 0) + (k.deniedScansToday ?? 0)) : '—';
     });
     document.querySelectorAll('.js-kpi-late-denied-sub').forEach((el) => {
       el.textContent = `${k.lateArrivalsToday ?? 0} Late · ${k.deniedScansToday ?? 0} Denied`;
@@ -13357,15 +13465,13 @@
       }
     }
 
-    // Hide .overview-top-block wrapper when all header/checkpoint/KPI sections inside it are hidden
-    const topBlock = overviewScreen.querySelector(':scope > .overview-top-block');
+    // Hide .overview-top-block wrapper when checkpoint bar & KPI sections inside it are hidden
+    const topBlock = overviewScreen.querySelector('.overview-top-block');
     if (topBlock) {
       const anyKpiCardVisible = isOverviewWidgetPermitted('overview_metrics_grid') &&
         ['overview_kpi_badges', 'overview_kpi_onsite', 'overview_kpi_checkins', 'overview_kpi_exceptions']
           .some((k) => isOverviewWidgetPermitted(k));
-      const anyTopVisible = isOverviewWidgetPermitted('overview_page_intro') ||
-        isOverviewWidgetPermitted('overview_checkpoint_bar') ||
-        anyKpiCardVisible;
+      const anyTopVisible = isOverviewWidgetPermitted('overview_checkpoint_bar') || anyKpiCardVisible;
       if (!anyTopVisible) {
         topBlock.setAttribute('data-widget-hidden', 'true');
       } else {
@@ -23748,6 +23854,14 @@
       }
       if (e.target.closest('#wrapup-page-print-all-btn') && activeAllWrapUpData) {
         printAllEventsWrapUpSummaryPdf(activeAllWrapUpData);
+        return;
+      }
+      const ovTabBtn = e.target.closest('#overview-tabs-bar [data-overview-tab]');
+      if (ovTabBtn) {
+        const tabKey = ovTabBtn.getAttribute('data-overview-tab');
+        if (tabKey) {
+          setActiveOverviewTab(tabKey, { persist: true });
+        }
         return;
       }
       const hubBtn = e.target.closest('.js-hub-nav-btn[data-hub-screen]');

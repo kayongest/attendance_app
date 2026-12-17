@@ -16285,6 +16285,53 @@ button, input, select, option, optgroup, textarea,
   display: none;
 }
 
+/* Dashboard Tabbed Workspace (gatesOperations | eventsDispatch | liveActivities | productionCrew_Roaster) */
+.overview-header-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.overview-tabs-bar {
+  margin-bottom: 0;
+}
+
+.overview-tabs-bar .hub-subnav-tab .svg-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.overview-tabs-bar .hub-subnav-tab.is-active .svg-icon {
+  filter: brightness(0) invert(1);
+  opacity: 1;
+}
+
+.overview-tab-panel {
+  display: none !important;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.overview-tab-panel.is-active {
+  display: flex !important;
+}
+
+.overview-tab-panel .overview-collapse-bar {
+  display: none !important;
+}
+
+.overview-tab-panel .overview-collapsible-section.is-collapsed .overview-collapse-body {
+  display: block !important;
+}
+
+.overview-tab-panel .overview-top-block[data-widget-hidden="true"] {
+  display: none !important;
+}
+
 .overview-collapse-title {
   font-size: 13.5px;
   font-weight: 700;

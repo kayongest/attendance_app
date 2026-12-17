@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v70" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v71" />
 </head>
 
 <body>
@@ -59,40 +59,25 @@
         <img src="assets/chevrons-up-down.svg" alt="" class="svg-icon" />
       </button> -->
 
-      <!-- Main Navigation (5 consolidated items) -->
+      <!-- Main Navigation (4 streamlined core hubs; hydrated dynamically from navigation_items) -->
       <nav class="nav-group" aria-label="Main navigation" data-node-id="2:3284">
         <button type="button" class="nav-item active" data-nav-target="overview" data-node-id="2:3285">
           <img src="assets/nav-overview-active.svg" alt="" class="svg-icon" id="nav-icon-overview" />
-          <span class="nav-item-label">Gate Dashboard</span>
+          <span class="nav-item-label">Dashboard</span>
         </button>
-        <button type="button" class="nav-item" data-nav-target="events" data-node-id="2:3288">
-          <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" id="nav-icon-events" />
-          <span class="nav-item-label">Checkpoints &amp; Venues</span>
-          <span class="nav-item-count" id="sidebar-events-count">07</span>
-        </button>
-        <button type="button" class="nav-item" data-nav-target="users" id="nav-users-btn">
-          <img src="assets/nav-team-members.svg" alt="" class="svg-icon" id="nav-icon-users" />
-          <span class="nav-item-label">Users &amp; Roles</span>
-          <span class="nav-item-count" id="sidebar-users-count">21</span>
-        </button>
-        <button type="button" class="nav-item" data-nav-target="attendees" data-node-id="2:3292">
-          <img src="assets/nav-attendees-inactive.svg" alt="" class="svg-icon" id="nav-icon-attendees" />
-          <span class="nav-item-label">Staff ID Badges</span>
+        <button type="button" class="nav-item" data-nav-target="dispatch-flow" id="nav-dispatch-flow-btn">
+          <img src="assets/send-15.svg" alt="" class="svg-icon" id="nav-icon-dispatch-flow" />
+          <span class="nav-item-label">Events &amp; Dispatch</span>
+          <span class="nav-item-count" id="sidebar-events-count">—</span>
         </button>
         <button type="button" class="nav-item" data-nav-target="terminals" id="nav-terminals-btn">
           <img src="assets/scan-line-13.svg" alt="" class="svg-icon" id="nav-icon-terminals" />
-          <span class="nav-item-label">Terminals</span>
+          <span class="nav-item-label">Gates &amp; Terminals</span>
         </button>
-
-        <button type="button" class="nav-item" data-nav-target="create-event" id="nav-create-event-btn">
-          <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" id="nav-icon-create-event" />
-          <span class="nav-item-label">Create Event</span>
-          <span class="nav-item-count" id="sidebar-create-event-count">04</span>
-        </button>
-
-        <button type="button" class="nav-item" data-nav-target="dispatch-flow" id="nav-dispatch-flow-btn">
-          <img src="assets/send-15.svg" alt="" class="svg-icon" id="nav-icon-dispatch-flow" />
-          <span class="nav-item-label">Dispatch Flow</span>
+        <button type="button" class="nav-item" data-nav-target="users" id="nav-users-btn">
+          <img src="assets/nav-team-members.svg" alt="" class="svg-icon" id="nav-icon-users" />
+          <span class="nav-item-label">Crew &amp; Badges</span>
+          <span class="nav-item-count" id="sidebar-users-count">—</span>
         </button>
       </nav>
 
@@ -103,77 +88,20 @@
         <span style="text-decoration: underline;">Manage ↗</span>
       </button>
 
-      <!-- Workspace Navigation (Checkpoint Controls - 6 items) -->
+      <!-- Workspace Navigation (2 streamlined workspace hubs; hydrated dynamically from navigation_items) -->
       <nav class="nav-group-workspace" id="sidebar-checkpoint-controls" aria-label="Workspace navigation"
         data-node-id="2:3304">
         <span class="nav-section-label" data-node-id="2:3306">CHECKPOINT CONTROLS</span>
-        <button type="button" class="nav-item" id="sidebar-shift-relief-btn"
-          title="Controller Assignments &amp; Shift Relief Approvals">
-          <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">Shift Relief &amp; Swaps</span>
-          <span class="nav-item-count" id="sidebar-shift-relief-badge"
-            style="display: none; background: #fef3c7; color: #b45309;">0</span>
-        </button>
-        <button type="button" class="nav-item" id="sidebar-calltime-btn"
-          title="Configure Scheduled Call Times for Venues &amp; Facilities">
-          <img src="assets/metric-calendar-clock.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">Set Call Time</span>
-          <span class="nav-item-count" id="sidebar-active-calltime-pill">08:00</span>
-        </button>
-        <button type="button" class="nav-item" id="sidebar-rollcall-btn" data-node-id="2:3307">
+        <button type="button" class="nav-item" id="sidebar-rollcall-btn" data-nav-target="rollcall" data-node-id="2:3307">
           <img src="assets/nav-team-members.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">On-Site Roll-Call</span>
-          <span class="nav-item-count js-stat-onsite">04</span>
+          <span class="nav-item-label">Roll-Call</span>
+          <span class="nav-item-count js-stat-onsite">—</span>
         </button>
-        <button type="button" class="nav-item" id="sidebar-onsite-share-btn" data-nav-target="standalone-portals"
-          title="Gates &amp; On-Site Portals">
-          <img src="assets/scan-line-13.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">Gates &amp; On-Site</span>
-          <span class="nav-item-count" id="sidebar-portals-count">04</span>
+        <button type="button" class="nav-item" id="sidebar-settings-btn" data-nav-target="settings"
+          title="Settings &amp; Platform Configuration">
+          <img src="assets/sliders-horizontal-13.svg" alt="" class="svg-icon" />
+          <span class="nav-item-label">Settings</span>
         </button>
-        <button type="button" class="nav-item" id="sidebar-station-lock-btn" data-node-id="2:3310">
-          <img src="assets/nav-integrations.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">Station Lock (PIN)</span>
-        </button>
-        <button type="button" class="nav-item" id="sidebar-reset-demo-btn" data-node-id="2:3313"
-          title="Reset all gate scans for today (Admin only)">
-          <img src="assets/nav-settings.svg" alt="" class="svg-icon" />
-          <span class="nav-item-label">Reset Today’s Scans</span>
-        </button>
-        <div class="sidebar-settings-group" id="sidebar-settings-group">
-          <button type="button" class="nav-item sidebar-settings-toggle" id="sidebar-settings-btn"
-            data-nav-target="settings" aria-expanded="false" title="Settings > Flow &amp; Platform Configuration">
-            <img src="assets/sliders-horizontal-13.svg" alt="" class="svg-icon" />
-            <span class="nav-item-label">Settings</span>
-            <span class="sidebar-settings-chevron" id="sidebar-settings-chevron" aria-hidden="true">▾</span>
-          </button>
-          <div class="sidebar-settings-submenu" id="sidebar-settings-submenu" style="display: none;">
-            <button type="button" class="nav-subitem active" data-settings-section="flow">
-              <span>Flow</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="relief">
-              <span>Relief &amp; Geo-QR</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="dispatch">
-              <span>Dispatch Hierarchy</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="links">
-              <span>Shared Links</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="branding">
-              <span>Branding &amp; Mode</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="accounts">
-              <span>Accounts &amp; Offline</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="pwa">
-              <span>PWA (Android &amp; iOS)</span>
-            </button>
-            <button type="button" class="nav-subitem" data-settings-section="controls">
-              <span>Config Shortcuts</span>
-            </button>
-          </div>
-        </div>
       </nav>
 
       <!-- Admin shortcut when Checkpoint Controls bar is disabled -->
@@ -440,7 +368,7 @@
       <!-- SCREEN 1: GATE OPERATIONS DASHBOARD (Node 2:3269)                  -->
       <!-- ================================================================== -->
       <main class="screen-view active" id="screen-overview" data-node-id="2:3347">
-        <div class="overview-top-block" data-node-id="2:3348">
+        <div class="overview-header-bar">
           <!-- Page Introduction -->
           <div class="page-intro" data-node-id="2:3349">
             <div class="page-intro-heading" data-node-id="2:3350">
@@ -468,16 +396,42 @@
                 <img src="assets/sliders-horizontal-13.svg" alt="" class="svg-icon" />
                 <span>Customize Widgets</span>
               </button>
-              <!-- <button type="button" class="btn btn-secondary-38 js-open-rollcall-modal">
-                <img src="assets/metric-users.svg" alt="" class="svg-icon" />
-                <span>On-Site Roll-Call (<span class="js-stat-onsite">4</span>)</span>
-              </button>
-              <button type="button" class="btn btn-primary-38" data-action="go-kiosk" data-node-id="2:3353">
-                <img src="assets/scan-line-13.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
-                <span>Open Gate Kiosk (#pane-kiosk)</span>
-              </button> -->
             </div>
           </div>
+
+          <!-- Dashboard Tab Bar (eliminates downward scrolling) -->
+          <nav class="hub-subnav-bar overview-tabs-bar" id="overview-tabs-bar" role="tablist" aria-label="Dashboard Sections">
+            <div class="hub-subnav-tabs">
+              <button type="button" class="hub-subnav-tab is-active" role="tab" aria-selected="true"
+                data-overview-tab="gatesOperations" id="ov-tab-gatesOperations">
+                <img src="assets/scan-line-13.svg" alt="" class="svg-icon" />
+                <span>Gate Operations</span>
+              </button>
+              <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
+                data-overview-tab="eventsDispatch" id="ov-tab-eventsDispatch">
+                <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" />
+                <span>Events &amp; Dispatch</span>
+                <span class="hub-subnav-badge" id="ov-tab-badge-events">0</span>
+              </button>
+              <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
+                data-overview-tab="liveActivities" id="ov-tab-liveActivities">
+                <img src="assets/trending-up.svg" alt="" class="svg-icon" />
+                <span>Live Activities</span>
+                <span class="hub-subnav-badge" id="ov-tab-badge-activity">0</span>
+              </button>
+              <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
+                data-overview-tab="productionCrew_Roaster" id="ov-tab-productionCrew_Roaster">
+                <img src="assets/metric-users.svg" alt="" class="svg-icon" />
+                <span>Production Crew &amp; Roster</span>
+                <span class="hub-subnav-badge js-stat-total-people" id="ov-tab-badge-roster">14</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+
+        <!-- TAB PANEL 1: gatesOperations -->
+        <div class="overview-tab-panel is-active" id="overview-panel-gatesOperations" data-overview-panel="gatesOperations" role="tabpanel">
+        <div class="overview-top-block" data-node-id="2:3348">
 
           <!-- Dual Checkpoint Selector Bar (2:3356) -->
           <div class="checkpoint-controls-bar" data-node-id="2:3356">
@@ -519,7 +473,7 @@
                 <img src="assets/info.svg" alt="" class="svg-icon" />
               </div>
               <div class="metric-value-trend" data-node-id="2:3377">
-                <span class="metric-value-31 js-kpi-active-badges" data-node-id="2:3378">14</span>
+                <span class="metric-value-31 js-kpi-active-badges" data-node-id="2:3378">—</span>
                 <div class="sparkline-bars" data-node-id="2:3379">
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 11px;"></div>
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 14px;"></div>
@@ -547,7 +501,7 @@
                 <img src="assets/metric-circle-check.svg" alt="" class="svg-icon" />
               </div>
               <div class="metric-value-trend" data-node-id="2:3397">
-                <span class="metric-value-31 js-stat-onsite" data-node-id="2:3398">4</span>
+                <span class="metric-value-31 js-stat-onsite" data-node-id="2:3398">—</span>
                 <div class="sparkline-bars" data-node-id="2:3399">
                   <div class="sparkline-bar sparkline-bar-primary" style="height: 8px;"></div>
                   <div class="sparkline-bar sparkline-bar-primary" style="height: 12px;"></div>
@@ -574,7 +528,7 @@
                 <img src="assets/info.svg" alt="" class="svg-icon" />
               </div>
               <div class="metric-value-trend" data-node-id="2:3417">
-                <span class="metric-value-31 js-kpi-total-granted" data-node-id="2:3418">5</span>
+                <span class="metric-value-31 js-kpi-total-granted" data-node-id="2:3418">—</span>
                 <div class="sparkline-bars" data-node-id="2:3419">
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 8px;"></div>
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 13px;"></div>
@@ -589,7 +543,7 @@
                 </div>
               </div>
               <div class="metric-comparison" data-node-id="2:3430">
-                <span class="metric-change-up js-kpi-venue-vs-stock">3 Venue · 2 Stock Gate</span>
+                <span class="metric-change-up js-kpi-venue-vs-stock">Loading today’s check-ins…</span>
                 <span class="metric-context">Granted today</span>
               </div>
             </div>
@@ -601,7 +555,7 @@
                 <img src="assets/info.svg" alt="" class="svg-icon" />
               </div>
               <div class="metric-value-trend" data-node-id="2:3437">
-                <span class="metric-value-31 js-kpi-late-denied" data-node-id="2:3438">2</span>
+                <span class="metric-value-31 js-kpi-late-denied" data-node-id="2:3438">—</span>
                 <div class="sparkline-bars" data-node-id="2:3439">
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 6px;"></div>
                   <div class="sparkline-bar sparkline-bar-soft" style="height: 10px;"></div>
@@ -616,8 +570,7 @@
                 </div>
               </div>
               <div class="metric-comparison" data-node-id="2:3450">
-                <span class="metric-change-up js-kpi-late-denied-sub" style="color: #dc2626;">1 Late · 1 Stock Denied
-                  (L1)</span>
+                <span class="metric-change-up js-kpi-late-denied-sub" style="color: #dc2626;">Checking exceptions…</span>
                 <span class="metric-context">Today’s exceptions</span>
               </div>
             </div>
@@ -686,10 +639,16 @@
             <!-- Additional configurable metric cards populated dynamically -->
           </div>
         </section>
+        </div>
 
+        <!-- TAB PANEL 2: eventsDispatch -->
+        <div class="overview-tab-panel" id="overview-panel-eventsDispatch" data-overview-panel="eventsDispatch" role="tabpanel">
         <!-- Dispatch Requests Card (Role-scoped via overview_widget_controls) -->
         <section class="overview-dispatch-card" id="overview-dispatch-requests-card" style="display: none;"></section>
+        </div>
 
+        <!-- TAB PANEL 3: liveActivities -->
+        <div class="overview-tab-panel" id="overview-panel-liveActivities" data-overview-panel="liveActivities" role="tabpanel">
         <!-- Collapsible Section 1: Live Activity Timeline & Traffic / Allocation Insights -->
         <div class="overview-collapsible-section" id="overview-section-activity" data-collapse-key="activity">
           <div class="overview-collapse-bar">
@@ -1091,7 +1050,10 @@
         </div>
           </div>
         </div>
+        </div>
 
+        <!-- TAB PANEL 4: productionCrew_Roaster -->
+        <div class="overview-tab-panel" id="overview-panel-productionCrew_Roaster" data-overview-panel="productionCrew_Roaster" role="tabpanel">
         <!-- Collapsible Section 2: Production Crew & Staff Roster -->
         <div class="overview-collapsible-section" id="overview-section-roster" data-collapse-key="roster">
           <div class="overview-collapse-bar">
@@ -1213,6 +1175,7 @@
           </div>
         </section>
           </div>
+        </div>
         </div>
       </main>
 
@@ -8384,7 +8347,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v70"></script>
+  <script src="app.js?v=20261217_v71"></script>
 </body>
 
 </html>
