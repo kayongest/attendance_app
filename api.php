@@ -2655,8 +2655,9 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
             break;
 
         case 'approve_event_tech_lead':
+        case 'tech_lead_confirm_crew':
             if (!in_array($role, ['admin', 'administrator', 'manager', 'tech_lead', 'technical_lead'], true)) {
-                return ['ok' => false, 'error' => 'Permission denied: Technical Lead approval requires Technical Lead or Administrator privileges.'];
+                return ['ok' => false, 'error' => 'Permission denied: Technical Lead confirmation actions require Technical Lead or Administrator privileges.'];
             }
             break;
 
@@ -6899,7 +6900,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                             'support_staff' => $existingSupportPool,
                         ];
                         if (is_array($existingRosterDec)) {
-                            foreach (['support_roster_confirmed', 'support_roster_confirmed_at', 'support_roster_confirmed_by', 'support_roster_confirmed_by_name'] as $rk) {
+                            foreach (['support_roster_confirmed', 'support_roster_confirmed_at', 'support_roster_confirmed_by', 'support_roster_confirmed_by_name', 'tech_confirm_mode', 'tech_confirmed_on_behalf_ids', 'tech_confirmed_on_behalf_by', 'tech_confirmed_on_behalf_by_name', 'tech_confirmed_on_behalf_at', 'tech_confirmed_on_behalf_note'] as $rk) {
                                 if (array_key_exists($rk, $existingRosterDec)) {
                                     $preservedRosterPayload[$rk] = $existingRosterDec[$rk];
                                 }
@@ -13435,6 +13436,231 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'dispatch_status' => $newStatus,
                 'tech_lead_approved' => true,
                 'message' => "Request approved by {$approverName} — Tier 2 · Tech Lead is now unlocked.",
+            ]
+        ));
+        exit;
+    }
+
+    if ($action === 'tech_lead_confirm_crew') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('tech_lead_confirm_crew', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $evIdIn = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
+        $modeIn = strtolower(trim((string) ($_POST['mode'] ?? $jsonBody['mode'] ?? 'on_behalf')));
+        $noteIn = trim((string) ($_POST['note'] ?? $jsonBody['note'] ?? ''));
+        $confirmAllPending = ((string) ($_POST['confirm_all_pending'] ?? $jsonBody['confirm_all_pending'] ?? '0')) === '1';
+        $resetToPending = ((string) ($_POST['reset_to_pending'] ?? $jsonBody['reset_to_pending'] ?? '0')) === '1';
+        $resetScope = strtolower(trim((string) ($_POST['reset_scope'] ?? $jsonBody['reset_scope'] ?? 'on_behalf')));
+        $uIdsRaw = $_POST['user_ids'] ?? $jsonBody['user_ids'] ?? [];
+        if (is_string($uIdsRaw)) {
+            $uIdsRaw = json_decode($uIdsRaw, true) ?: [];
+        }
+        $uIdsIn = array_values(array_unique(array_filter(array_map('intval', (array) $uIdsRaw))));
+
+        if ($evIdIn === '') {
+            echo json_encode(['ok' => false, 'error' => 'event_id is required.']);
+            exit;
+        }
+        if (!in_array($modeIn, ['on_behalf', 'self'], true)) {
+            echo json_encode(['ok' => false, 'error' => 'Invalid confirmation mode.']);
+            exit;
+        }
+
+        $evRow = fetchAuthorizedEventOrFail(
+            $pdo,
+            $evIdIn,
+            $caller,
+            'Event not found.',
+            'Permission denied: You can only manage technician confirmations for events assigned to you.'
+        );
+        $callerRole = strtolower(trim((string) ($caller['role'] ?? '')));
+        $isAdminCaller = in_array($callerRole, ['admin', 'administrator', 'manager'], true);
+        $assignedTl = trim((string) ($evRow['tech_lead'] ?? ''));
+        $hasSpecificTl = !isPlaceholderLeadershipValue($assignedTl);
+        $callerFull = trim((string) ($caller['full_name'] ?? ''));
+        $callerUser = trim((string) ($caller['username'] ?? ''));
+        $callerMatchesTl = ($callerFull !== '' && strcasecmp($callerFull, $assignedTl) === 0)
+            || ($callerUser !== '' && strcasecmp($callerUser, $assignedTl) === 0);
+        if (!$isAdminCaller && $hasSpecificTl && !$callerMatchesTl) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => "Only the assigned Technical Lead ({$assignedTl}) or an Administrator can manage Tier 3 technician confirmations for this event."]);
+            exit;
+        }
+
+        $realEventId = (string) $evRow['id'];
+        $evTitle = (string) ($evRow['title'] ?? ('Event #' . $realEventId));
+        $actorName = $callerFull !== '' ? $callerFull : ($callerUser !== '' ? $callerUser : 'Technical Lead');
+
+        $rosterArr = json_decode((string) ($evRow['assigned_roster_json'] ?? ''), true);
+        if (!is_array($rosterArr)) {
+            $rosterArr = [
+                'project_manager' => (string) ($evRow['project_manager'] ?? ''),
+                'event_coordinator' => (string) ($evRow['event_coordinator'] ?? ''),
+                'tech_lead' => (string) ($evRow['tech_lead'] ?? ''),
+                'security_manager' => (string) ($evRow['security_manager'] ?? ''),
+                'departments' => ['Video' => [], 'Sound' => [], 'Lighting' => [], 'Electrical' => [], 'Rigging' => [], 'Interpretation' => []],
+                'support_staff' => [],
+            ];
+        }
+
+        // Load all assigned technical (non-Support Staff) crew rows for this event
+        $techAsgSt = $pdo->prepare("SELECT `id`, `user_id`, `branch_dept`, `confirmation_status` FROM `event_crew_assignments` WHERE `event_id` = ? AND LOWER(TRIM(COALESCE(`branch_dept`, ''))) != 'support staff'");
+        $techAsgSt->execute([$realEventId]);
+        $techAsgRows = $techAsgSt->fetchAll(PDO::FETCH_ASSOC);
+        $techAsgByUid = [];
+        foreach ($techAsgRows as $tr) {
+            $techAsgByUid[(int) $tr['user_id']] = $tr;
+        }
+
+        // Map department slots from assigned_roster_json as fallback for any tech assigned in roster without an eca row
+        $deptByUid = [];
+        foreach (['Video', 'Sound', 'Lighting', 'Electrical', 'Rigging', 'Interpretation'] as $dk) {
+            foreach ((array) ($rosterArr['departments'][$dk] ?? []) as $tid) {
+                $tInt = (int) $tid;
+                if ($tInt > 0 && !isset($deptByUid[$tInt])) {
+                    $deptByUid[$tInt] = $dk;
+                }
+            }
+        }
+        $allowedTechIds = array_values(array_unique(array_merge(array_keys($techAsgByUid), array_keys($deptByUid))));
+        $prevOnBehalfIds = array_values(array_unique(array_filter(array_map('intval', (array) ($rosterArr['tech_confirmed_on_behalf_ids'] ?? [])))));
+
+        if ($modeIn === 'on_behalf') {
+            $targetIds = [];
+            if (!empty($uIdsIn)) {
+                $targetIds = array_values(array_intersect($uIdsIn, $allowedTechIds));
+            } elseif ($confirmAllPending) {
+                foreach ($allowedTechIds as $tid) {
+                    $stCur = strtolower((string) ($techAsgByUid[$tid]['confirmation_status'] ?? 'pending'));
+                    if ($stCur !== 'confirmed' && $stCur !== 'declined') {
+                        $targetIds[] = $tid;
+                    }
+                }
+            }
+            if (empty($targetIds)) {
+                echo json_encode(['ok' => false, 'error' => 'Select at least one pending assigned technician to confirm on their behalf.']);
+                exit;
+            }
+
+            $ecaConfirm = $pdo->prepare("
+                INSERT INTO `event_crew_assignments` (`event_id`, `user_id`, `branch_dept`, `role_slot`, `assigned_by_id`, `confirmation_status`, `decline_reason`, `responded_at`)
+                VALUES (?, ?, ?, 'Technician', ?, 'confirmed', NULL, NOW())
+                ON DUPLICATE KEY UPDATE
+                    `confirmation_status` = 'confirmed',
+                    `decline_reason` = NULL,
+                    `responded_at` = NOW()
+            ");
+            foreach ($targetIds as $tid) {
+                $br = isset($techAsgByUid[$tid])
+                    ? (string) ($techAsgByUid[$tid]['branch_dept'] ?: ($deptByUid[$tid] ?? 'Sound'))
+                    : (string) ($deptByUid[$tid] ?? 'Sound');
+                $ecaConfirm->execute([$realEventId, $tid, $br, (int) ($caller['id'] ?? 1)]);
+            }
+
+            $nextOnBehalfIds = array_values(array_unique(array_merge($prevOnBehalfIds, $targetIds)));
+            $rosterArr['tech_confirm_mode'] = 'tech_lead';
+            $rosterArr['tech_confirmed_on_behalf_ids'] = $nextOnBehalfIds;
+            $rosterArr['tech_confirmed_on_behalf_by'] = (int) ($caller['id'] ?? 1);
+            $rosterArr['tech_confirmed_on_behalf_by_name'] = $actorName;
+            $rosterArr['tech_confirmed_on_behalf_at'] = date('Y-m-d H:i:s');
+            if ($noteIn !== '') {
+                $rosterArr['tech_confirmed_on_behalf_note'] = substr($noteIn, 0, 255);
+            }
+
+            $pdo->prepare("UPDATE `events` SET `assigned_roster_json` = ? WHERE `id` = ?")
+                ->execute([json_encode($rosterArr), $realEventId]);
+
+            $newStatus = recalculateEventDispatchStatus($pdo, $realEventId);
+            $cnt = count($targetIds);
+            logEventDispatchAction(
+                $pdo,
+                $realEventId,
+                (int) ($caller['id'] ?? 1),
+                (string) ($caller['role'] ?? 'tech_lead'),
+                'tech_lead_confirmed_crew',
+                "{$actorName} confirmed {$cnt} technician(s) on their behalf for {$evTitle}" . ($noteIn !== '' ? " — {$noteIn}" : ''),
+                ['confirmed_user_ids' => $targetIds, 'confirmed_count' => $cnt, 'mode' => 'tech_lead', 'dispatch_status' => $newStatus]
+            );
+
+            echo json_encode(array_merge(
+                buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
+                [
+                    'ok' => true,
+                    'mode' => 'tech_lead',
+                    'confirmed_user_ids' => $targetIds,
+                    'confirmed_count' => $cnt,
+                    'dispatch_status' => $newStatus,
+                    'message' => "Confirmed {$cnt} technician" . ($cnt === 1 ? '' : 's') . " on their behalf for {$evTitle}.",
+                ]
+            ));
+            exit;
+        }
+
+        // Mode: 'self' (Let technicians confirm on their own)
+        $resetIds = [];
+        if ($resetToPending) {
+            if (!empty($uIdsIn)) {
+                $resetIds = array_values(array_intersect($uIdsIn, $allowedTechIds));
+            } elseif ($resetScope === 'all') {
+                foreach ($allowedTechIds as $tid) {
+                    $stCur = strtolower((string) ($techAsgByUid[$tid]['confirmation_status'] ?? 'pending'));
+                    if ($stCur === 'confirmed') {
+                        $resetIds[] = $tid;
+                    }
+                }
+            } else {
+                // Default: reopen technicians confirmed on their behalf (fallback to all confirmed if none tracked yet)
+                $candidates = !empty($prevOnBehalfIds) ? $prevOnBehalfIds : $allowedTechIds;
+                foreach ($candidates as $tid) {
+                    $stCur = strtolower((string) ($techAsgByUid[$tid]['confirmation_status'] ?? 'pending'));
+                    if ($stCur === 'confirmed') {
+                        $resetIds[] = $tid;
+                    }
+                }
+            }
+
+            if (!empty($resetIds)) {
+                $rstSt = $pdo->prepare("UPDATE `event_crew_assignments` SET `confirmation_status` = 'pending', `decline_reason` = NULL, `responded_at` = NULL WHERE `event_id` = ? AND `user_id` = ? AND LOWER(TRIM(COALESCE(`branch_dept`, ''))) != 'support staff'");
+                foreach ($resetIds as $rid) {
+                    $rstSt->execute([$realEventId, $rid]);
+                }
+            }
+        }
+
+        $rosterArr['tech_confirm_mode'] = 'self';
+        $rosterArr['tech_confirmed_on_behalf_ids'] = array_values(array_diff($prevOnBehalfIds, $resetIds));
+        $pdo->prepare("UPDATE `events` SET `assigned_roster_json` = ? WHERE `id` = ?")
+            ->execute([json_encode($rosterArr), $realEventId]);
+
+        $newStatus = recalculateEventDispatchStatus($pdo, $realEventId);
+        $resetCnt = count($resetIds);
+        logEventDispatchAction(
+            $pdo,
+            $realEventId,
+            (int) ($caller['id'] ?? 1),
+            (string) ($caller['role'] ?? 'tech_lead'),
+            'tech_confirm_mode_self',
+            $resetCnt > 0
+                ? "{$actorName} reopened {$resetCnt} technician slot(s) for self-confirmation on {$evTitle}"
+                : "{$actorName} set {$evTitle} to technician self-confirmation mode",
+            ['reset_user_ids' => $resetIds, 'reset_count' => $resetCnt, 'mode' => 'self', 'dispatch_status' => $newStatus]
+        );
+
+        echo json_encode(array_merge(
+            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
+            [
+                'ok' => true,
+                'mode' => 'self',
+                'reset_user_ids' => $resetIds,
+                'reset_count' => $resetCnt,
+                'dispatch_status' => $newStatus,
+                'message' => $resetCnt > 0
+                    ? "Reopened {$resetCnt} technician" . ($resetCnt === 1 ? '' : 's') . " to confirm on their own."
+                    : "Technicians will confirm their own assignments for {$evTitle}.",
             ]
         ));
         exit;

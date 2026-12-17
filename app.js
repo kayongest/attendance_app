@@ -236,6 +236,7 @@
     eventDispatchLogs: [],
     selectedDispatchTier: 'tier1_command',
     dispatchTierUserPinned: false,
+    techConfirmUiMode: {},
     pendingFaceMatchScan: null,
     vqrTimer: null,
     vqrSecondsLeft: 20,
@@ -1210,7 +1211,7 @@
       });
       const activeEl = document.activeElement;
       const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable);
-      const inDispatchSupportBox = Boolean(activeEl && activeEl.closest && activeEl.closest('.df-support-deploy-box, .df-pending-sup-reqs'));
+      const inDispatchSupportBox = Boolean(activeEl && activeEl.closest && activeEl.closest('.df-support-deploy-box, .df-pending-sup-reqs, .df-tech-confirm-box'));
       if (hasModal || isTyping || inDispatchSupportBox || isBootstrapInFlight || isDispatchSaveInFlight || hasUnsavedDispatchSupportDraft()) return;
 
       try {
@@ -12565,6 +12566,48 @@
     }
   }
 
+  async function techLeadConfirmCrew(eventId, options = {}) {
+    const mode = options.mode === 'self' ? 'self' : 'on_behalf';
+    const cleanIds = Array.from(new Set((options.userIds || []).map(Number).filter((n) => n > 0)));
+    isDispatchSaveInFlight = true;
+    cancelPendingBootstrapPoll();
+    try {
+      const res = await fetch('api.php?action=tech_lead_confirm_crew', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'tech_lead_confirm_crew',
+          event_id: String(eventId),
+          mode,
+          user_ids: cleanIds,
+          note: String(options.note || '').trim(),
+          confirm_all_pending: options.confirmAllPending ? '1' : '0',
+          reset_to_pending: options.resetToPending ? '1' : '0',
+          reset_scope: String(options.resetScope || 'on_behalf'),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to update technician confirmations.');
+      }
+      state.techConfirmUiMode = state.techConfirmUiMode || {};
+      state.techConfirmUiMode[String(eventId)] = mode === 'self' ? 'self' : 'tech_lead';
+      cancelPendingBootstrapPoll();
+      applyBootstrapPayload(data, true);
+      if (state.activeScreen === 'dispatch-flow' || (state.activeScreen === 'settings' && state.settingsTab === 'dispatch')) {
+        state.selectedDispatchTier = 'tier3_technicians';
+        state.dispatchTierUserPinned = true;
+        renderDispatchViews();
+      }
+      if (!options.silentToast) {
+        showToast(data.message || (mode === 'self' ? 'Switched to technician self-confirmation.' : 'Technicians confirmed on their behalf.'), 'success');
+      }
+      return data;
+    } finally {
+      isDispatchSaveInFlight = false;
+    }
+  }
+
   async function postVenueDeptConfirmation(eventId, dept, status, comment, silentToast = false) {
     const res = await fetch('api.php?action=save_event_dept_confirmation', {
       method: 'POST',
@@ -14531,6 +14574,8 @@
         if (m.techDeclinedCount > 0) {
           tone = 'action';
           ctaHtml = `<button type="button" class="btn btn-primary-32 js-df-na-open-crew">Replace Declined Crew →</button>`;
+        } else if (canCurrentUserApproveTechLead(activeEv)) {
+          ctaHtml = `<button type="button" class="btn btn-secondary-32 js-df-na-jump-tier" data-tier="tier3_technicians">Manage Tier 3 Confirmations →</button>`;
         }
       } else if (ts.tier3_technicians?.approved && !ts.site_ops?.unlocked) {
         tone = 'wait';
@@ -14725,12 +14770,12 @@
       });
     });
 
-    const existingBoxEvId = inspectorEl?.querySelector('.df-support-deploy-box')?.getAttribute('data-event-id') || '';
+    const existingBoxEvId = inspectorEl?.querySelector('.df-support-deploy-box, .df-tech-confirm-box')?.getAttribute('data-event-id') || '';
     const nextEvId = ctx.activeEv ? String(ctx.activeEv.raw_id || ctx.activeEv.id || '') : '';
     const preserveInspectorForPoll = Boolean(
       inspectorEl
       && isBackgroundBootstrapApply
-      && activeNode.tierKey === 'tier4_support'
+      && (activeNode.tierKey === 'tier4_support' || activeNode.tierKey === 'tier3_technicians')
       && existingBoxEvId === nextEvId
       && (isDispatchSaveInFlight || hasUnsavedDispatchSupportDraft(inspectorEl) || Boolean(inspectorEl.contains(document.activeElement)))
     );
@@ -14983,17 +15028,145 @@
         }
       } else if (activeNode.tierKey === 'tier3_technicians' && activeEv) {
         if (trackInfo.canSeeTechCrewDetails) {
-          const badgesHtml = (ctx.techMembers || []).length
-            ? ctx.techMembers.map((m) => `<span class="df-crew-pill">${ctx.formatMemberBadge(m)}</span>`).join('')
+          const techMembersList = ctx.techMembers || [];
+          const canManageTechConfirmHere = Boolean(
+            !isActiveEvDisabled
+            && techMembersList.length > 0
+            && canCurrentUserApproveTechLead(activeEv)
+          );
+          const rosterMeta = activeEv?.assigned_roster || {};
+          const persistedTechMode = String(rosterMeta.tech_confirm_mode || 'self').toLowerCase() === 'tech_lead' ? 'tech_lead' : 'self';
+          const activeTechConfirmMode = (state.techConfirmUiMode && state.techConfirmUiMode[evId])
+            ? state.techConfirmUiMode[evId]
+            : persistedTechMode;
+          const onBehalfIdSet = new Set((Array.isArray(rosterMeta.tech_confirmed_on_behalf_ids) ? rosterMeta.tech_confirmed_on_behalf_ids : []).map(Number));
+          const pendingTechMembers = techMembersList.filter((m) => {
+            const st = String(ctx.asgMap[String(m.id)]?.confirmation_status || 'pending').toLowerCase();
+            return st !== 'confirmed' && st !== 'declined';
+          });
+          const unconfirmedTechMembers = techMembersList.filter((m) => {
+            const st = String(ctx.asgMap[String(m.id)]?.confirmation_status || 'pending').toLowerCase();
+            return st !== 'confirmed';
+          });
+          const confirmedOnBehalfCount = techMembersList.filter((m) => {
+            const st = String(ctx.asgMap[String(m.id)]?.confirmation_status || '').toLowerCase();
+            return st === 'confirmed' && onBehalfIdSet.has(Number(m.id));
+          }).length;
+          const badgesHtml = techMembersList.length
+            ? techMembersList.map((m) => {
+              const viaTl = onBehalfIdSet.has(Number(m.id)) && String(ctx.asgMap[String(m.id)]?.confirmation_status || '').toLowerCase() === 'confirmed';
+              return `<span class="df-crew-pill"${viaTl ? ' title="Confirmed by Technical Lead on technician\'s behalf"' : ''}>${ctx.formatMemberBadge(m)}${viaTl ? '<span class="df-via-tl-tag">TL</span>' : ''}</span>`;
+            }).join('')
             : '<span style="color:var(--text-muted);font-size:11.5px;">Confirmed via Department Lead readiness note.</span>';
-          workspaceBodyHtml = `
-            <div class="df-command-extras">
-              <div style="font-size:11.5px;color:var(--text-secondary);">
-                Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}
+
+          if (canManageTechConfirmHere) {
+            const onBehalfByName = String(rosterMeta.tech_confirmed_on_behalf_by_name || ctx.tlName || 'Technical Lead').trim();
+            const onBehalfAtRaw = String(rosterMeta.tech_confirmed_on_behalf_at || '').trim();
+            const onBehalfAtLabel = onBehalfAtRaw ? formatRequestDateTime(onBehalfAtRaw) : '';
+            const allTechConfirmedNow = unconfirmedTechMembers.length === 0 && techMembersList.length > 0;
+
+            let modeBodyHtml = '';
+            if (activeTechConfirmMode === 'tech_lead') {
+              if (allTechConfirmedNow) {
+                modeBodyHtml = `
+                  <div class="df-support-confirmed-banner">
+                    <strong>✓ All ${techMembersList.length}/${techMembersList.length} Technical Crew Confirmed</strong>
+                    <span>${confirmedOnBehalfCount > 0 ? `${confirmedOnBehalfCount} confirmed on behalf by ${escapeHtml(onBehalfByName)}${onBehalfAtLabel ? ` · ${escapeHtml(onBehalfAtLabel)}` : ''}. ` : ''}Switch to "Let Technicians Confirm on Their Own" if you want to reopen slots for self-confirmation.</span>
+                  </div>
+                  <div class="df-crew-pill-wrap" style="margin-top:8px;">${badgesHtml}</div>
+                `;
+              } else {
+                const defaultCheckedCount = pendingTechMembers.length;
+                modeBodyHtml = `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                    <span style="font-size:11.5px;color:var(--text-secondary);">Select technicians to confirm on their behalf. Unchecked technicians remain pending to confirm on their own.</span>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-secondary-32 js-df-tl-select-pending-btn" style="height:24px;font-size:10.5px;padding:0 8px;">Select All Pending (${pendingTechMembers.length})</button>
+                      <button type="button" class="btn btn-secondary-32 js-df-tl-clear-sel-btn" style="height:24px;font-size:10.5px;padding:0 8px;">Clear</button>
+                      <span class="status-badge status-badge-purple-sm js-df-tl-sel-count">${defaultCheckedCount} selected</span>
+                    </div>
+                  </div>
+                  <div class="df-support-checklist">
+                    ${techMembersList.map((m) => {
+                      const uid = Number(m.id);
+                      const rec = ctx.asgMap[String(uid)];
+                      const st = String(rec?.confirmation_status || 'pending').toLowerCase();
+                      const isConf = st === 'confirmed';
+                      const isDec = st === 'declined';
+                      const preChecked = !isConf && !isDec;
+                      const deptLbl = rec?.branch_dept || resolveCrewCanonicalDepartment(m) || m.department || 'Technical';
+                      const statusPill = isConf
+                        ? '<span class="assign-status-pill confirmed">✓</span>'
+                        : (isDec ? '<span class="assign-status-pill declined">✕</span>' : '<span class="assign-status-pill pending">⏳</span>');
+                      return `
+                        <label class="df-support-check-item${(isConf || preChecked) ? ' is-checked' : ''}${isConf ? ' is-already-confirmed' : ''}">
+                          <input type="checkbox" class="js-df-tl-tech-cb" value="${uid}" data-status="${escapeHtml(st)}" ${(isConf || preChecked) ? 'checked' : ''} ${isConf ? 'disabled' : ''} />
+                          <span class="df-support-check-meta">
+                            <strong>${escapeHtml(m.full_name || m.username || ('Tech #' + uid))}</strong>
+                            <small>${escapeHtml(deptLbl)}${isConf ? (onBehalfIdSet.has(uid) ? ' · Confirmed by TL' : ' · Self-confirmed') : (isDec ? ' · Declined' : ' · Pending')}</small>
+                          </span>
+                          ${statusPill}
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                  <div class="df-inline-submit-row" style="margin-top:8px;">
+                    <input type="text" class="form-input js-df-tl-confirm-note" value="${escapeHtml(rosterMeta.tech_confirmed_on_behalf_note || '')}" placeholder="Confirmation note (e.g. Verified via phone / WhatsApp briefing)..." />
+                    <button type="button" class="btn btn-primary-32 js-df-tl-confirm-behalf-btn" ${defaultCheckedCount === 0 ? 'disabled' : ''}>✓ Confirm on Behalf (${defaultCheckedCount})</button>
+                  </div>
+                `;
+              }
+            } else {
+              const reopenCount = confirmedOnBehalfCount > 0 ? confirmedOnBehalfCount : Number(tsMetrics.techConfirmedCount || 0);
+              const reopenLabel = confirmedOnBehalfCount > 0
+                ? `↺ Reopen On-Behalf Slots for Self-Confirm (${confirmedOnBehalfCount})`
+                : `↺ Reset Confirmed to Pending (${reopenCount})`;
+              modeBodyHtml = `
+                <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px;">
+                  <strong>Self-Confirmation Active:</strong> Assigned technicians receive their dispatch alert and confirm their own slots from their Technician Workspace or Dispatch Flow.
+                </div>
+                <div class="df-crew-pill-wrap">${badgesHtml}</div>
+                ${reopenCount > 0 ? `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-color);">
+                    <span style="font-size:11px;color:var(--text-muted);">${confirmedOnBehalfCount > 0 ? `${confirmedOnBehalfCount} technician(s) were confirmed on their behalf.` : 'Want technicians to re-confirm individually?'}</span>
+                    <button type="button" class="btn btn-secondary-32 js-df-tl-reopen-self-btn" data-reset-scope="${confirmedOnBehalfCount > 0 ? 'on_behalf' : 'all'}" style="height:28px;font-size:11px;">${reopenLabel}</button>
+                  </div>
+                ` : ''}
+              `;
+            }
+
+            workspaceBodyHtml = `
+              <div class="df-command-extras">
+                ${activeEvDisabledBanner}
+                <div style="font-size:11.5px;color:var(--text-secondary);">
+                  Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}${confirmedOnBehalfCount > 0 ? ` · <span>${confirmedOnBehalfCount} via Tech Lead</span>` : ''}
+                </div>
+                <div class="df-tech-confirm-box" data-event-id="${escapeHtml(evId)}" data-persisted-mode="${escapeHtml(persistedTechMode)}">
+                  <div class="df-tech-mode-bar" role="tablist" aria-label="Technician confirmation mode">
+                    <button type="button" class="df-tech-mode-btn js-df-tl-mode-btn${activeTechConfirmMode === 'tech_lead' ? ' is-active' : ''}" data-mode="tech_lead" role="tab" aria-selected="${activeTechConfirmMode === 'tech_lead' ? 'true' : 'false'}">
+                      ✓ Confirm on Behalf of Technicians
+                    </button>
+                    <button type="button" class="df-tech-mode-btn js-df-tl-mode-btn${activeTechConfirmMode === 'self' ? ' is-active' : ''}" data-mode="self" role="tab" aria-selected="${activeTechConfirmMode === 'self' ? 'true' : 'false'}">
+                      👤 Let Technicians Confirm on Their Own
+                    </button>
+                  </div>
+                  <div class="df-tech-mode-body">
+                    ${modeBodyHtml}
+                  </div>
+                </div>
               </div>
-              <div class="df-crew-pill-wrap">${badgesHtml}</div>
-            </div>
-          `;
+            `;
+          } else {
+            workspaceBodyHtml = `
+              <div class="df-command-extras">
+                ${activeEvDisabledBanner}
+                <div style="font-size:11.5px;color:var(--text-secondary);">
+                  Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}
+                </div>
+                <div class="df-crew-pill-wrap">${badgesHtml}</div>
+              </div>
+            `;
+          }
         } else {
           workspaceBodyHtml = `
             <div class="df-command-extras df-status-only-box">
@@ -15320,6 +15493,105 @@
           showToast(err.message || 'Network error sending requirements.', 'error');
           btn.disabled = false;
           btn.textContent = 'Send Targets to Tech Lead';
+        }
+      });
+
+      // Bind Tier 3 Tech Lead confirmation mode & actions (confirm on behalf vs self-confirm)
+      inspectorEl.querySelectorAll('.js-df-tl-mode-btn').forEach((modeBtn) => {
+        modeBtn.addEventListener('click', async () => {
+          if (!evId) return;
+          const nextMode = modeBtn.getAttribute('data-mode') === 'tech_lead' ? 'tech_lead' : 'self';
+          const box = inspectorEl.querySelector('.df-tech-confirm-box');
+          const persistedMode = box ? String(box.getAttribute('data-persisted-mode') || 'self') : 'self';
+          state.techConfirmUiMode = state.techConfirmUiMode || {};
+          state.techConfirmUiMode[evId] = nextMode;
+          if (nextMode === 'self' && persistedMode === 'tech_lead') {
+            modeBtn.disabled = true;
+            try {
+              await techLeadConfirmCrew(evId, { mode: 'self', resetToPending: false });
+            } catch (err) {
+              showToast(err.message || 'Failed to switch confirmation mode.', 'error');
+              renderDispatchViews();
+            }
+            return;
+          }
+          renderDispatchViews();
+        });
+      });
+
+      const updateTlConfirmSelection = () => {
+        const actionableCbs = Array.from(inspectorEl.querySelectorAll('.js-df-tl-tech-cb:not(:disabled)'));
+        const checkedCbs = actionableCbs.filter((cb) => cb.checked);
+        const cnt = checkedCbs.length;
+        const badge = inspectorEl.querySelector('.js-df-tl-sel-count');
+        if (badge) badge.textContent = `${cnt} selected`;
+        const confirmBtn = inspectorEl.querySelector('.js-df-tl-confirm-behalf-btn');
+        if (confirmBtn) {
+          confirmBtn.disabled = cnt === 0;
+          confirmBtn.textContent = `✓ Confirm on Behalf (${cnt})`;
+        }
+      };
+
+      inspectorEl.querySelectorAll('.js-df-tl-tech-cb:not(:disabled)').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          cb.closest('.df-support-check-item')?.classList.toggle('is-checked', cb.checked);
+          updateTlConfirmSelection();
+        });
+      });
+
+      inspectorEl.querySelector('.js-df-tl-select-pending-btn')?.addEventListener('click', () => {
+        inspectorEl.querySelectorAll('.js-df-tl-tech-cb:not(:disabled)').forEach((cb) => {
+          const isPending = String(cb.getAttribute('data-status') || 'pending') !== 'declined';
+          cb.checked = isPending;
+          cb.closest('.df-support-check-item')?.classList.toggle('is-checked', cb.checked);
+        });
+        updateTlConfirmSelection();
+      });
+
+      inspectorEl.querySelector('.js-df-tl-clear-sel-btn')?.addEventListener('click', () => {
+        inspectorEl.querySelectorAll('.js-df-tl-tech-cb:not(:disabled)').forEach((cb) => {
+          cb.checked = false;
+          cb.closest('.df-support-check-item')?.classList.remove('is-checked');
+        });
+        updateTlConfirmSelection();
+      });
+
+      inspectorEl.querySelector('.js-df-tl-confirm-behalf-btn')?.addEventListener('click', async (e) => {
+        if (!evId) return;
+        const btn = e.currentTarget;
+        const selectedIds = Array.from(inspectorEl.querySelectorAll('.js-df-tl-tech-cb:not(:disabled):checked'))
+          .map((cb) => Number(cb.value))
+          .filter((n) => n > 0);
+        if (selectedIds.length === 0) {
+          showToast('Select at least one technician to confirm on their behalf.', 'warning');
+          return;
+        }
+        const note = (inspectorEl.querySelector('.js-df-tl-confirm-note')?.value || '').trim();
+        const prevLbl = btn.textContent || `✓ Confirm on Behalf (${selectedIds.length})`;
+        btn.disabled = true;
+        btn.textContent = 'Confirming...';
+        try {
+          await techLeadConfirmCrew(evId, { mode: 'on_behalf', userIds: selectedIds, note });
+        } catch (err) {
+          showToast(err.message || 'Failed to confirm technicians on their behalf.', 'error');
+          btn.disabled = false;
+          btn.textContent = prevLbl;
+        }
+      });
+
+      inspectorEl.querySelector('.js-df-tl-reopen-self-btn')?.addEventListener('click', async (e) => {
+        if (!evId) return;
+        const btn = e.currentTarget;
+        const scope = btn.getAttribute('data-reset-scope') || 'on_behalf';
+        const prevLbl = btn.textContent || '↺ Reopen for Self-Confirm';
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+        try {
+          await techLeadConfirmCrew(evId, { mode: 'self', resetToPending: true, resetScope: scope });
+        } catch (err) {
+          showToast(err.message || 'Failed to reopen technician self-confirmation.', 'error');
+          btn.disabled = false;
+          btn.textContent = prevLbl;
         }
       });
 

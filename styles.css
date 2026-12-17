@@ -11297,6 +11297,91 @@ html[data-reduced-motion="1"] *::after {
   color: #34d399;
 }
 
+.df-tech-confirm-box {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-tech-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.df-tech-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.df-tech-mode-btn:hover {
+  color: var(--text-primary);
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.df-tech-mode-btn.is-active {
+  background: var(--bg-card);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.38);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.df-support-check-item.is-already-confirmed {
+  opacity: 0.85;
+  cursor: default;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.df-via-tl-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+}
+
+[data-theme="dark"] .df-tech-confirm-box {
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+[data-theme="dark"] .df-tech-mode-btn.is-active {
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.42);
+}
+
+[data-theme="dark"] .df-via-tl-tag {
+  background: rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+}
+
+@media (max-width: 640px) {
+  .df-tech-mode-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
 .df-support-checklist {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
