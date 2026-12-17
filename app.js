@@ -3912,10 +3912,6 @@
       }
     }
 
-    const curUser = state.currentUser || {};
-    const curUserName = String(curUser.full_name || curUser.username || 'Operator');
-    const curUserSub = String(curUser.email || rolePillLabel);
-    const curAvatarHtml = renderMiniAvatarHtml(curUser, curUserName, 'od-gallery-user-avatar');
     const gridIconSvg = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.75" y="1.75" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9.25" y="1.75" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="1.75" y="9.25" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9.25" y="9.25" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>';
     const listIconSvg = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="2.5" cy="4" r="1" fill="currentColor"/><circle cx="2.5" cy="8" r="1" fill="currentColor"/><circle cx="2.5" cy="12" r="1" fill="currentColor"/></svg>';
     const plusCircleSvg = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.3"/><path d="M8 5.25v5.5M5.25 8h5.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -3933,14 +3929,6 @@
     card.innerHTML = `
       <div class="od-gallery-shell">
         <aside class="od-gallery-sidebar">
-          <div class="od-rail-profile">
-            ${curAvatarHtml}
-            <div class="od-rail-profile-copy">
-              <div class="od-rail-profile-name">${escapeHtml(curUserName)}</div>
-              <div class="od-rail-profile-sub" title="${escapeHtml(curUserSub)}">${escapeHtml(curUserSub)}</div>
-            </div>
-          </div>
-
           ${canCreateEvent
             ? `<button type="button" class="od-rail-primary-btn js-od-create-ev-btn">${svgIconHtml('calendar-days-15', 'width:15px;height:15px;')}<span>New Event</span></button>`
             : `<button type="button" class="od-rail-primary-btn js-od-open-all-btn">${svgIconHtml('send-15', 'width:15px;height:15px;')}<span>Open Dispatch Flow</span></button>`}
