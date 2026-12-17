@@ -16356,6 +16356,46 @@ button, input, select, option, optgroup, textarea,
   background: rgba(37, 211, 102, 0.16) !important;
 }
 
+/* Uniform alignment for svg-icon family across buttons, pills & chips */
+.btn .svg-icon,
+.btn-toggle-view .svg-icon,
+.od-timer-mode-btn .svg-icon,
+.od-timer-ctrl-btn .svg-icon,
+.hub-subnav-quick .svg-icon,
+.hub-subnav-tab .svg-icon,
+.wa-dispatch-btn .svg-icon,
+.wa-broadcast-btn .svg-icon,
+.crew-pass-pill .svg-icon,
+.live-timer-chip .svg-icon,
+.od-timer-ready-tag .svg-icon,
+.df-tech-mode-btn .svg-icon,
+.status-badge .svg-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.od-timer-ctrl-btn,
+.od-timer-mode-btn,
+.od-timer-ready-tag,
+.df-tech-mode-btn,
+.crew-pass-pill,
+.live-timer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wa-dispatch-btn:hover .svg-icon,
+.wa-broadcast-btn:hover .svg-icon,
+.hub-subnav-tab.is-active .svg-icon,
+.od-timer-ctrl-btn.is-start .svg-icon,
+.od-timer-ctrl-btn.is-stop .svg-icon,
+.od-timer-ctrl-btn.is-pause .svg-icon {
+  filter: brightness(0) invert(1);
+}
+
+
 
 
 

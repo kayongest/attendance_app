@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v63" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v64" />
 </head>
 
 <body>
@@ -633,7 +633,8 @@
             </div>
             <div class="overview-role-metrics-options-wrap">
               <button type="button" class="btn btn-secondary-32-sm orm-options-trigger" id="overview-role-metrics-options-btn" aria-expanded="false" aria-haspopup="true">
-                <span>⚙ Metric Cards</span>
+                <img src="assets/nav-settings.svg" alt="" class="svg-icon" />
+                <span>Metric Cards</span>
               </button>
               <div class="orm-options-popover" id="overview-role-metrics-popover" style="display: none;"></div>
             </div>
@@ -806,11 +807,13 @@
                   -->
                     <button type="button" class="btn-toggle-view active" data-view="chart" id="toggle-view-chart"
                       title="Switch to Hourly Traffic Chart">
-                      <span>📊 Traffic</span>
+                      <img src="assets/nav-analytics.svg" alt="" class="svg-icon" />
+                      <span>Traffic</span>
                     </button>
                     <button type="button" class="btn-toggle-view" data-view="cos" id="toggle-view-cos"
                       title="View Currently On-Site Crew (COS)">
-                      <span>🟢 Currently On-Site (COS)</span>
+                      <img src="assets/status-dot-green-5.svg" alt="" class="svg-icon" />
+                      <span>Currently On-Site (COS)</span>
                     </button>
                   </div>
                   <button type="button" class="btn btn-secondary-32-sm btn-collapse-opt-a" id="toggle-option-a-collapse"
@@ -915,8 +918,7 @@
                     <div class="map-inspector-top">
                       <div class="map-inspector-info">
                         <div class="inspector-badge-row">
-                          <span class="status-badge status-badge-purple-sm" id="inspector-type-pill">🏟️ Event
-                            Venue</span>
+                          <span class="status-badge status-badge-purple-sm" id="inspector-type-pill"><img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" /> Event Venue</span>
                           <span class="inspector-status-dot-active" id="inspector-live-dot">● Active On-Site</span>
                         </div>
                         <h4 class="inspector-name" id="inspector-name">Kigali Convention Centre</h4>
@@ -1528,7 +1530,7 @@
           <div class="js-kiosk-stock-role-banner"
             style="display: none; align-items: center; justify-content: space-between; background: linear-gradient(90deg, #ede9fe, #f5f3ff); border: 1px solid #c4b5fd; border-radius: 8px; padding: 10px 16px; margin-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="font-size: 18px;">📦</span>
+              <img src="assets/warehouse-13.svg" alt="" class="svg-icon" style="width: 18px; height: 18px;" />
               <div>
                 <strong style="color: #4c1d95; font-size: 13px;">Assigned Operator Scope: Tier L3 Stock
                   Controller</strong>
@@ -1780,7 +1782,7 @@
           <div id="kiosk-stock-role-banner" class="js-kiosk-stock-role-banner"
             style="display: none; align-items: center; justify-content: space-between; background: linear-gradient(90deg, #ede9fe, #f5f3ff); border: 1px solid #c4b5fd; border-radius: 8px; padding: 10px 16px; margin-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="font-size: 18px;">📦</span>
+              <img src="assets/warehouse-13.svg" alt="" class="svg-icon" style="width: 18px; height: 18px;" />
               <div>
                 <strong style="color: #4c1d95; font-size: 13px;">Assigned Operator Scope: Tier L3 Stock
                   Controller</strong>
@@ -1867,9 +1869,9 @@
                   style="display: none; margin-left: 4px; font-size: 10px; padding: 1px 6px;">0</span>
               </button>
               <button type="button" class="btn btn-secondary-32-sm" id="terminal-sound-toggle-btn"
-                title="Toggle terminal audio scan chimes">🔊 Sound</button>
+                title="Toggle terminal audio scan chimes"><img src="assets/volume-2.svg" alt="" class="svg-icon" /><span>Sound</span></button>
               <button type="button" class="btn btn-secondary-32-sm" id="terminal-fullscreen-btn"
-                title="Toggle distraction-free Kiosk Fullscreen mode">⛶ Fullscreen</button>
+                title="Toggle distraction-free Kiosk Fullscreen mode"><img src="assets/maximize.svg" alt="" class="svg-icon" /><span>Fullscreen</span></button>
             </div>
 
             <div class="kiosk-scanner-quick-tips" id="kiosk-scanner-quick-tips">
@@ -2203,7 +2205,7 @@
           <div id="users-page-delegation-banner"
             style="display: none; margin-top: 14px; margin-bottom: 6px; padding: 12px 16px; border-radius: 8px; font-size: 12px; line-height: 1.5; align-items: center; justify-content: space-between; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <span id="users-page-delegation-icon" style="font-size: 22px;">🏭</span>
+              <span id="users-page-delegation-icon" style="display: inline-flex; align-items: center;"><img src="assets/warehouse-13.svg" alt="" class="svg-icon" style="width: 20px; height: 20px;" /></span>
               <div>
                 <strong id="users-page-delegation-title" style="display: block; font-size: 13px; font-weight: 700;">Site
                   Manager Delegation Active</strong>
@@ -3250,7 +3252,7 @@
               <div style="margin-bottom: 14px;">
                 <span
                   style="font-size: 11px; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 6px;">
-                  ⚡ Shift Extensions (Production Delays):
+                  <img src="assets/zap.svg" alt="" class="svg-icon" /> Shift Extensions (Production Delays):
                 </span>
                 <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                   <button type="button" class="btn btn-secondary-32-sm js-page-extend-calltime"
@@ -3328,7 +3330,8 @@
             </div>
             <div class="page-actions">
               <button type="button" class="btn btn-secondary-38" id="page-rc-share-btn" style="display: none;">
-                <span>🔗 Share Technician Link &amp; Password</span>
+                <img src="assets/link-2.svg" alt="" class="svg-icon" />
+                <span>Share Technician Link &amp; Password</span>
               </button>
               <button type="button" class="btn btn-secondary-38" id="page-rc-refresh-btn">
                 <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
@@ -3411,8 +3414,7 @@
                 <input type="checkbox" id="rc-auto-checkout-chk" checked />
                 <span>Auto Check-Out Misses</span>
               </label>
-              <button type="button" class="btn btn-primary-32" id="rc-trigger-random-btn">🎲 Trigger Random
-                Roll-Call</button>
+              <button type="button" class="btn btn-primary-32" id="rc-trigger-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Trigger Random Roll-Call</span></button>
             </div>
           </div>
           <div id="random-rollcall-sessions-wrap" style="display:flex;flex-direction:column;gap:10px;"></div>
@@ -4397,10 +4399,14 @@
               <div class="form-field">
                 <label class="form-label">Quick Switch Preview</label>
                 <div style="display:flex;gap:8px;">
-                  <button type="button" class="btn btn-secondary-32 js-brand-quick-theme" data-theme-choice="light">☀
-                    Light</button>
-                  <button type="button" class="btn btn-secondary-32 js-brand-quick-theme" data-theme-choice="dark">🌙
-                    Dark</button>
+                  <button type="button" class="btn btn-secondary-32 js-brand-quick-theme" data-theme-choice="light">
+                    <img src="assets/sun.svg" alt="" class="svg-icon" />
+                    <span>Light</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary-32 js-brand-quick-theme" data-theme-choice="dark">
+                    <img src="assets/moon.svg" alt="" class="svg-icon" />
+                    <span>Dark</span>
+                  </button>
                 </div>
               </div>
             </form>
@@ -4975,8 +4981,7 @@
           </div>
 
           <div class="kiosk-portrait-container">
-            <span class="kiosk-facility-pill stock" id="kiosk-facility-type-badge" style="margin-bottom: 8px;">🏭 Stock
-              Warehouse</span>
+            <span class="kiosk-facility-pill stock" id="kiosk-facility-type-badge" style="margin-bottom: 8px;"><img src="assets/warehouse-13.svg" alt="" class="svg-icon" /> Stock Warehouse</span>
             <img src="" alt="Staff Portrait" id="kiosk-portrait-img" class="kiosk-portrait-img"
               style="display: none;" />
             <div class="kiosk-initials-avatar" id="kiosk-initials-avatar">EH</div>
@@ -5090,7 +5095,7 @@
             <div class="kiosk-transit-flow-card" id="kiosk-transit-flow-card">
               <div class="kiosk-transit-header">
                 <div class="kiosk-transit-badge">
-                  <span class="transit-icon">🚚</span>
+                  <span class="transit-icon"><img src="assets/truck.svg" alt="" class="svg-icon" /></span>
                   <span>Cross-Facility Crew Transit Flow</span>
                 </div>
                 <span class="kiosk-transit-route-pill" id="kiosk-transit-route-pill">Ndera Warehouse ➔ Kigali Convention
@@ -5121,10 +5126,10 @@
                       <strong>Arrival at Venue:</strong> <span class="kiosk-transit-tech-name">Technician</span> scans
                       at KCC Gate:
                       <div class="step-sub-box">
-                        <div class="sub-line">⚡ <strong>System detects:</strong> <span
+                        <div class="sub-line"><img src="assets/zap.svg" alt="" class="svg-icon" /> <strong>System detects:</strong> <span
                             class="kiosk-transit-tech-name">Technician</span> is currently checked in at Ndera
                           Warehouse.</div>
-                        <div class="sub-line">📝 <strong>System automatically logs:</strong></div>
+                        <div class="sub-line"><img src="assets/clipboard.svg" alt="" class="svg-icon" /> <strong>System automatically logs:</strong></div>
                         <div class="sub-log-item"><code>check_out</code> at Ndera Warehouse with note:
                           <em>&ldquo;Transit departure → Transferred to Kigali Convention Centre&rdquo;</em>.
                         </div>
@@ -5169,14 +5174,14 @@
 
               <button type="button" class="kiosk-decision-btn btn-override" id="kiosk-btn-override"
                 style="display: none;">
-                <span class="decision-btn-icon">⚡</span>
+                <span class="decision-btn-icon"><img src="assets/zap.svg" alt="" class="svg-icon" /></span>
                 <span class="decision-btn-label">Supervisor Override</span>
                 <kbd class="decision-btn-kbd">Space</kbd>
               </button>
 
               <button type="button" class="kiosk-decision-btn btn-approve-in" id="kiosk-btn-confirm-face"
                 style="display: none; background: #059669; border-color: #047857;">
-                <span class="decision-btn-icon">🛡</span>
+                <span class="decision-btn-icon"><img src="assets/shield-lock.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /></span>
                 <span class="decision-btn-label">Face Matches Photo · Commit Scan</span>
                 <kbd class="decision-btn-kbd">Enter ↵</kbd>
               </button>
@@ -5191,7 +5196,7 @@
             <!-- Collapsible Supervisor Late Override Panel -->
             <div class="kiosk-sub-panel" id="kiosk-override-panel" style="display: none;">
               <div class="kiosk-sub-panel-header">
-                <strong>⚡ Supervisor Late Override Challenge</strong>
+                <strong style="display: inline-flex; align-items: center; gap: 6px;"><img src="assets/zap.svg" alt="" class="svg-icon" /> Supervisor Late Override Challenge</strong>
                 <span style="font-size: 11px; opacity: 0.85;">Requires L4 PIN / Credentials</span>
               </div>
               <div class="kiosk-sub-panel-body">
@@ -5342,7 +5347,7 @@
           <div class="audit-metric-tile">
             <div class="audit-metric-label">Checkpoint Facility</div>
             <div class="audit-metric-value" id="tl-modal-facility-val">Ndera Warehouse</div>
-            <div class="audit-metric-sub" id="tl-modal-facility-sub">🏭 Stock Warehouse Gate</div>
+            <div class="audit-metric-sub" id="tl-modal-facility-sub"><img src="assets/warehouse-13.svg" alt="" class="svg-icon" /> Stock Warehouse Gate</div>
           </div>
 
           <div class="audit-metric-tile">
@@ -5361,7 +5366,7 @@
         <!-- 3. Policy Evaluation & Security Verification -->
         <div class="timeline-audit-section">
           <div class="audit-section-title">
-            <span>🛡️ Policy Verification &amp; Clearance Rule</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><img src="assets/shield-lock.svg" alt="" class="svg-icon" /> Policy Verification &amp; Clearance Rule</span>
           </div>
           <div class="audit-policy-box" id="tl-modal-policy-box">
             <div class="audit-policy-icon" id="tl-modal-policy-icon">✓</div>
@@ -5376,7 +5381,7 @@
         <!-- 4. Cross-Facility Crew Transit Flow -->
         <div class="timeline-audit-section" id="tl-modal-transit-section" style="display: none;">
           <div class="audit-section-title">
-            <span>🚚 Cross-Facility Crew Transit Flow</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><img src="assets/truck.svg" alt="" class="svg-icon" /> Cross-Facility Crew Transit Flow</span>
             <span class="status-badge status-badge-purple-sm" id="tl-modal-transit-route">Ndera Warehouse ➔ Kigali
               Convention Centre</span>
           </div>
@@ -5409,7 +5414,7 @@
         <!-- 5. Today's Full Activity Chronology for this Person -->
         <div class="timeline-audit-section">
           <div class="audit-section-title">
-            <span>📋 Today's Complete Gate History for <span id="tl-modal-user-firstname">Bembeleza</span></span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><img src="assets/clipboard.svg" alt="" class="svg-icon" /> Today's Complete Gate History for <span id="tl-modal-user-firstname">Bembeleza</span></span>
             <span class="audit-section-counter" id="tl-modal-history-count">2 scans recorded</span>
           </div>
           <div class="audit-history-list" id="tl-modal-history-list">
@@ -5658,8 +5663,7 @@
           style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Verify random checked-in staff are
           still physically inside the premise.</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary-32-sm" id="rollcall-modal-quick-random-btn">🎲 Quick Random 5
-            Check</button>
+          <button type="button" class="btn btn-primary-32-sm" id="rollcall-modal-quick-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Quick Random 5 Check</span></button>
           <button type="button" class="btn btn-secondary-32-sm" id="rollcall-modal-open-page-btn">Open Full Roll-Call
             Console</button>
         </div>
@@ -5801,7 +5805,7 @@
         <div style="margin-bottom: 14px;">
           <span
             style="font-size: 11px; font-weight: 700; color: var(--text-secondary); display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span>⚡ Shift Extension (Production Delays):</span>
+            <span style="display: inline-flex; align-items: center; gap: 5px;"><img src="assets/zap.svg" alt="" class="svg-icon" /> Shift Extension (Production Delays):</span>
             <span style="font-size: 10px; color: var(--brand-primary); font-weight: 600;">Extends active call
               window</span>
           </span>
@@ -6058,7 +6062,7 @@
             </select>
             <div id="user-modal-clearance-hint"
               style="display: none; font-size: 11px; margin-top: 5px; color: #b45309; background: rgba(217, 119, 6, 0.08); border: 1px solid rgba(217, 119, 6, 0.2); border-radius: 4px; padding: 4px 8px; align-items: center; gap: 5px; font-weight: 500;">
-              <span>⚠️</span> <span>Clearance restricted under delegated operations. Higher tiers require Administrator
+              <span style="display: inline-flex; align-items: center;"><img src="assets/alert-triangle.svg" alt="" class="svg-icon" /></span> <span>Clearance restricted under delegated operations. Higher tiers require Administrator
                 clearance.</span>
             </div>
           </div>
@@ -6244,7 +6248,7 @@
           </div>
           <div id="bulk-dropzone-selected" style="display: none; align-items: center; justify-content: space-between; width: 100%; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-              <span style="font-size: 20px;">📊</span>
+              <span style="display: inline-flex; align-items: center;"><img src="assets/nav-analytics.svg" alt="" class="svg-icon" style="width: 18px; height: 18px;" /></span>
               <div style="min-width: 0;">
                 <strong id="bulk-selected-filename" style="display: block; font-size: 12.5px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">template.xlsx</strong>
                 <span id="bulk-selected-meta" style="font-size: 11px; color: var(--text-secondary);">Parsed and ready for review</span>
@@ -6449,7 +6453,8 @@
             Custom Badge Code
           </button>
           <button type="button" class="btn btn-secondary-38" id="user-view-unbind-btn" style="display: none;">
-            📱 Unbind Device
+            <img src="assets/smartphone.svg" alt="" class="svg-icon" />
+            <span>Unbind Device</span>
           </button>
           <button type="button" class="btn btn-primary-38" id="user-view-edit-btn">
             Edit Profile &amp; Permissions
@@ -6659,7 +6664,7 @@
 
       <div id="tier-crud-system-notice"
         style="display: none; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 11px; color: #1e40af; line-height: 1.4;">
-        🔒 <strong>Core System Tier:</strong> Code and unique key are locked to preserve gate checkpoint rules. You can
+        <img src="assets/lock.svg" alt="" class="svg-icon" style="display: inline-block; vertical-align: -2px; margin-right: 4px;" /><strong>Core System Tier:</strong> Code and unique key are locked to preserve gate checkpoint rules. You can
         safely configure Title, Rules, Description, and Theme Color.
       </div>
 
@@ -7169,16 +7174,16 @@
           </span>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;" id="auth-demo-personas">
             <button type="button" class="auth-demo-pill js-demo-login" data-username="didier" data-pass="admin123">
-              <strong>👑 Didier</strong> <small>Executive · L4</small>
+              <strong style="display: inline-flex; align-items: center; gap: 5px;"><img src="assets/shield-lock.svg" alt="" class="svg-icon" /> Didier</strong> <small>Executive · L4</small>
             </button>
             <button type="button" class="auth-demo-pill js-demo-login" data-username="mirene" data-pass="password123">
-              <strong>📦 Mirene</strong> <small>Stock Controller · L3</small>
+              <strong style="display: inline-flex; align-items: center; gap: 5px;"><img src="assets/warehouse-13.svg" alt="" class="svg-icon" /> Mirene</strong> <small>Stock Controller · L3</small>
             </button>
             <button type="button" class="auth-demo-pill js-demo-login" data-username="eric" data-pass="password123">
-              <strong>🔧 Eric</strong> <small>Rigging Tech · L2</small>
+              <strong style="display: inline-flex; align-items: center; gap: 5px;"><img src="assets/sliders-horizontal-13.svg" alt="" class="svg-icon" /> Eric</strong> <small>Rigging Tech · L2</small>
             </button>
             <button type="button" class="auth-demo-pill js-demo-login" data-username="kevin" data-pass="password123">
-              <strong>🎫 Kevin</strong> <small>Venue Crew · L1</small>
+              <strong style="display: inline-flex; align-items: center; gap: 5px;"><img src="assets/id-card.svg" alt="" class="svg-icon" /> Kevin</strong> <small>Venue Crew · L1</small>
             </button>
           </div>
         </div>
@@ -7737,7 +7742,7 @@
         <div class="modal-actions" style="justify-content: space-between; width: 100%; flex-wrap: wrap;">
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn btn-secondary-38 wa-broadcast-btn" id="venue-crud-wa-broadcast-btn"
-              style="display: none;" title="Copy formatted WhatsApp Crew Dispatch Call Sheet to clipboard">💬 WhatsApp Broadcast</button>
+              style="display: none;" title="Copy formatted WhatsApp Crew Dispatch Call Sheet to clipboard"><img src="assets/message-circle.svg" alt="" class="svg-icon" /><span>WhatsApp Broadcast</span></button>
             <button type="button" class="btn btn-secondary-38" id="venue-crud-disable-btn"
               style="color: #b45309; border-color: #fde68a; display: none;">Disable Event</button>
             <button type="button" class="btn btn-secondary-38" id="venue-crud-enable-btn"
@@ -8178,8 +8183,8 @@
       <div class="form-field" style="margin-bottom:10px;">
         <label class="form-label">Timer Mode</label>
         <div class="od-timer-mode-switch" id="event-timer-mode-switch" role="tablist">
-          <button type="button" class="od-timer-mode-btn active" data-timer-mode="countdown">⏳ Countdown (with Overtime)</button>
-          <button type="button" class="od-timer-mode-btn" data-timer-mode="stopwatch">⏱ Stopwatch (Count-Up)</button>
+          <button type="button" class="od-timer-mode-btn active" data-timer-mode="countdown"><img src="assets/metric-clock-3.svg" alt="" class="svg-icon" /><span>Countdown (with Overtime)</span></button>
+          <button type="button" class="od-timer-mode-btn" data-timer-mode="stopwatch"><img src="assets/metric-calendar-clock.svg" alt="" class="svg-icon" /><span>Stopwatch (Count-Up)</span></button>
         </div>
       </div>
 
@@ -8237,8 +8242,8 @@
       <div class="modal-actions" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;">
         <button type="button" class="btn btn-secondary-32-sm" id="event-timer-clear-btn" style="display:none;color:#830000;">Remove Timer</button>
         <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary-32" id="event-timer-save-idle-btn">⏱ Save Ready</button>
-          <button type="button" class="btn btn-primary-32" id="event-timer-save-start-btn" style="background:#2A835F;border-color:#2A835F;">▶ Start Now</button>
+          <button type="button" class="btn btn-secondary-32" id="event-timer-save-idle-btn"><img src="assets/metric-clock-3.svg" alt="" class="svg-icon" /><span>Save Ready</span></button>
+          <button type="button" class="btn btn-primary-32" id="event-timer-save-start-btn" style="background:#2A835F;border-color:#2A835F;"><img src="assets/play.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Start Now</span></button>
         </div>
       </div>
     </div>
@@ -8249,7 +8254,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v63"></script>
+  <script src="app.js?v=20261217_v64"></script>
 </body>
 
 </html>

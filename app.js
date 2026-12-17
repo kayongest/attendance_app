@@ -1908,6 +1908,10 @@
     attendees: 'users',
   };
 
+  function svgIconHtml(name, extraStyle = '') {
+    return `<img src="assets/${name}.svg" alt="" class="svg-icon"${extraStyle ? ` style="${extraStyle}"` : ''} />`;
+  }
+
   function getParentHubTarget(screenKey) {
     const k = String(screenKey || 'overview');
     return HUB_CHILD_PARENT_MAP[k] || k;
@@ -1939,8 +1943,9 @@
         : opts.isQuick
           ? `hub-subnav-quick js-hub-nav-btn${isAct ? ' is-active' : ''}`
           : `hub-subnav-tab js-hub-nav-btn${isAct ? ' is-active' : ''}`;
+      const iconHtml = opts.icon ? svgIconHtml(opts.icon) : '';
       const badgeHtml = opts.badge ? `<span class="hub-subnav-badge${opts.badgeTone ? ` is-${opts.badgeTone}` : ''}">${escapeHtml(opts.badge)}</span>` : '';
-      return `<button type="button" class="${cls}" data-hub-screen="${escapeHtml(screen)}" aria-current="${isAct ? 'page' : 'false'}"><span>${escapeHtml(label)}</span>${badgeHtml}</button>`;
+      return `<button type="button" class="${cls}" data-hub-screen="${escapeHtml(screen)}" aria-current="${isAct ? 'page' : 'false'}">${iconHtml}<span>${escapeHtml(label)}</span>${badgeHtml}</button>`;
     };
 
     document.querySelectorAll('.js-hub-subnav-mount').forEach((mount) => {
@@ -1964,15 +1969,15 @@
           tabCount++;
         }
         if (canCalltime && !isTech) {
-          actionsHtml += buildBtn('calltime', '⏱ Call Time', { isQuick: true, badge: activeCallTime });
+          actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
           tabCount++;
         }
         if (canStationLock && !isTech) {
-          actionsHtml += buildBtn('station-lock', '🔐 Site PINs', { isQuick: true });
+          actionsHtml += buildBtn('station-lock', 'Site PINs', { isQuick: true, icon: 'lock' });
           tabCount++;
         }
         if (canResetScans && !isTech) {
-          actionsHtml += buildBtn('reset-scans', '↺ Reset Scans', { isQuick: true });
+          actionsHtml += buildBtn('reset-scans', 'Reset Scans', { isQuick: true, icon: 'refresh-cw' });
           tabCount++;
         }
       } else if (hub === 'crew-badges') {
@@ -2597,13 +2602,13 @@
     } else if (lc.stage === 'upcoming' && lc.startsInMs > 0) {
       chipBody = `
         <span class="live-timer-chip is-upcoming js-od-upcoming-timer" data-start-ms="${lc.startMs}">
-          ⏱ Starts in <strong class="js-od-starts-in">${formatEventTimerClock(lc.startsInMs)}</strong>
+          ${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')} Starts in <strong class="js-od-starts-in">${formatEventTimerClock(lc.startsInMs)}</strong>
         </span>
       `;
     } else if (isEnded) {
       chipBody = `
         <span class="live-timer-chip is-ended">
-          ■ Ended${lc.timerStatus === 'stopped' ? ` (${formatEventTimerClock(lc.elapsedMs)})` : ''}
+          ${svgIconHtml('square', 'width:11px;height:11px;')} Ended${lc.timerStatus === 'stopped' ? ` (${formatEventTimerClock(lc.elapsedMs)})` : ''}
         </span>
       `;
     }
@@ -2613,15 +2618,15 @@
     const adminControls = isOngoing
       ? `
         ${isPaused
-          ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Resume</button>`
-          : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">⏸ Pause</button>`}
+          ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Resume</span></button>`
+          : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">${svgIconHtml('pause', 'width:11px;height:11px;')}<span>Pause</span></button>`}
         ${!isStopwatch ? `<button type="button" class="od-timer-ctrl-btn is-extend js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="extend" data-delta-min="15">+15m</button>` : ''}
-        <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">■ Stop</button>
-        <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(evTitle)}" data-duration-min="${lc.durationMinutes || 240}" data-timer-mode="${escapeHtml(lc.mode)}" data-timer-phase="${escapeHtml(lc.phase)}" data-has-timer="${lc.isManual ? '1' : '0'}" data-is-active-timer="1">⏱ Edit</button>
+        <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">${svgIconHtml('square', 'width:11px;height:11px;')}<span>Stop</span></button>
+        <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(evTitle)}" data-duration-min="${lc.durationMinutes || 240}" data-timer-mode="${escapeHtml(lc.mode)}" data-timer-phase="${escapeHtml(lc.phase)}" data-has-timer="${lc.isManual ? '1' : '0'}" data-is-active-timer="1">${svgIconHtml('edit', 'width:11px;height:11px;')}<span>Edit</span></button>
       `
       : `
-        <button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(evTitle)}" data-duration-min="${lc.durationMinutes || 240}" data-timer-mode="${escapeHtml(lc.mode)}" data-timer-phase="${escapeHtml(lc.phase)}" data-has-timer="${lc.isManual ? '1' : '0'}" data-is-active-timer="0">⏱ ${lc.timerStatus === 'idle' ? formatTimerDurationShort(lc.durationMinutes) : 'Add Timer'}</button>
-        <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Start</button>
+        <button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(evTitle)}" data-duration-min="${lc.durationMinutes || 240}" data-timer-mode="${escapeHtml(lc.mode)}" data-timer-phase="${escapeHtml(lc.phase)}" data-has-timer="${lc.isManual ? '1' : '0'}" data-is-active-timer="0">${svgIconHtml('metric-clock-3', 'width:11px;height:11px;')}<span>${lc.timerStatus === 'idle' ? formatTimerDurationShort(lc.durationMinutes) : 'Add Timer'}</span></button>
+        <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Start</span></button>
       `;
 
     return `<span class="live-timer-chip-group">${chipBody}${adminControls}</span>`;
@@ -3159,12 +3164,12 @@
             ${canManageTimers && !item.isDisabled ? `
               <div class="od-live-timer-controls">
                 ${isPaused
-                  ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Resume</button>`
-                  : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">⏸ Pause</button>`}
+                  ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Resume</span></button>`
+                  : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">${svgIconHtml('pause', 'width:11px;height:11px;')}<span>Pause</span></button>`}
                 ${!isStopwatch ? `<button type="button" class="od-timer-ctrl-btn is-extend js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="extend" data-delta-min="15" title="Extend timer by +15 minutes">+15m</button>` : ''}
-                <button type="button" class="od-timer-ctrl-btn is-phase js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="set_phase" data-next-phase="${escapeHtml(nextPhaseName)}" title="Advance phase to ${escapeHtml(nextPhaseName)}">⏭ Phase</button>
-                <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">■ Stop</button>
-                <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 240}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="${lifecycle.isManual ? '1' : '0'}" data-is-active-timer="1" title="Configure timer, mode & phase">⚙</button>
+                <button type="button" class="od-timer-ctrl-btn is-phase js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="set_phase" data-next-phase="${escapeHtml(nextPhaseName)}" title="Advance phase to ${escapeHtml(nextPhaseName)}">${svgIconHtml('chevron-right', 'width:11px;height:11px;')}<span>Phase</span></button>
+                <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">${svgIconHtml('square', 'width:11px;height:11px;')}<span>Stop</span></button>
+                <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 240}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="${lifecycle.isManual ? '1' : '0'}" data-is-active-timer="1" title="Configure timer, mode & phase">${svgIconHtml('nav-settings', 'width:12px;height:12px;')}</button>
               </div>
             ` : ''}
           </div>
@@ -3183,15 +3188,15 @@
         ? `
           <div class="od-card-timer-bar">
             ${hasIdleTimer
-              ? `<span class="od-timer-ready-tag">⏱ ${lifecycle.mode === 'stopwatch' ? 'Stopwatch' : escapeHtml(formatDurationLabelShort(lifecycle.durationMinutes))} · ${escapeHtml(lifecycle.phase)}</span>
-                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Start</button>
-                 <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="1" data-is-active-timer="0" title="Edit timer">✎</button>`
-              : `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 240}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="${lifecycle.isManual ? '1' : '0'}" data-is-active-timer="0">⏱ ${isEnded ? 'New Timer' : 'Add Timer'}</button>
-                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start" title="Start live timer immediately">▶ Start</button>`}
+              ? `<span class="od-timer-ready-tag">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')} ${lifecycle.mode === 'stopwatch' ? 'Stopwatch' : escapeHtml(formatDurationLabelShort(lifecycle.durationMinutes))} · ${escapeHtml(lifecycle.phase)}</span>
+                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Start</span></button>
+                 <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="1" data-is-active-timer="0" title="Edit timer">${svgIconHtml('edit', 'width:11px;height:11px;')}</button>`
+              : `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 240}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-timer-phase="${escapeHtml(lifecycle.phase)}" data-has-timer="${lifecycle.isManual ? '1' : '0'}" data-is-active-timer="0">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>${isEnded ? 'New Timer' : 'Add Timer'}</span></button>
+                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start" title="Start live timer immediately">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Start</span></button>`}
           </div>
         `
         : (hasIdleTimer && !isOngoing
-          ? `<div class="od-card-timer-bar"><span class="od-timer-ready-tag">⏱ Timer Ready (${lifecycle.mode === 'stopwatch' ? 'Stopwatch' : escapeHtml(formatDurationLabelShort(lifecycle.durationMinutes))} · ${escapeHtml(lifecycle.phase)})</span></div>`
+          ? `<div class="od-card-timer-bar"><span class="od-timer-ready-tag">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')} Timer Ready (${lifecycle.mode === 'stopwatch' ? 'Stopwatch' : escapeHtml(formatDurationLabelShort(lifecycle.durationMinutes))} · ${escapeHtml(lifecycle.phase)})</span></div>`
           : '');
 
       return `
@@ -3382,21 +3387,21 @@
               ${canManageTimers && !item.isDisabled ? `
                 <div class="od-row-timer-btns">
                   ${isRowPaused
-                    ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶</button>`
-                    : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">⏸</button>`}
+                    ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start" title="Resume">${svgIconHtml('play', 'width:11px;height:11px;')}</button>`
+                    : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause" title="Pause">${svgIconHtml('pause', 'width:11px;height:11px;')}</button>`}
                   ${!isRowStopwatch ? `<button type="button" class="od-timer-ctrl-btn is-extend js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="extend" data-delta-min="15">+15m</button>` : ''}
-                  <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">■ Stop</button>
+                  <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">${svgIconHtml('square', 'width:11px;height:11px;')}<span>Stop</span></button>
                 </div>
               ` : ''}
             </div>
           `
           : '';
         const rowStageBadgeHtml = isRowOngoing
-          ? `<span class="status-badge ${isRowOvertime ? 'status-badge-red-sm' : 'status-badge-green-sm'}">${isRowOvertime ? '● Overtime' : (isRowPaused ? '⏸ Paused' : '● Ongoing')}</span>`
+          ? `<span class="status-badge ${isRowOvertime ? 'status-badge-red-sm' : 'status-badge-green-sm'}">${isRowOvertime ? '● Overtime' : (isRowPaused ? 'Paused' : '● Ongoing')}</span>`
           : (isRowEnded ? '<span class="status-badge status-badge-neutral-sm">Ended</span>' : '');
         const rowTimerBtnHtml = (!isRowOngoing && canManageTimers && !item.isDisabled)
-          ? `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${item.lifecycle?.durationMinutes || 240}" data-timer-mode="${escapeHtml(item.lifecycle?.mode || 'countdown')}" data-timer-phase="${escapeHtml(item.lifecycle?.phase || 'Show Live')}" data-has-timer="${item.lifecycle?.isManual ? '1' : '0'}" data-is-active-timer="0">⏱ Timer</button>
-             <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Start</button>`
+          ? `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${item.lifecycle?.durationMinutes || 240}" data-timer-mode="${escapeHtml(item.lifecycle?.mode || 'countdown')}" data-timer-phase="${escapeHtml(item.lifecycle?.phase || 'Show Live')}" data-has-timer="${item.lifecycle?.isManual ? '1' : '0'}" data-is-active-timer="0">${svgIconHtml('metric-clock-3', 'width:11px;height:11px;')}<span>Timer</span></button>
+             <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">${svgIconHtml('play', 'width:11px;height:11px;')}<span>Start</span></button>`
           : '';
 
         return `
@@ -4220,7 +4225,7 @@
       subEl.textContent = `${enabledKeys.size} of ${metricCatalog.length} metric cards active`;
     }
     if (optionsBtn) {
-      optionsBtn.innerHTML = `<span>⚙ Metric Cards (${enabledKeys.size}/${metricCatalog.length})</span>`;
+      optionsBtn.innerHTML = `${svgIconHtml('nav-settings')}<span>Metric Cards (${enabledKeys.size}/${metricCatalog.length})</span>`;
     }
 
     // Build Metric Cards options popover
@@ -5058,7 +5063,7 @@
       bannerEl.style.background = 'rgba(217, 119, 6, 0.08)';
       bannerEl.style.border = '1px solid rgba(217, 119, 6, 0.3)';
       bannerEl.style.color = '#92400e';
-      if (iconEl) iconEl.textContent = '🏢';
+      if (iconEl) iconEl.innerHTML = svgIconHtml('warehouse-13', 'width:20px;height:20px;');
       if (titleEl) titleEl.textContent = 'Site Manager Delegation Active';
       if (descEl) descEl.innerHTML = 'You are authorized to manage facility crew (<strong>L1/L2</strong>), assign Gate Controllers (<strong>L3</strong>), and approve shift relief requests.';
       if (pillEl) {
@@ -5071,7 +5076,7 @@
       bannerEl.style.background = 'rgba(13, 148, 136, 0.08)';
       bannerEl.style.border = '1px solid rgba(13, 148, 136, 0.3)';
       bannerEl.style.color = '#115e59';
-      if (iconEl) iconEl.textContent = '🛡️';
+      if (iconEl) iconEl.innerHTML = svgIconHtml('shield-lock', 'width:20px;height:20px;');
       if (titleEl) titleEl.textContent = 'Security Manager Delegation Active';
       if (descEl) descEl.innerHTML = 'You are authorized to review Tier 4 Support requests, confirm Support Staff deployments, and onboard Support &amp; Security personnel with <strong>Level 1 or Level 2</strong> clearance.';
       if (pillEl) {
@@ -5084,7 +5089,7 @@
       bannerEl.style.background = 'rgba(37, 99, 235, 0.08)';
       bannerEl.style.border = '1px solid rgba(37, 99, 235, 0.3)';
       bannerEl.style.color = '#1e40af';
-      if (iconEl) iconEl.textContent = '🎛️';
+      if (iconEl) iconEl.innerHTML = svgIconHtml('sliders-horizontal-13', 'width:20px;height:20px;');
       if (titleEl) titleEl.textContent = 'Technical Lead Scoped Delegation Active';
       if (descEl) descEl.innerHTML = 'You are authorized to assign event call times, manage crew rosters, and onboard technical personnel with <strong>Level 1 or Level 2</strong> clearance. Higher clearance tiers require Administrator clearance.';
       if (pillEl) {
@@ -6601,13 +6606,13 @@
           <div class="crew-pass-sub">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
           <div class="crew-pass-pills">
             <span class="crew-pass-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
-            <span class="crew-pass-pill">🔑 ${escapeHtml(clearance)}</span>
-            <span class="crew-pass-pill">📍 ${escapeHtml(cpName)}</span>
-            <span class="crew-pass-pill">${devCount > 0 ? `📱 ${devCount} Bound Device` : '📱 Auto-binds on first QR scan'}</span>
+            <span class="crew-pass-pill">${svgIconHtml('key-round-13', 'width:12px;height:12px;')} ${escapeHtml(clearance)}</span>
+            <span class="crew-pass-pill">${svgIconHtml('map-pin-13', 'width:12px;height:12px;')} ${escapeHtml(cpName)}</span>
+            <span class="crew-pass-pill">${svgIconHtml('smartphone', 'width:12px;height:12px;')} ${devCount > 0 ? `${devCount} Bound Device` : 'Auto-binds on first QR scan'}</span>
           </div>
           <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary-32-sm" id="btn-refresh-dynamic-pass">↻ Rotate QR Now</button>
-            <button type="button" class="btn btn-secondary-32-sm" id="btn-rebind-device-totp">📱 Rebind Phone via TOTP</button>
+            <button type="button" class="btn btn-secondary-32-sm" id="btn-refresh-dynamic-pass">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR Now</span></button>
+            <button type="button" class="btn btn-secondary-32-sm" id="btn-rebind-device-totp">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone via TOTP</span></button>
           </div>
         </div>
       </div>
@@ -9273,8 +9278,8 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="btn btn-primary-32 js-self-verify-rollcall-btn" data-entry-id="${Number(ping.entry_id)}" style="background:#059669;border-color:#059669;">📍 Verify On-Premise (GPS + Device)</button>
-          <button type="button" class="btn btn-secondary-32-sm js-self-qr-rollcall-btn" data-entry-id="${Number(ping.entry_id)}">📷 Verify with Gate QR Token</button>
+          <button type="button" class="btn btn-primary-32 js-self-verify-rollcall-btn" data-entry-id="${Number(ping.entry_id)}" style="background:#059669;border-color:#059669;">${svgIconHtml('map-pin-13', 'width:13px;height:13px;filter:brightness(0) invert(1);')}<span>Verify On-Premise (GPS + Device)</span></button>
+          <button type="button" class="btn btn-secondary-32-sm js-self-qr-rollcall-btn" data-entry-id="${Number(ping.entry_id)}">${svgIconHtml('scan-line-13', 'width:13px;height:13px;')}<span>Verify with Gate QR Token</span></button>
         </div>
       </div>
     `;
@@ -9606,7 +9611,7 @@
             </div>
             <p class="directory-desc" style="margin:2px 0 0;font-size:11.5px;">Confirm or decline scheduled event deployments assigned by Command / Tech Lead, then present your 30s Pass QR at the venue gate.</p>
           </div>
-          ${opts.kioskMode ? `<button type="button" class="btn btn-secondary-32-sm js-header-show-my-pass-qr" title="Open your 30-second rotating Digital Crew Pass QR">🪪 My Pass QR</button>` : ''}
+          ${opts.kioskMode ? `<button type="button" class="btn btn-secondary-32-sm js-header-show-my-pass-qr" title="Open your 30-second rotating Digital Crew Pass QR">${svgIconHtml('id-card', 'width:14px;height:14px;')}<span>My Pass QR</span></button>` : ''}
         </div>
         ${asgRowsHtml}
       ` : ''}
@@ -16971,13 +16976,13 @@
               const uid = Number(m.id);
               const viaTl = onBehalfIdSet.has(uid) && String(ctx.asgMap[String(uid)]?.confirmation_status || '').toLowerCase() === 'confirmed';
               const waBtnHtml = canSendWaTech
-                ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(m.full_name || m.username || 'technician')}">💬</button>`
+                ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(m.full_name || m.username || 'technician')}">${svgIconHtml('message-circle', 'width:12px;height:12px;')}</button>`
                 : '';
               return `<span class="df-crew-pill"${viaTl ? ' title="Confirmed by Technical Lead on technician\'s behalf"' : ''}>${ctx.formatMemberBadge(m)}${viaTl ? '<span class="df-via-tl-tag">TL</span>' : ''}${waBtnHtml}</span>`;
             }).join('')
             : '<span style="color:var(--text-muted);font-size:11.5px;">Confirmed via Department Lead readiness note.</span>';
           const waTechBroadcastBtnHtml = (canSendWaTech && techMembersList.length > 0)
-            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Technical Crew call sheet for WhatsApp group">📋 Copy WhatsApp Broadcast</button>`
+            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Technical Crew call sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy WhatsApp Broadcast</span></button>`
             : '';
 
           if (canManageTechConfirmHere) {
@@ -17027,7 +17032,7 @@
                             <small>${escapeHtml(deptLbl)}${isConf ? (onBehalfIdSet.has(uid) ? ' · Confirmed by TL' : ' · Self-confirmed') : (isDec ? ' · Declined' : ' · Pending')}</small>
                           </span>
                           ${statusPill}
-                          <button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp link to ${escapeHtml(m.full_name || 'technician')}">💬</button>
+                          <button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp link to ${escapeHtml(m.full_name || 'technician')}">${svgIconHtml('message-circle', 'width:12px;height:12px;')}</button>
                         </label>
                       `;
                     }).join('')}
@@ -17072,7 +17077,7 @@
                       ✓ Confirm on Behalf of Technicians
                     </button>
                     <button type="button" class="df-tech-mode-btn js-df-tl-mode-btn${activeTechConfirmMode === 'self' ? ' is-active' : ''}" data-mode="self" role="tab" aria-selected="${activeTechConfirmMode === 'self' ? 'true' : 'false'}">
-                      👤 Let Technicians Confirm on Their Own
+                      ${svgIconHtml('metric-users', 'width:13px;height:13px;')} Let Technicians Confirm on Their Own
                     </button>
                   </div>
                   <div class="df-tech-mode-body">
@@ -17144,7 +17149,7 @@
             : '';
           const confirmBtnDefaultLabel = isTier4Confirmed ? '✓ Update Deployed Support Staff' : '✓ Confirm Deployed Support Staff';
           const waSupBroadcastBtnHtml = deployedSupportIdSet.size > 0
-            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Support Staff deployment sheet for WhatsApp group">📋 Copy WhatsApp Broadcast</button>`
+            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Support Staff deployment sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy WhatsApp Broadcast</span></button>`
             : '';
           workspaceBodyHtml = `
             <div class="df-command-extras">
@@ -17180,7 +17185,7 @@
                           <small>${escapeHtml(sp.role_display || sp.role || 'Support Staff')}${sp.department ? ` · ${escapeHtml(sp.department)}` : ''}</small>
                         </span>
                         ${asgSt === 'confirmed' ? '<span class="assign-status-pill confirmed">✓</span>' : ''}
-                        ${isChecked ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="support" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(sp.full_name)}">💬</button>` : ''}
+                        ${isChecked ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="support" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(sp.full_name)}">${svgIconHtml('message-circle', 'width:12px;height:12px;')}</button>` : ''}
                       </label>
                     `;
           }).join('') : '<div style="font-size:11.5px;color:var(--text-muted);padding:6px 2px;">No eligible Support Staff / Security / Driver users found. Add staff in Users &amp; Roles first.</div>'}
@@ -29651,7 +29656,9 @@
 
     const syncSoundBtnUi = () => {
       if (!soundBtn) return;
-      soundBtn.textContent = state.kioskMuted ? '🔇 Muted' : '🔊 Sound';
+      soundBtn.innerHTML = state.kioskMuted
+        ? `${svgIconHtml('volume-x')}<span>Muted</span>`
+        : `${svgIconHtml('volume-2')}<span>Sound</span>`;
       soundBtn.title = state.kioskMuted ? 'Unmute gate terminal audio chimes' : 'Mute gate terminal audio chimes';
     };
     syncSoundBtnUi();
@@ -29670,7 +29677,7 @@
       const heroCard = document.getElementById('pane-kiosk');
       const isFull = Boolean(document.fullscreenElement || heroCard?.classList.contains('is-kiosk-fullscreen'));
       if (fullscreenBtn) {
-        fullscreenBtn.textContent = isFull ? '⛶ Exit Fullscreen' : '⛶ Fullscreen';
+        fullscreenBtn.innerHTML = `${svgIconHtml('maximize')}<span>${isFull ? 'Exit Fullscreen' : 'Fullscreen'}</span>`;
       }
     };
     if (fullscreenBtn) {
