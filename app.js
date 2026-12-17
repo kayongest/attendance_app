@@ -1917,6 +1917,9 @@
     if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && (k === 'calltime' || k === 'standalone-portals')) {
       return 'dispatch-flow';
     }
+    if (isCurrentUserStockManagerOnly() && k === 'events') {
+      return 'terminals';
+    }
     return HUB_CHILD_PARENT_MAP[k] || k;
   }
 
@@ -1926,6 +1929,8 @@
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmOnly = isCurrentUserPmCommandOnly();
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isStockMgrOnly = isCurrentUserStockManagerOnly();
+    const isStockCtrl = isCurrentUserStockController();
     const isEventScopedHubRole = isTechLeadOnly || isPmOnly || isSecMgrOnly;
     const canUsers = isScreenPermittedForCurrentUser('users');
     const canAttendees = isScreenPermittedForCurrentUser('attendees');
@@ -1942,7 +1947,8 @@
     const srCount = Number(state.pendingShiftRequestCount || 0);
     const activeCallTime = String(state.activeCheckpoint?.call_time || '08:00').slice(0, 5);
     const visibleVenueCount = getVisibleEventsList().length;
-    const portalCount = isEventScopedHubRole ? visibleVenueCount : ((state.standalonePortals || []).length + visibleVenueCount);
+    const whPortalCount = (state.standalonePortals || []).length;
+    const portalCount = isEventScopedHubRole ? visibleVenueCount : (isStockMgrOnly ? whPortalCount : (whPortalCount + visibleVenueCount));
 
     const buildBtn = (screen, label, opts = {}) => {
       const isAct = active === screen;
@@ -1961,6 +1967,9 @@
       if (isEventScopedHubRole && hub === 'gates-terminals') {
         hub = 'events-dispatch';
       }
+      if (isStockMgrOnly && hub === 'events-dispatch') {
+        hub = 'gates-terminals';
+      }
       let tabsHtml = '';
       let actionsHtml = '';
       let tabCount = 0;
@@ -1978,30 +1987,44 @@
         }
         if (canCreateEvent) { actionsHtml += buildBtn('create-event', '+ Create Event', { isCta: true }); tabCount++; }
       } else if (hub === 'gates-terminals') {
-        if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner'); tabCount++; }
-        if (canPortals && !isTech) {
-          tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
-          tabCount++;
-        }
-        if (canRelief && !isTech) {
-          tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' });
-          tabCount++;
-        }
-        if (canCalltime && !isTech) {
-          actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
-          tabCount++;
-        }
-        if (canStationLock && !isTech) {
-          actionsHtml += buildBtn('station-lock', 'Site PINs', { isQuick: true, icon: 'lock' });
-          tabCount++;
-        }
-        if (canResetScans && !isTech) {
-          actionsHtml += buildBtn('reset-scans', 'Reset Scans', { isQuick: true, icon: 'refresh-cw' });
-          tabCount++;
+        if (isStockMgrOnly) {
+          if (canEvents) { tabsHtml += buildBtn('events', 'Facility Gates & Warehouses'); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gate Portals', { badge: portalCount > 0 ? String(portalCount) : '' }); tabCount++; }
+          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief Approvals', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' }); tabCount++; }
+          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Scanner'); tabCount++; }
+          if (canCalltime) { actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime }); tabCount++; }
+        } else if (isStockCtrl) {
+          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Gate Scanner'); tabCount++; }
+          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' }); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gate Portals'); tabCount++; }
+        } else {
+          if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner'); tabCount++; }
+          if (canPortals && !isTech) {
+            tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
+            tabCount++;
+          }
+          if (canRelief && !isTech) {
+            tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' });
+            tabCount++;
+          }
+          if (canCalltime && !isTech) {
+            actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
+            tabCount++;
+          }
+          if (canStationLock && !isTech) {
+            actionsHtml += buildBtn('station-lock', 'Site PINs', { isQuick: true, icon: 'lock' });
+            tabCount++;
+          }
+          if (canResetScans && !isTech) {
+            actionsHtml += buildBtn('reset-scans', 'Reset Scans', { isQuick: true, icon: 'refresh-cw' });
+            tabCount++;
+          }
         }
       } else if (hub === 'crew-badges') {
         if (canUsers) {
-          const usersTabLbl = isTechLeadOnly ? 'Technical Crew' : (isSecMgrOnly ? 'Support & Security Crew' : 'Users & Roles');
+          const usersTabLbl = isTechLeadOnly
+            ? 'Technical Crew'
+            : (isSecMgrOnly ? 'Support & Security Crew' : (isStockMgrOnly ? 'Facility Crew (L1–L3)' : 'Users & Roles'));
           tabsHtml += buildBtn('users', usersTabLbl);
           tabCount++;
         }
@@ -2765,6 +2788,46 @@
       ? isOverviewWidgetPermitted('overview_dispatch_requests')
       : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand());
     if (!permitted) {
+      if (isCurrentUserStockManagerOnly()) {
+        const whList = state.checkpoints?.stock_warehouses || [];
+        const srPending = Number(state.pendingShiftRequestCount || 0);
+        const onSiteWh = (state.rollCallList || []).filter((r) => String(r.checkpoint_type || '') === 'stock_warehouse').length;
+        card.style.display = '';
+        card.innerHTML = `
+          <div class="overview-dispatch-header">
+            <div class="overview-dispatch-heading">
+              <div class="overview-dispatch-title-row">
+                <h2 class="directory-title-18" style="margin: 0;">Facility Gates &amp; Site Operations</h2>
+                <span class="status-badge status-badge-purple-sm">Site Manager · Warehouses</span>
+                ${srPending > 0 ? `<span class="status-badge status-badge-amber-sm">${srPending} Relief Pending</span>` : '<span class="status-badge status-badge-green-sm">All Handovers Clear</span>'}
+              </div>
+            </div>
+            <div class="overview-dispatch-header-actions">
+              <button type="button" class="btn btn-primary-32 js-hub-nav-btn" data-hub-screen="shift-relief">${svgIconHtml('refresh-cw', 'width:13px;height:13px;filter:brightness(0) invert(1);')}<span>Shift Relief Approvals${srPending > 0 ? ` (${srPending})` : ''}</span></button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="events">Facility Gates →</button>
+            </div>
+          </div>
+          <div class="role-action-banner${srPending === 0 ? ' is-all-clear' : ''}">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('warehouse-13')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">${srPending > 0 ? `${srPending} Gate Controller Relief Request${srPending === 1 ? '' : 's'} Awaiting Approval` : 'All Facility Gates & Warehouses Running Smoothly'}</div>
+                <div class="role-action-chips">
+                  <span class="role-action-chip is-info"><strong>${whList.length}</strong> Facility Gates</span>
+                  <span class="role-action-chip is-info"><strong>${onSiteWh}</strong> On-Site at Warehouses</span>
+                  <span class="role-action-chip${srPending > 0 ? ' is-warn' : ''}"><strong>${srPending}</strong> Pending Shift Swaps</span>
+                </div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="standalone-portals">Gate Portals</button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="calltime">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>Call Time</span></button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="rollcall">${svgIconHtml('metric-users', 'width:12px;height:12px;')}<span>Live Roll-Call</span></button>
+            </div>
+          </div>
+        `;
+        return;
+      }
       card.style.display = 'none';
       card.innerHTML = '';
       const roleMetricsSec = document.getElementById('overview-role-metrics-section');
@@ -3204,7 +3267,13 @@
         : '';
 
       const endedStripHtml = isEnded
-        ? `<div class="od-ended-strip"><span>${lifecycle.timerStatus === 'stopped' ? `Stopped (${lifecycle.phase}) · ${formatDurationClock(lifecycle.elapsedMs)}` : 'Completed schedule · 100%'}</span><div class="od-ended-bar"><div class="od-ended-bar-fill"></div></div></div>`
+        ? `<div class="od-ended-strip">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <span>${lifecycle.timerStatus === 'stopped' ? `Stopped (${lifecycle.phase}) · ${formatDurationClock(lifecycle.elapsedMs)}` : 'Completed schedule · 100%'}</span>
+              <button type="button" class="od-wrapup-mini-btn js-open-wrapup-report" data-event-id="${escapeHtml(evId)}" title="Open Event Wrap-Up & Crew Timesheet Report">${svgIconHtml('clipboard', 'width:11px;height:11px;')}<span>Wrap-Up Report</span></button>
+            </div>
+            <div class="od-ended-bar"><div class="od-ended-bar-fill"></div></div>
+          </div>`
         : '';
 
       const timerQuickBarHtml = (!isOngoing && canManageTimers && !item.isDisabled)
@@ -3446,6 +3515,7 @@
               ${adhocHtml}
             </div>
             <div class="overview-dispatch-row-actions">
+              ${isRowEnded ? `<button type="button" class="btn btn-secondary-32-sm js-open-wrapup-report" data-event-id="${escapeHtml(evId)}" title="Open Event Wrap-Up & Crew Timesheet Pack">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Wrap-Up</span></button>` : ''}
               ${rowTimerBtnHtml}
               ${approveBtnHtml}
               ${openBtnHtml}
@@ -5111,6 +5181,12 @@
     return isCurrentUserEventScopedRole() ? events.filter(isEventVisibleToCurrentUser) : events;
   }
 
+  function isCurrentUserStockManagerOnly() {
+    if (!state.currentUser || isCurrentUserAdmin()) return false;
+    const role = (state.currentUser.role || '').toLowerCase();
+    return role === 'stock_manager';
+  }
+
   function isCurrentUserStockManager() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
@@ -5159,7 +5235,7 @@
     // Absorbed hub child routes use direct role permissions (their legacy sidebar rows are disabled in 6-item nav)
     const hubChildRoleCheck = () => {
       if (normalizedKey === 'users') {
-        return isOpsManager || isTech || isSecMgr;
+        return isOpsManager || isTech || isSecMgr || isStockMgr;
       }
       if (normalizedKey === 'attendees') {
         return true;
@@ -5208,7 +5284,7 @@
       return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
     }
     if (isStockCtrl) {
-      return ['events', 'dispatch-flow', 'terminals', 'attendees', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+      return ['terminals', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isTech) {
       return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
@@ -5217,7 +5293,7 @@
       return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isStockMgr) {
-      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+      return ['overview', 'events', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     // Field Crew / Technicians / Support Staff: strict 2-screen self-service scope (My Workspace + My ID Badge)
     return ['attendees', 'terminals'].includes(normalizedKey);
@@ -6152,6 +6228,55 @@
     clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
+  function renderKioskExpectedCrewStrip() {
+    const strip = document.getElementById('kiosk-expected-crew-strip');
+    if (!strip) return;
+    if (isCurrentUserTechnician() || state.terminalScreenLocked || !state.activeCheckpoint) {
+      strip.style.display = 'none';
+      strip.innerHTML = '';
+      return;
+    }
+    const activeCp = state.activeCheckpoint;
+    const assigned = getFacilityCrewMembers(activeCp, state.crew || []);
+    const onSiteAtThisCp = (state.rollCallList || []).filter((r) => {
+      const sameType = String(r.checkpoint_type || '') === String(state.checkpointType || '');
+      const sameId = String(r.checkpoint_id || '') === String(state.checkpointId || '') || String(r.checkpoint_name || '').toLowerCase() === String(activeCp.name || '').toLowerCase();
+      return sameType && sameId;
+    });
+    const totalExpected = assigned.length;
+    const arrivedMembers = assigned.filter((m) => m.daily_state === 'checked_in' || m.daily_state === 'checked_out');
+    const pendingMembers = assigned.filter((m) => m.daily_state !== 'checked_in' && m.daily_state !== 'checked_out');
+    const pct = totalExpected > 0 ? Math.min(100, Math.round((arrivedMembers.length / totalExpected) * 100)) : 0;
+    const pendingNamesTip = pendingMembers.length > 0
+      ? `Awaiting arrival: ${pendingMembers.slice(0, 8).map((m) => m.full_name || m.username).join(', ')}${pendingMembers.length > 8 ? ` (+${pendingMembers.length - 8} more)` : ''}`
+      : 'All expected crew have arrived!';
+
+    strip.style.display = 'flex';
+    strip.innerHTML = `
+      <div class="kiosk-expected-left">
+        <span class="kiosk-expected-icon">${svgIconHtml('metric-users')}</span>
+        <div class="kiosk-expected-copy">
+          <div class="kiosk-expected-title">
+            <strong>Expected Today at ${escapeHtml(activeCp.name || 'Checkpoint')}:</strong>
+            ${totalExpected > 0
+              ? `<span class="kiosk-expected-ratio">${arrivedMembers.length} / ${totalExpected} Arrived (${pct}%)</span>`
+              : `<span class="kiosk-expected-ratio">${onSiteAtThisCp.length} Currently On-Site</span>`}
+          </div>
+          <div class="kiosk-expected-sub" title="${escapeHtml(pendingNamesTip)}">
+            ${totalExpected > 0
+              ? (pendingMembers.length > 0 ? `${pendingMembers.length} pending arrival · ${onSiteAtThisCp.length} currently on-site` : `All ${totalExpected} expected crew arrived · ${onSiteAtThisCp.length} currently on-site`)
+              : 'Open facility gate — no fixed crew roster assigned yet.'}
+          </div>
+        </div>
+      </div>
+      ${totalExpected > 0 ? `
+        <div class="kiosk-expected-bar-wrap" aria-label="Crew arrival progress ${pct}%">
+          <div class="kiosk-expected-bar-fill" style="width:${pct}%;"></div>
+        </div>
+      ` : ''}
+    `;
+  }
+
   function renderTerminalLockScreen() {
     const isTechWorkspace = isCurrentUserTechnician();
     const screenTerminals = document.getElementById('screen-terminals');
@@ -6269,6 +6394,7 @@
       clearInterval(terminalLockClockTimer);
       terminalLockClockTimer = null;
     }
+    renderKioskExpectedCrewStrip();
   }
 
   const pinManagerFilterState = {
@@ -9082,14 +9208,18 @@
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmOnly = isCurrentUserPmCommandOnly();
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isStockMgrOnly = isCurrentUserStockManagerOnly();
     const isVenueFocusedRole = isTechLeadOnly || isPmOnly || isSecMgrOnly;
-    const canSeeVenuesHub = isCurrentUserAdmin() || canCurrentUserAssignEvents() || isCurrentUserSecurityManager();
+    const canSeeVenuesHub = !isStockMgrOnly && (isCurrentUserAdmin() || canCurrentUserAssignEvents() || isCurrentUserSecurityManager());
     const canSeeWhHub = !isVenueFocusedRole && (isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController());
-    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isVenueFocusedRole ? 'venues' : 'directory');
+    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isStockMgrOnly ? 'warehouses' : (isVenueFocusedRole ? 'venues' : 'directory'));
     if (isVenueFocusedRole && safeTab === 'directory' && !state.tlEventsTabExplicit) {
       safeTab = 'venues';
     }
-    if (safeTab === 'venues' && !canSeeVenuesHub) safeTab = 'directory';
+    if (isStockMgrOnly && safeTab === 'directory' && !state.tlEventsTabExplicit) {
+      safeTab = 'warehouses';
+    }
+    if (safeTab === 'venues' && !canSeeVenuesHub) safeTab = isStockMgrOnly ? 'warehouses' : 'directory';
     if (safeTab === 'warehouses' && !canSeeWhHub) safeTab = isVenueFocusedRole ? 'venues' : 'directory';
 
     state.eventsHubTab = safeTab;
@@ -12581,6 +12711,12 @@
     if (isCurrentUserTechnician() && (navTarget === 'rollcall' || navTarget === 'dispatch-flow')) {
       return false; // Field Crew / Technicians have a clean 2-item mobile sidebar: My Workspace + My ID Badge
     }
+    if (isCurrentUserStockController() && (navTarget === 'dispatch-flow' || navTarget === 'users')) {
+      return false; // Gate Controller has a clean 2-item kiosk sidebar: Gate Scanner + Roll-Call
+    }
+    if (isCurrentUserStockManagerOnly() && navTarget === 'dispatch-flow') {
+      return false; // Site Manager focuses on Dashboard, Facility Gates, Facility Crew & Badges, and Roll-Call
+    }
     const allowedRaw = String(item.allowed_roles || 'all').trim().toLowerCase();
     if (!allowedRaw || allowedRaw === 'all') return true;
     const rawRole = String(state.currentUser?.role || '').trim().toLowerCase();
@@ -12640,7 +12776,11 @@
     const isTechWorkspaceNav = isCurrentUserTechnician() && target === 'terminals';
     const isBadgesOnlyUser = target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees');
     const visible = isTechWorkspaceNav ? true : isNavItemPermittedForCurrentUser(item);
-    let displayLabel = isTechWorkspaceNav ? 'My Workspace' : (item.label || target);
+    let displayLabel = isTechWorkspaceNav
+      ? 'My Workspace'
+      : (isCurrentUserStockController() && target === 'terminals'
+        ? 'Gate Scanner'
+        : (isCurrentUserStockManagerOnly() && target === 'terminals' ? 'Facility Gates' : (item.label || target)));
     if (isBadgesOnlyUser) {
       displayLabel = isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges';
     }
@@ -14854,6 +14994,268 @@
         triggerBtn.disabled = false;
         triggerBtn.innerHTML = prevHtml;
       }
+    }
+  }
+
+  async function handleWhatsAppT1hCopyClick(eventId, track = 'all', triggerBtn = null) {
+    if (!eventId) return;
+    const prevHtml = triggerBtn ? triggerBtn.innerHTML : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Copying…';
+    }
+    try {
+      const data = await fetchWhatsAppDispatchLinks(eventId, track);
+      if (!data.t1h_broadcast_text) {
+        showToast('Could not build T-1h Check-In alert.', 'warning');
+        return;
+      }
+      await copyTextToClipboardSafe(data.t1h_broadcast_text);
+      showToast('Copied T-1 Hour Check-In Alert — paste into your WhatsApp group!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to generate T-1h check-in alert.', 'error');
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  let activeWaReminderPayload = null;
+
+  function closeWhatsAppReminderModal() {
+    const modal = document.getElementById('wa-reminder-modal');
+    if (modal) {
+      modal.style.display = 'none';
+      modal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  async function openWhatsAppReminderModal(eventId, track = 'all') {
+    const modal = document.getElementById('wa-reminder-modal');
+    const subEl = document.getElementById('wa-reminder-modal-sub');
+    const listEl = document.getElementById('wa-reminder-list');
+    if (!modal || !listEl) return;
+    modal.style.display = 'flex';
+    modal.setAttribute('aria-hidden', 'false');
+    if (subEl) subEl.textContent = 'Loading unconfirmed crew and reminder templates...';
+    listEl.innerHTML = '<div style="padding:18px;text-align:center;font-size:12.5px;color:var(--text-muted);">Loading crew status...</div>';
+
+    try {
+      const data = await fetchWhatsAppDispatchLinks(eventId, track);
+      activeWaReminderPayload = data;
+      const pending = Array.isArray(data.unconfirmed_members) ? data.unconfirmed_members : [];
+      if (subEl) {
+        subEl.textContent = `${data.event_title || 'Event'} · ${pending.length} unconfirmed of ${data.member_count || 0} assigned crew`;
+      }
+      if (pending.length === 0) {
+        listEl.innerHTML = `
+          <div style="padding:18px;border-radius:12px;border:1px solid rgba(42,131,95,0.3);background:rgba(42,131,95,0.08);text-align:center;">
+            <strong style="font-size:13.5px;color:var(--text-primary);">All ${data.member_count || 0} assigned crew have confirmed!</strong>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Use <strong>Copy T-1h Check-In Alert</strong> above to remind the group before gates open.</div>
+          </div>
+        `;
+        return;
+      }
+      listEl.innerHTML = pending.map((m) => `
+        <div class="wa-reminder-row">
+          <div class="wa-reminder-row-info">
+            <strong>${escapeHtml(m.full_name)}</strong>
+            <small>${escapeHtml(m.branch_dept || 'Crew')}${m.phone ? ` · ${escapeHtml(m.phone)}` : ' · No phone saved (copies text)'}</small>
+          </div>
+          <button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-send-single-reminder" data-uid="${Number(m.user_id)}">
+            ${svgIconHtml('message-circle', 'width:12px;height:12px;')}
+            <span>${m.reminder_wa_url ? 'Send Reminder' : 'Copy Reminder'}</span>
+          </button>
+        </div>
+      `).join('');
+    } catch (err) {
+      if (subEl) subEl.textContent = 'Unable to load reminders.';
+      listEl.innerHTML = `<div style="padding:14px;color:#dc2626;font-size:12.5px;">${escapeHtml(err.message || 'Failed to fetch reminders.')}</div>`;
+    }
+  }
+
+  let activeWrapUpReportData = null;
+
+  function closeEventWrapUpReportModal() {
+    const modal = document.getElementById('event-wrapup-modal');
+    if (modal) {
+      modal.style.display = 'none';
+      modal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function printEventWrapUpSignOffPdf(data) {
+    if (!data || !data.event) return;
+    const ev = data.event;
+    const s = data.summary || {};
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    const grouped = {};
+    rows.forEach((r) => {
+      const k = r.branch_dept || 'General';
+      if (!grouped[k]) grouped[k] = [];
+      grouped[k].push(r);
+    });
+    const tableBodyHtml = Object.entries(grouped).map(([dept, list]) => {
+      const deptHeader = `<tr class="dept-row"><td colspan="8">${escapeHtml(dept)} (${list.length})</td></tr>`;
+      const rHtml = list.map((r) => `
+        <tr>
+          <td><strong>${escapeHtml(r.full_name)}</strong></td>
+          <td>${escapeHtml(r.attendance_state)}</td>
+          <td>${escapeHtml(ev.call_time || '08:00')}</td>
+          <td>${escapeHtml(r.first_check_in_short || '—')}</td>
+          <td>${escapeHtml(r.last_check_out_short || '—')}</td>
+          <td><strong>${escapeHtml(r.worked_hours_label || '0h 00m')}</strong></td>
+          <td>${r.late_minutes > 0 ? `+${r.late_minutes}m` : 'On Time'}</td>
+          <td>${r.overtime_minutes > 0 ? `+${r.overtime_minutes}m` : '—'}</td>
+        </tr>
+      `).join('');
+      return deptHeader + rHtml;
+    }).join('');
+
+    const w = window.open('', '_blank', 'width=980,height=780');
+    if (!w) {
+      showToast('Pop-up blocked — allow pop-ups to print Client Sign-Off PDF.', 'warning');
+      return;
+    }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>REAV Wrap-Up Report · ${escapeHtml(ev.title)}</title>
+      <style>
+        body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;margin:28px;font-size:12px;}
+        .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #2A835F;padding-bottom:12px;margin-bottom:16px;}
+        h1{margin:0 0 4px;font-size:20px;color:#0f172a;} .sub{color:#475569;font-size:12px;}
+        .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+        .kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;}
+        .kpi small{display:block;color:#64748b;font-size:10px;text-transform:uppercase;font-weight:700;}
+        .kpi strong{font-size:18px;color:#0f172a;}
+        table{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:24px;}
+        th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;}
+        th{background:#f1f5f9;font-weight:700;}
+        tr.dept-row td{background:#ecfdf5;color:#065f46;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.04em;}
+        .sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:36px;}
+        .sig{border-top:1px solid #334155;padding-top:6px;font-size:11px;color:#475569;}
+        @media print { .no-print{display:none;} }
+      </style></head><body>
+      <div class="hdr">
+        <div>
+          <h1>REAV · Event Wrap-Up &amp; Crew Timesheet Sign-Off</h1>
+          <div class="sub"><strong>${escapeHtml(ev.title)}</strong> · ${escapeHtml(ev.location || 'Kigali Venue')} · ${escapeHtml(ev.start_date)}${ev.end_date && ev.end_date !== ev.start_date ? ` to ${escapeHtml(ev.end_date)}` : ''} · Call Time ${escapeHtml(ev.call_time)} CAT</div>
+          <div class="sub" style="margin-top:3px;">PM: ${escapeHtml(ev.project_manager || '—')} · Tech Lead: ${escapeHtml(ev.tech_lead || '—')} · Security Mgr: ${escapeHtml(ev.security_manager || '—')}</div>
+        </div>
+        <button class="no-print" onclick="window.print()" style="padding:8px 14px;background:#2A835F;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Print / Save PDF</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><small>Assigned Crew</small><strong>${Number(s.assigned_count || 0)}</strong></div>
+        <div class="kpi"><small>Checked In</small><strong>${Number(s.checked_in_count || 0)}</strong></div>
+        <div class="kpi"><small>Total Crew Hours</small><strong>${Number(s.total_worked_hours || 0).toFixed(1)}h</strong></div>
+        <div class="kpi"><small>Late Arrivals</small><strong>${Number(s.late_count || 0)}</strong></div>
+        <div class="kpi"><small>Overtime Hours</small><strong>${Number(s.total_overtime_hours || 0).toFixed(1)}h</strong></div>
+      </div>
+      <table>
+        <thead><tr><th>Crew Member</th><th>Status</th><th>Call Time</th><th>First In</th><th>Last Out</th><th>Hours</th><th>Punctuality</th><th>Overtime</th></tr></thead>
+        <tbody>${tableBodyHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No crew records for this event.</td></tr>'}</tbody>
+      </table>
+      <div class="sigs">
+        <div class="sig"><strong>Technical Lead Signature</strong><br/>${escapeHtml(ev.tech_lead || 'Name & Date')}</div>
+        <div class="sig"><strong>Project Manager Sign-Off</strong><br/>${escapeHtml(ev.project_manager || 'Name & Date')}</div>
+        <div class="sig"><strong>Client / Finance Approval</strong><br/>Name, Stamp &amp; Date</div>
+      </div>
+      <div style="margin-top:20px;font-size:10px;color:#94a3b8;text-align:center;">Generated by REAV App · Rwanda Events Operations · ${escapeHtml(data.generated_at || '')}</div>
+    </body></html>`);
+    w.document.close();
+  }
+
+  async function openEventWrapUpReportModal(eventId) {
+    const modal = document.getElementById('event-wrapup-modal');
+    const titleEl = document.getElementById('event-wrapup-modal-title');
+    const subEl = document.getElementById('event-wrapup-modal-sub');
+    const timerBadge = document.getElementById('event-wrapup-timer-badge');
+    const kpisEl = document.getElementById('event-wrapup-kpis');
+    const tableWrap = document.getElementById('event-wrapup-table-wrap');
+    const csvBtn = document.getElementById('event-wrapup-csv-btn');
+    const genAtEl = document.getElementById('event-wrapup-generated-at');
+    if (!modal || !eventId) return;
+
+    modal.style.display = 'flex';
+    modal.setAttribute('aria-hidden', 'false');
+    if (subEl) subEl.textContent = 'Compiling crew check-in/out logs, hours worked & overtime...';
+    if (kpisEl) kpisEl.innerHTML = '';
+    if (tableWrap) tableWrap.innerHTML = '<div style="padding:28px;text-align:center;font-size:13px;color:var(--text-muted);">Loading wrap-up report...</div>';
+
+    try {
+      const res = await fetch(`api.php?action=event_wrapup_report&event_id=${encodeURIComponent(String(eventId))}`, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Could not load wrap-up report.');
+      }
+      activeWrapUpReportData = data;
+      const ev = data.event || {};
+      const s = data.summary || {};
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+
+      if (titleEl) titleEl.textContent = `Wrap-Up Report · ${ev.title || 'Event'}`;
+      if (subEl) {
+        subEl.textContent = `${ev.location || 'Venue'} · ${ev.start_date || ''}${ev.end_date && ev.end_date !== ev.start_date ? ` → ${ev.end_date}` : ''} · Call ${ev.call_time || '08:00'} CAT · Tech Lead: ${ev.tech_lead || '—'}`;
+      }
+      if (timerBadge) {
+        if (ev.timer_elapsed_seconds > 0) {
+          timerBadge.style.display = 'inline-flex';
+          timerBadge.textContent = `Timer: ${formatDurationClock(ev.timer_elapsed_seconds * 1000)}${ev.timer_overtime_minutes > 0 ? ` (+${ev.timer_overtime_minutes}m OT)` : ''}`;
+        } else {
+          timerBadge.style.display = 'none';
+        }
+      }
+      if (csvBtn && data.csv_url) csvBtn.setAttribute('href', data.csv_url);
+      if (genAtEl) genAtEl.textContent = `Generated ${data.generated_at || ''}`;
+
+      if (kpisEl) {
+        kpisEl.innerHTML = `
+          <div class="wrapup-kpi-card"><span>Assigned Crew</span><strong>${Number(s.assigned_count || 0)}</strong></div>
+          <div class="wrapup-kpi-card is-ok"><span>Checked In</span><strong>${Number(s.checked_in_count || 0)}</strong></div>
+          <div class="wrapup-kpi-card"><span>Total Hours</span><strong>${Number(s.total_worked_hours || 0).toFixed(1)}h</strong></div>
+          <div class="wrapup-kpi-card${Number(s.late_count || 0) > 0 ? ' is-warn' : ''}"><span>Late Arrivals</span><strong>${Number(s.late_count || 0)}</strong></div>
+          <div class="wrapup-kpi-card${Number(s.total_overtime_hours || 0) > 0 ? ' is-ot' : ''}"><span>Overtime</span><strong>${Number(s.total_overtime_hours || 0).toFixed(1)}h</strong></div>
+        `;
+      }
+
+      if (tableWrap) {
+        if (rows.length === 0) {
+          tableWrap.innerHTML = '<div style="padding:26px;text-align:center;color:var(--text-muted);font-size:12.5px;">No assigned crew or gate check-in logs recorded for this event yet.</div>';
+        } else {
+          const grouped = {};
+          rows.forEach((r) => {
+            const dept = r.branch_dept || 'Technical';
+            if (!grouped[dept]) grouped[dept] = [];
+            grouped[dept].push(r);
+          });
+          const bodyHtml = Object.entries(grouped).map(([dept, list]) => `
+            <tr class="wrapup-dept-row"><td colspan="7">${escapeHtml(dept)} · ${list.length} crew</td></tr>
+            ${list.map((r) => {
+              const stCls = r.attendance_state === 'Completed' ? 'status-badge-green-sm' : (r.attendance_state.includes('On-Site') ? 'status-badge-blue-sm' : (r.attendance_state === 'Declined' ? 'status-badge-red-sm' : 'status-badge-amber-sm'));
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(r.full_name)}</strong><div style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(r.phone || r.role || '')}</div></td>
+                  <td><span class="status-badge ${stCls}">${escapeHtml(r.attendance_state)}</span></td>
+                  <td>${escapeHtml(r.first_check_in_short || '—')}</td>
+                  <td>${escapeHtml(r.last_check_out_short || '—')}</td>
+                  <td><strong>${escapeHtml(r.worked_hours_label || '0h 00m')}</strong></td>
+                  <td>${r.late_minutes > 0 ? `<span style="color:#BE6C11;font-weight:700;">+${r.late_minutes}m</span>` : '<span style="color:#2A835F;">On Time</span>'}</td>
+                  <td>${r.overtime_minutes > 0 ? `<span style="color:#830000;font-weight:700;">+${r.overtime_minutes}m</span>` : '—'}</td>
+                </tr>
+              `;
+            }).join('')}
+          `).join('');
+          tableWrap.innerHTML = `
+            <table class="wrapup-table">
+              <thead><tr><th>Crew Member</th><th>Attendance</th><th>First In</th><th>Last Out</th><th>Hours</th><th>Punctuality</th><th>Overtime</th></tr></thead>
+              <tbody>${bodyHtml}</tbody>
+            </table>
+          `;
+        }
+      }
+    } catch (err) {
+      if (subEl) subEl.textContent = 'Error loading report.';
+      if (tableWrap) tableWrap.innerHTML = `<div style="padding:20px;color:#dc2626;font-size:12.5px;">${escapeHtml(err.message || 'Failed to load wrap-up report.')}</div>`;
     }
   }
 
@@ -17295,7 +17697,10 @@
             }).join('')
             : '<span style="color:var(--text-muted);font-size:11.5px;">Confirmed via Department Lead readiness note.</span>';
           const waTechBroadcastBtnHtml = (canSendWaTech && techMembersList.length > 0)
-            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Technical Crew call sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy WhatsApp Broadcast</span></button>`
+            ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${pendingTechMembers.length > 0 ? `<button type="button" class="btn btn-secondary-32-sm wa-remind-btn js-wa-open-reminder-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Send WhatsApp reminders only to unconfirmed technicians">${svgIconHtml('message-circle', 'width:12px;height:12px;')}<span>Remind Unconfirmed (${pendingTechMembers.length})</span></button>` : `<button type="button" class="btn btn-secondary-32-sm js-wa-t1h-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy T-1 Hour Check-In Alert for WhatsApp group">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>T-1h Alert</span></button>`}
+                <button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Technical Crew call sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy Broadcast</span></button>
+              </div>`
             : '';
 
           if (canManageTechConfirmHere) {
@@ -17461,8 +17866,12 @@
             ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Only <strong>${supportPool.length}</strong> eligible Support Staff exist in Users &amp; Roles (requested target: <strong>${supReqNeed}</strong>). Select the staff to deploy and click <strong>Confirm Deployed Support Staff</strong> to confirm Tier 4.</div>`
             : '';
           const confirmBtnDefaultLabel = isTier4Confirmed ? '✓ Update Deployed Support Staff' : '✓ Confirm Deployed Support Staff';
+          const pendingSupportCount = (ctx.supportList || []).filter((m) => String(ctx.asgMap[String(m.id)]?.confirmation_status || 'pending').toLowerCase() === 'pending').length;
           const waSupBroadcastBtnHtml = deployedSupportIdSet.size > 0
-            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Support Staff deployment sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy WhatsApp Broadcast</span></button>`
+            ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${pendingSupportCount > 0 ? `<button type="button" class="btn btn-secondary-32-sm wa-remind-btn js-wa-open-reminder-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Send WhatsApp reminders only to unconfirmed support staff">${svgIconHtml('message-circle', 'width:12px;height:12px;')}<span>Remind Unconfirmed (${pendingSupportCount})</span></button>` : `<button type="button" class="btn btn-secondary-32-sm js-wa-t1h-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy T-1 Hour Check-In Alert for WhatsApp group">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>T-1h Alert</span></button>`}
+                <button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Support Staff deployment sheet for WhatsApp group">${svgIconHtml('clipboard', 'width:12px;height:12px;')}<span>Copy Broadcast</span></button>
+              </div>`
             : '';
           workspaceBodyHtml = `
             <div class="df-command-extras">
@@ -17584,6 +17993,10 @@
                   Security Manager: <strong>${escapeHtml(ctx.smName)}</strong>${tsMetrics.hasAnySupportScope ? ` · <strong>${tsMetrics.supportConfirmedCount || 0}${supReqNeed > 0 ? `/${supReqNeed}` : ''}</strong> confirmed` : ''}
                 </div>
               </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-color);">
+              <span style="font-size:11.5px;color:var(--text-secondary);">Export full crew hours, punctuality, overtime &amp; client sign-off sheet:</span>
+              <button type="button" class="btn btn-primary-32 js-open-wrapup-report" data-event-id="${escapeHtml(evId)}">${svgIconHtml('clipboard', 'width:13px;height:13px;filter:brightness(0) invert(1);')}<span>Wrap-Up &amp; Timesheet Pack</span></button>
             </div>
           </div>
         `;
@@ -19553,6 +19966,11 @@
       state.portalsTypeFilter = 'event_venue';
       const pfSel = document.getElementById('page-sp-type-filter');
       if (pfSel) pfSel.value = 'event_venue';
+    } else if (isCurrentUserStockManagerOnly() && !state.tlPortalsDefaultApplied) {
+      state.tlPortalsDefaultApplied = true;
+      state.portalsTypeFilter = 'facility_gate';
+      const pfSel = document.getElementById('page-sp-type-filter');
+      if (pfSel) pfSel.value = 'facility_gate';
     }
     const typeFilter = state.portalsTypeFilter || 'all';
     const q = (state.portalsSearch || '').trim().toLowerCase();
@@ -23040,6 +23458,65 @@
         const evId = waBroadcastBtn.getAttribute('data-event-id') || '';
         const track = waBroadcastBtn.getAttribute('data-track') || 'all';
         handleWhatsAppBroadcastCopyClick(evId, track, waBroadcastBtn);
+        return;
+      }
+      const waRemOpenBtn = e.target.closest('.js-wa-open-reminder-btn[data-event-id]');
+      if (waRemOpenBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        openWhatsAppReminderModal(waRemOpenBtn.getAttribute('data-event-id') || '', waRemOpenBtn.getAttribute('data-track') || 'all');
+        return;
+      }
+      const waT1hBtn = e.target.closest('.js-wa-t1h-btn[data-event-id]');
+      if (waT1hBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleWhatsAppT1hCopyClick(waT1hBtn.getAttribute('data-event-id') || '', waT1hBtn.getAttribute('data-track') || 'all', waT1hBtn);
+        return;
+      }
+      const waSingleRemBtn = e.target.closest('.js-wa-send-single-reminder[data-uid]');
+      if (waSingleRemBtn && activeWaReminderPayload) {
+        e.preventDefault();
+        const uid = Number(waSingleRemBtn.getAttribute('data-uid') || 0);
+        const m = (activeWaReminderPayload.unconfirmed_members || []).find((x) => Number(x.user_id) === uid);
+        if (m) {
+          if (m.reminder_wa_url) {
+            window.open(m.reminder_wa_url, '_blank', 'noopener');
+            showToast(`Opened WhatsApp reminder for ${m.full_name}.`, 'success');
+          } else {
+            copyTextToClipboardSafe(m.reminder_message_text || m.confirm_url || '');
+            showToast(`Copied reminder text for ${m.full_name} (no phone saved).`, 'warning');
+          }
+        }
+        return;
+      }
+      if (e.target.closest('#wa-reminder-copy-pending-btn') && activeWaReminderPayload) {
+        copyTextToClipboardSafe(activeWaReminderPayload.reminder_broadcast_text || '');
+        showToast('Copied Pending Reminder Broadcast to clipboard!', 'success');
+        return;
+      }
+      if (e.target.closest('#wa-reminder-copy-t1h-btn') && activeWaReminderPayload) {
+        copyTextToClipboardSafe(activeWaReminderPayload.t1h_broadcast_text || '');
+        showToast('Copied T-1 Hour Check-In Alert to clipboard!', 'success');
+        return;
+      }
+      if (e.target.closest('.js-close-wa-reminder-modal') || e.target.id === 'wa-reminder-modal') {
+        closeWhatsAppReminderModal();
+        return;
+      }
+      const wrapupBtn = e.target.closest('.js-open-wrapup-report[data-event-id]');
+      if (wrapupBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        openEventWrapUpReportModal(wrapupBtn.getAttribute('data-event-id') || '');
+        return;
+      }
+      if (e.target.closest('#event-wrapup-print-btn') && activeWrapUpReportData) {
+        printEventWrapUpSignOffPdf(activeWrapUpReportData);
+        return;
+      }
+      if (e.target.closest('.js-close-wrapup-modal') || e.target.id === 'event-wrapup-modal') {
+        closeEventWrapUpReportModal();
         return;
       }
       const hubBtn = e.target.closest('.js-hub-nav-btn[data-hub-screen]');

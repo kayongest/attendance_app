@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v68" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v69" />
 </head>
 
 <body>
@@ -1885,6 +1885,9 @@
 
           <!-- Synced Live Event Timer Banner (#pane-kiosk) -->
           <div class="kiosk-live-timer-banner" id="pane-kiosk-live-timer-banner" style="display: none;"></div>
+
+          <!-- Live Expected Today Arrival Strip for Gate Controllers & Supervisors -->
+          <div class="kiosk-expected-crew-strip" id="kiosk-expected-crew-strip" style="display: none;"></div>
 
           <!-- Technician / Crew Event Dispatch Assignments (#pane-kiosk) -->
           <div class="kiosk-assignments-inbox-card" id="pane-kiosk-assignments-card" style="display: none;"></div>
@@ -8252,12 +8255,82 @@
     </div>
   </div>
 
+  <!-- Event Wrap-Up & Crew Timesheet Pack Modal -->
+  <div class="modal-backdrop" id="event-wrapup-modal" aria-hidden="true" style="display: none;">
+    <div class="modal-card modal-card-wide" style="width: 860px; max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column;" role="dialog" aria-labelledby="event-wrapup-modal-title">
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h3 class="modal-title" id="event-wrapup-modal-title" style="margin: 0; font-size: 18px; font-weight: 800;">Event Wrap-Up &amp; Crew Timesheet Pack</h3>
+            <span class="status-badge status-badge-purple-sm" id="event-wrapup-timer-badge" style="display: none;"></span>
+          </div>
+          <div id="event-wrapup-modal-sub" style="font-size: 12px; color: var(--text-secondary); margin-top: 3px;">Loading event attendance &amp; hours...</div>
+        </div>
+        <button type="button" class="btn-icon-close js-close-wrapup-modal" aria-label="Close">✕</button>
+      </div>
+
+      <div id="event-wrapup-kpis" class="wrapup-kpi-grid"></div>
+
+      <div style="flex: 1; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 10px; margin-top: 10px;">
+        <div id="event-wrapup-table-wrap"></div>
+      </div>
+
+      <div class="modal-actions" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
+        <span id="event-wrapup-generated-at" style="font-size: 11px; color: var(--text-muted);"></span>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary-32 js-close-wrapup-modal">Close</button>
+          <a href="#" class="btn btn-secondary-32" id="event-wrapup-csv-btn" style="text-decoration: none;">
+            <img src="assets/download.svg" alt="" class="svg-icon" />
+            <span>Export Excel / CSV</span>
+          </a>
+          <button type="button" class="btn btn-primary-32" id="event-wrapup-print-btn">
+            <img src="assets/clipboard.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
+            <span>Client Sign-Off PDF / Print</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart WhatsApp Follow-Up & Reminder Modal -->
+  <div class="modal-backdrop" id="wa-reminder-modal" aria-hidden="true" style="display: none;">
+    <div class="modal-card" style="width: 560px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column;" role="dialog" aria-labelledby="wa-reminder-modal-title">
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+        <div>
+          <h3 class="modal-title" id="wa-reminder-modal-title" style="margin: 0; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 7px;">
+            <img src="assets/message-circle.svg" alt="" class="svg-icon" />
+            <span>Smart WhatsApp Reminders</span>
+          </h3>
+          <div id="wa-reminder-modal-sub" style="font-size: 12px; color: var(--text-secondary); margin-top: 3px;">Follow up with unconfirmed crew or copy T-1h check-in alerts.</div>
+        </div>
+        <button type="button" class="btn-icon-close js-close-wa-reminder-modal" aria-label="Close">✕</button>
+      </div>
+
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+        <button type="button" class="btn btn-secondary-32 wa-broadcast-btn" id="wa-reminder-copy-pending-btn">
+          <img src="assets/clipboard.svg" alt="" class="svg-icon" />
+          <span>Copy Pending Reminder Broadcast</span>
+        </button>
+        <button type="button" class="btn btn-secondary-32" id="wa-reminder-copy-t1h-btn">
+          <img src="assets/metric-clock-3.svg" alt="" class="svg-icon" />
+          <span>Copy T-1h Check-In Alert</span>
+        </button>
+      </div>
+
+      <div id="wa-reminder-list" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px;"></div>
+
+      <div class="modal-actions" style="justify-content: flex-end; margin-top: 12px;">
+        <button type="button" class="btn btn-secondary-32 js-close-wa-reminder-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Stack -->
   <div class="toast-stack" id="toast-notification" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v68"></script>
+  <script src="app.js?v=20261217_v69"></script>
 </body>
 
 </html>
