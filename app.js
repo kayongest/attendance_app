@@ -1914,7 +1914,7 @@
 
   function getParentHubTarget(screenKey) {
     const k = String(screenKey || 'overview');
-    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly()) && (k === 'calltime' || k === 'standalone-portals')) {
+    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && (k === 'calltime' || k === 'standalone-portals')) {
       return 'dispatch-flow';
     }
     return HUB_CHILD_PARENT_MAP[k] || k;
@@ -1925,7 +1925,8 @@
     const isTech = isCurrentUserTechnician();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmOnly = isCurrentUserPmCommandOnly();
-    const isEventScopedHubRole = isTechLeadOnly || isPmOnly;
+    const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isEventScopedHubRole = isTechLeadOnly || isPmOnly || isSecMgrOnly;
     const canUsers = isScreenPermittedForCurrentUser('users');
     const canAttendees = isScreenPermittedForCurrentUser('attendees');
     const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
@@ -1999,7 +2000,11 @@
           tabCount++;
         }
       } else if (hub === 'crew-badges') {
-        if (canUsers) { tabsHtml += buildBtn('users', isTechLeadOnly ? 'Technical Crew' : 'Users & Roles'); tabCount++; }
+        if (canUsers) {
+          const usersTabLbl = isTechLeadOnly ? 'Technical Crew' : (isSecMgrOnly ? 'Support & Security Crew' : 'Users & Roles');
+          tabsHtml += buildBtn('users', usersTabLbl);
+          tabCount++;
+        }
         if (canAttendees) { tabsHtml += buildBtn('attendees', 'Staff ID Badges'); tabCount++; }
       }
 
@@ -3658,6 +3663,67 @@
           </div>
         `;
       }
+    } else if (isSecMgrOnly) {
+      const awaitingT4 = entries.filter((x) => {
+        if (x.isDisabled) return false;
+        const ts = x.ctx?.tierStates || {};
+        return !ts.tier4_support?.approved || Number(ts.metrics?.supportConfirmedCount || 0) === 0;
+      });
+      const adhocReqEvents = entries.filter((x) => !x.isDisabled && Array.isArray(x.pendingReqs) && x.pendingReqs.length > 0);
+      const totalAdhocReqs = adhocReqEvents.reduce((sum, x) => sum + (x.pendingReqs ? x.pendingReqs.length : 0), 0);
+      const partialSupEvs = entries.filter((x) => {
+        if (x.isDisabled) return false;
+        const m = x.ctx?.tierStates?.metrics || {};
+        return Boolean(x.ctx?.tierStates?.tier4_support?.approved) && Number(m.supportReqNeed || 0) > 0 && Number(m.supportConfirmedCount || 0) < Number(m.supportReqNeed || 0);
+      });
+      const firstT4 = awaitingT4[0];
+      const firstAdhoc = adhocReqEvents[0];
+
+      if (awaitingT4.length > 0 || totalAdhocReqs > 0) {
+        const chips = [];
+        if (awaitingT4.length > 0) {
+          chips.push(`<span class="role-action-chip is-warn"><strong>${awaitingT4.length}</strong> Event${awaitingT4.length === 1 ? '' : 's'} awaiting Tier 4 support confirmation</span>`);
+        }
+        if (totalAdhocReqs > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${totalAdhocReqs}</strong> Ad-hoc Tech Lead support request${totalAdhocReqs === 1 ? '' : 's'}</span>`);
+        }
+        if (partialSupEvs.length > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${partialSupEvs.length}</strong> Partial support roster${partialSupEvs.length === 1 ? '' : 's'}</span>`);
+        }
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-sec-mgr">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('shield-lock')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">Needs Your Support &amp; Security Action</div>
+                <div class="role-action-chips">${chips.join('')}</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              ${firstT4 ? `<button type="button" class="btn btn-primary-32 js-od-open-btn" data-event-id="${escapeHtml(firstT4.evId)}" data-tier-key="tier4_support">Confirm Support Staff →</button>` : ''}
+              ${firstAdhoc && (!firstT4 || firstAdhoc.evId !== firstT4.evId) ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-btn" data-event-id="${escapeHtml(firstAdhoc.evId)}" data-tier-key="tier4_support">Fulfill Ad-Hoc (${totalAdhocReqs}) →</button>` : ''}
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="standalone-portals">Venue Portals</button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="rollcall">${svgIconHtml('metric-users', 'width:12px;height:12px;')}<span>Roll-Call</span></button>
+            </div>
+          </div>
+        `;
+      } else if (entries.length > 0) {
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-all-clear">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('circle-check-13')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">All Support &amp; Security Tracks Confirmed</div>
+                <div class="role-action-sub">All ${entries.length} assigned event${entries.length === 1 ? '' : 's'} have Support Staff confirmed${partialSupEvs.length > 0 ? ` (${partialSupEvs.length} partial)` : ''}. Launch Venue Portals or run Random Roll-Call anytime.</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="standalone-portals">Venue Portals →</button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="rollcall">${svgIconHtml('metric-users', 'width:12px;height:12px;')}<span>Live Roll-Call</span></button>
+            </div>
+          </div>
+        `;
+      }
     }
 
     card.style.display = '';
@@ -5093,7 +5159,7 @@
     // Absorbed hub child routes use direct role permissions (their legacy sidebar rows are disabled in 6-item nav)
     const hubChildRoleCheck = () => {
       if (normalizedKey === 'users') {
-        return isOpsManager || isTech;
+        return isOpsManager || isTech || isSecMgr;
       }
       if (normalizedKey === 'attendees') {
         return true;
@@ -5104,8 +5170,8 @@
       if (normalizedKey === 'create-event') {
         return isManager;
       }
-      if (normalizedKey === 'terminals' && (isTech || isPmOnly)) {
-        return false; // Tech Leads & PMs use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
+      if (normalizedKey === 'terminals' && (isTech || isPmOnly || isSecMgr)) {
+        return false; // Tech Leads, PMs & Security Managers use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
       }
       if (normalizedKey === 'standalone-portals') {
         return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
@@ -5148,7 +5214,7 @@
       return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isSecMgr) {
-      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+      return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isStockMgr) {
       return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
@@ -8970,7 +9036,8 @@
   function switchEventsHubTab(tab = 'directory') {
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmOnly = isCurrentUserPmCommandOnly();
-    const isVenueFocusedRole = isTechLeadOnly || isPmOnly;
+    const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isVenueFocusedRole = isTechLeadOnly || isPmOnly || isSecMgrOnly;
     const canSeeVenuesHub = isCurrentUserAdmin() || canCurrentUserAssignEvents() || isCurrentUserSecurityManager();
     const canSeeWhHub = !isVenueFocusedRole && (isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController());
     let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isVenueFocusedRole ? 'venues' : 'directory');
@@ -12459,6 +12526,9 @@
     const navTarget = String(item.nav_target || '').trim();
     if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
       return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
+    }
+    if (isCurrentUserSecurityManagerOnly() && navTarget === 'terminals') {
+      return false; // Security Manager has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
     }
     if (isCurrentUserPmCommandOnly() && (navTarget === 'terminals' || navTarget === 'users')) {
       return false; // PM / Event Coordinator has a clean 3-item Event Command sidebar: Dashboard, Events & Dispatch, Roll-Call
@@ -19430,7 +19500,7 @@
       pageSpUrlInp.value = resolvePortalAbsoluteUrl('onsite.php');
     }
 
-    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly()) && !state.tlPortalsDefaultApplied) {
+    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && !state.tlPortalsDefaultApplied) {
       state.tlPortalsDefaultApplied = true;
       state.portalsTypeFilter = 'event_venue';
       const pfSel = document.getElementById('page-sp-type-filter');
