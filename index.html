@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v58" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v59" />
 </head>
 
 <body>
@@ -1849,6 +1849,9 @@
               <span class="kbd-hint-pill"><kbd>Enter</kbd> to verify</span>
             </div>
           </div>
+
+          <!-- Synced Live Event Timer Banner (#pane-kiosk) -->
+          <div class="kiosk-live-timer-banner" id="pane-kiosk-live-timer-banner" style="display: none;"></div>
 
           <!-- Technician / Crew Event Dispatch Assignments (#pane-kiosk) -->
           <div class="kiosk-assignments-inbox-card" id="pane-kiosk-assignments-card" style="display: none;"></div>
@@ -8102,45 +8105,81 @@
     </div>
   </div>
 
-  <!-- Event Live Timer Modal (Add / Configure / Start / Stop Event Timer) -->
+  <!-- Event Live Timer Modal (Admin: Countdown/Stopwatch, Phases, Live Extend, Start/Stop) -->
   <div class="modal-backdrop" id="event-timer-modal" aria-hidden="true">
-    <div class="modal-card" style="width: 430px; max-width: 94vw;" role="dialog" aria-modal="true"
+    <div class="modal-card" style="width: 460px; max-width: 94vw;" role="dialog" aria-modal="true"
       aria-labelledby="event-timer-modal-title">
       <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
         <div>
-          <h3 class="modal-title" id="event-timer-modal-title" style="margin:0;">Event Timer</h3>
-          <p id="event-timer-modal-event-name" style="margin:3px 0 0;font-size:12px;color:var(--text-secondary);">Configure duration to start or schedule timer</p>
+          <h3 class="modal-title" id="event-timer-modal-title" style="margin:0;">Event Timer Control</h3>
+          <p id="event-timer-modal-event-name" style="margin:3px 0 0;font-size:12px;color:var(--text-secondary);">Configure mode, phase &amp; duration</p>
         </div>
         <button type="button" class="btn-icon-close" id="event-timer-modal-close" aria-label="Close">✕</button>
       </div>
 
       <div class="form-field" style="margin-bottom:10px;">
-        <label class="form-label">Quick Duration Presets</label>
-        <div class="od-timer-presets" id="event-timer-presets">
-          <button type="button" class="od-timer-preset-btn" data-minutes="30">30m</button>
-          <button type="button" class="od-timer-preset-btn" data-minutes="60">1h</button>
-          <button type="button" class="od-timer-preset-btn" data-minutes="120">2h</button>
-          <button type="button" class="od-timer-preset-btn" data-minutes="240">4h</button>
-          <button type="button" class="od-timer-preset-btn" data-minutes="480">8h</button>
-          <button type="button" class="od-timer-preset-btn" data-minutes="720">12h</button>
+        <label class="form-label">Timer Mode</label>
+        <div class="od-timer-mode-switch" id="event-timer-mode-switch" role="tablist">
+          <button type="button" class="od-timer-mode-btn active" data-timer-mode="countdown">⏳ Countdown (with Overtime)</button>
+          <button type="button" class="od-timer-mode-btn" data-timer-mode="stopwatch">⏱ Stopwatch (Count-Up)</button>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
-        <div class="form-field" style="margin:0;">
-          <label class="form-label" for="event-timer-hours-input">Hours</label>
-          <input type="number" id="event-timer-hours-input" class="form-input" min="0" max="240" value="4" />
+      <div class="form-field" style="margin-bottom:10px;">
+        <label class="form-label" for="event-timer-phase-select">Run-of-Show Phase</label>
+        <select id="event-timer-phase-select" class="form-input" style="height:34px;font-size:12.5px;">
+          <option value="Load-In &amp; Setup">1 · Load-In &amp; Setup</option>
+          <option value="Soundcheck / Rehearsal">2 · Soundcheck / Rehearsal</option>
+          <option value="Doors &amp; Security Open">3 · Doors &amp; Security Open</option>
+          <option value="Show Live" selected>4 · Show Live</option>
+          <option value="Strike &amp; Load-Out">5 · Strike &amp; Load-Out</option>
+        </select>
+      </div>
+
+      <div id="event-timer-countdown-fields">
+        <div class="form-field" style="margin-bottom:10px;">
+          <label class="form-label">Quick Duration Presets</label>
+          <div class="od-timer-presets" id="event-timer-presets">
+            <button type="button" class="od-timer-preset-btn" data-minutes="30">30m</button>
+            <button type="button" class="od-timer-preset-btn" data-minutes="60">1h</button>
+            <button type="button" class="od-timer-preset-btn" data-minutes="120">2h</button>
+            <button type="button" class="od-timer-preset-btn" data-minutes="240">4h</button>
+            <button type="button" class="od-timer-preset-btn" data-minutes="480">8h</button>
+            <button type="button" class="od-timer-preset-btn" data-minutes="720">12h</button>
+          </div>
         </div>
-        <div class="form-field" style="margin:0;">
-          <label class="form-label" for="event-timer-mins-input">Minutes</label>
-          <input type="number" id="event-timer-mins-input" class="form-input" min="0" max="59" value="0" />
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+          <div class="form-field" style="margin:0;">
+            <label class="form-label" for="event-timer-hours-input">Hours</label>
+            <input type="number" id="event-timer-hours-input" class="form-input" min="0" max="240" value="4" />
+          </div>
+          <div class="form-field" style="margin:0;">
+            <label class="form-label" for="event-timer-mins-input">Minutes</label>
+            <input type="number" id="event-timer-mins-input" class="form-input" min="0" max="59" value="0" />
+          </div>
+        </div>
+
+        <div id="event-timer-live-extend-wrap" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-subtle);">
+          <div style="font-size:11px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Live Adjust (without stopping clock)</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="od-timer-ctrl-btn js-modal-timer-extend" data-delta="-15">-15m</button>
+            <button type="button" class="od-timer-ctrl-btn is-start js-modal-timer-extend" data-delta="15">+15m</button>
+            <button type="button" class="od-timer-ctrl-btn is-start js-modal-timer-extend" data-delta="30">+30m</button>
+            <button type="button" class="od-timer-ctrl-btn is-start js-modal-timer-extend" data-delta="60">+1h</button>
+          </div>
         </div>
       </div>
 
-      <div class="modal-actions" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;">
+      <div class="form-field" style="margin-bottom:12px;">
+        <label class="form-label" for="event-timer-note-input">Audit Note (optional)</label>
+        <input type="text" id="event-timer-note-input" class="form-input" maxlength="200" placeholder="e.g. Doors opened, VIP delay +30m, client wrap-up..." />
+      </div>
+
+      <div class="modal-actions" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;">
         <button type="button" class="btn btn-secondary-32-sm" id="event-timer-clear-btn" style="display:none;color:#830000;">Remove Timer</button>
         <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary-32" id="event-timer-save-idle-btn">⏱ Add Timer</button>
+          <button type="button" class="btn btn-secondary-32" id="event-timer-save-idle-btn">⏱ Save Ready</button>
           <button type="button" class="btn btn-primary-32" id="event-timer-save-start-btn" style="background:#2A835F;border-color:#2A835F;">▶ Start Now</button>
         </div>
       </div>
@@ -8152,7 +8191,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v58"></script>
+  <script src="app.js?v=20261217_v59"></script>
 </body>
 
 </html>

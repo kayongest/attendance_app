@@ -1783,15 +1783,15 @@ function getDefaultOverviewWidgetItems(): array
         [
             'parent_key' => '',
             'widget_key' => 'overview_dispatch_requests',
-            'label' => 'Dispatch Board — Completed & Pending (Master)',
+            'label' => 'Dispatch Board — Ongoing, Confirmed, Pending & Ended (Master)',
             'selector' => '#screen-overview #overview-dispatch-requests-card',
             'dom_id' => 'overview-dispatch-requests-card',
             'node_id' => '',
             'category' => 'dispatch',
-            'allowed_roles' => 'project_manager,event_coordinator,tech_lead,technical_lead,security_manager',
+            'allowed_roles' => 'admin,administrator,project_manager,event_coordinator,tech_lead,technical_lead,security_manager',
             'sort_order' => 13,
             'is_enabled' => 1,
-            'description' => 'Two-column Completed vs Pending dispatch board for Project Managers, Tech Leads, and Security Managers',
+            'description' => 'Four-stage Event Dispatch Board with Admin live timer controls and role-scoped visibility',
         ],
         [
             'parent_key' => '',
@@ -2094,7 +2094,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v30') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v31') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2210,7 +2210,31 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_board_v2', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261217_v30') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v30'")->execute();
+        // One-time migration: include admin/administrator on Event Dispatch Board so Admins can manage live event timers on Gate Dashboard
+        $migOwDispatchV3 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_dispatch_board_admin_v3' LIMIT 1");
+        $migOwDispatchV3->execute();
+        if ($forceReset || !$migOwDispatchV3->fetchColumn()) {
+            $curRowSt = $pdo->prepare("SELECT `allowed_roles` FROM `overview_widget_controls` WHERE `widget_key` = 'overview_dispatch_requests' LIMIT 1");
+            $curRowSt->execute();
+            $curRolesStr = trim((string) ($curRowSt->fetchColumn() ?: ''));
+            if (strtolower($curRolesStr) !== 'all') {
+                $existingRoles = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                $mergedRoles = array_values(array_unique(array_merge(
+                    $existingRoles,
+                    ['admin', 'administrator', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager']
+                )));
+                $pdo->prepare("
+                    UPDATE `overview_widget_controls`
+                    SET `allowed_roles` = ?,
+                        `label` = 'Dispatch Board — Ongoing, Confirmed, Pending & Ended (Master)',
+                        `description` = 'Four-stage Event Dispatch Board with Admin live timer controls and role-scoped visibility'
+                    WHERE `widget_key` = 'overview_dispatch_requests'
+                ")->execute([implode(',', $mergedRoles)]);
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_board_admin_v3', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261217_v31') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v31'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2686,8 +2710,8 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
             break;
 
         case 'save_event_timer':
-            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
-                return ['ok' => false, 'error' => 'Permission denied: Controlling event timers requires Project Manager, Technical Lead, Security Manager, or Administrator privileges.'];
+            if (!$isAdmin) {
+                return ['ok' => false, 'error' => 'Permission denied: Managing event timers currently requires Administrator privileges.'];
             }
             break;
 
@@ -4275,6 +4299,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
                     'call_time' => $evMeta ? $evMeta['call_time'] : '08:00',
                     'tech_lead' => $evMeta ? $evMeta['tech_lead'] : '',
                     'project_manager' => $evMeta ? $evMeta['project_manager'] : '',
+                    'event_timer' => ($evMeta && is_array($evMeta['assigned_roster']['event_timer'] ?? null)) ? $evMeta['assigned_roster']['event_timer'] : null,
                 ]);
             }
         }
@@ -13706,14 +13731,18 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         }
         $evIdIn = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
         $timerAction = strtolower(trim((string) ($_POST['timer_action'] ?? $jsonBody['timer_action'] ?? 'set')));
+        $timerModeIn = strtolower(trim((string) ($_POST['timer_mode'] ?? $jsonBody['timer_mode'] ?? '')));
         $durationMinIn = (int) ($_POST['duration_minutes'] ?? $jsonBody['duration_minutes'] ?? 0);
+        $deltaMinIn = (int) ($_POST['delta_minutes'] ?? $jsonBody['delta_minutes'] ?? 0);
+        $phaseIn = trim((string) ($_POST['phase'] ?? $jsonBody['phase'] ?? ''));
+        $noteIn = trim((string) ($_POST['note'] ?? $jsonBody['note'] ?? ''));
         $autoStart = ((string) ($_POST['auto_start'] ?? $jsonBody['auto_start'] ?? '0')) === '1';
 
         if ($evIdIn === '') {
             echo json_encode(['ok' => false, 'error' => 'event_id is required.']);
             exit;
         }
-        if (!in_array($timerAction, ['set', 'start', 'pause', 'stop', 'clear'], true)) {
+        if (!in_array($timerAction, ['set', 'start', 'pause', 'extend', 'set_phase', 'stop', 'clear'], true)) {
             echo json_encode(['ok' => false, 'error' => 'Invalid timer_action.']);
             exit;
         }
@@ -13727,7 +13756,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         );
         $realEventId = (string) $evRow['id'];
         $evTitle = (string) ($evRow['title'] ?? ('Event #' . $realEventId));
-        $actorName = trim((string) ($caller['full_name'] ?? '')) ?: trim((string) ($caller['username'] ?? 'Supervisor'));
+        $actorName = trim((string) ($caller['full_name'] ?? '')) ?: trim((string) ($caller['username'] ?? 'Administrator'));
 
         $rosterArr = json_decode((string) ($evRow['assigned_roster_json'] ?? ''), true);
         if (!is_array($rosterArr)) {
@@ -13743,11 +13772,18 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         $nowMs = (int) round(microtime(true) * 1000);
         $existingTimer = is_array($rosterArr['event_timer'] ?? null) ? $rosterArr['event_timer'] : null;
-        $curDurationMin = max(1, min(14400, $durationMinIn > 0 ? $durationMinIn : (int) ($existingTimer['duration_minutes'] ?? 480)));
+        $curMode = in_array($timerModeIn, ['countdown', 'stopwatch'], true)
+            ? $timerModeIn
+            : (in_array((string) ($existingTimer['mode'] ?? ''), ['countdown', 'stopwatch'], true) ? (string) $existingTimer['mode'] : 'countdown');
+        $curDurationMin = max(1, min(14400, $durationMinIn > 0 ? $durationMinIn : (int) ($existingTimer['duration_minutes'] ?? 240)));
+        $curPhase = $phaseIn !== '' ? substr($phaseIn, 0, 64) : (string) ($existingTimer['phase'] ?? 'Show Live');
+        $curLaps = is_array($existingTimer['laps'] ?? null) ? array_values($existingTimer['laps']) : [];
         $curAccumMs = max(0, (int) ($existingTimer['accumulated_ms'] ?? 0));
-        if ($existingTimer && ($existingTimer['status'] ?? '') === 'running' && !empty($existingTimer['started_at_ms'])) {
+        $wasRunning = ($existingTimer && ($existingTimer['status'] ?? '') === 'running' && !empty($existingTimer['started_at_ms']));
+        if ($wasRunning) {
             $curAccumMs += max(0, $nowMs - (int) $existingTimer['started_at_ms']);
         }
+        $cleanNote = substr($noteIn, 0, 255);
 
         $logSummary = '';
         $toastMsg = '';
@@ -13756,72 +13792,145 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $logSummary = "{$actorName} cleared manual event timer for {$evTitle}";
             $toastMsg = "Timer cleared for {$evTitle}.";
         } elseif ($timerAction === 'set') {
-            if ($autoStart) {
-                $rosterArr['event_timer'] = [
-                    'status' => 'running',
-                    'duration_minutes' => $curDurationMin,
-                    'started_at_ms' => $nowMs,
-                    'accumulated_ms' => 0,
-                    'stopped_at_ms' => null,
-                    'updated_by' => (int) ($caller['id'] ?? 1),
-                    'updated_by_name' => $actorName,
-                    'updated_at' => date('Y-m-d H:i:s'),
-                ];
-                $logSummary = "{$actorName} added and started a {$curDurationMin}m timer for {$evTitle}";
-                $toastMsg = "Timer started for {$evTitle} — now Ongoing.";
-            } else {
-                $rosterArr['event_timer'] = [
-                    'status' => 'idle',
-                    'duration_minutes' => $curDurationMin,
-                    'started_at_ms' => null,
-                    'accumulated_ms' => 0,
-                    'stopped_at_ms' => null,
-                    'updated_by' => (int) ($caller['id'] ?? 1),
-                    'updated_by_name' => $actorName,
-                    'updated_at' => date('Y-m-d H:i:s'),
-                ];
-                $logSummary = "{$actorName} configured a {$curDurationMin}m timer for {$evTitle}";
-                $toastMsg = "Timer added for {$evTitle} — ready to start.";
-            }
-        } elseif ($timerAction === 'start') {
-            $resumeAccum = ($existingTimer && ($existingTimer['status'] ?? '') === 'paused') ? $curAccumMs : 0;
+            $lapsInit = $autoStart ? [['phase' => $curPhase, 'at_ms' => $nowMs, 'elapsed_ms' => 0, 'by' => $actorName]] : $curLaps;
             $rosterArr['event_timer'] = [
-                'status' => 'running',
+                'status' => $autoStart ? 'running' : 'idle',
+                'mode' => $curMode,
                 'duration_minutes' => $curDurationMin,
-                'started_at_ms' => $nowMs,
-                'accumulated_ms' => $resumeAccum,
+                'phase' => $curPhase,
+                'laps' => $lapsInit,
+                'started_at_ms' => $autoStart ? $nowMs : null,
+                'accumulated_ms' => 0,
                 'stopped_at_ms' => null,
+                'note' => $cleanNote,
+                'started_by' => $autoStart ? (int) ($caller['id'] ?? 1) : ($existingTimer['started_by'] ?? null),
+                'started_by_name' => $autoStart ? $actorName : (string) ($existingTimer['started_by_name'] ?? ''),
                 'updated_by' => (int) ($caller['id'] ?? 1),
                 'updated_by_name' => $actorName,
                 'updated_at' => date('Y-m-d H:i:s'),
             ];
-            $logSummary = "{$actorName} started live timer for {$evTitle} ({$curDurationMin}m)";
+            $modeLabel = $curMode === 'stopwatch' ? 'Stopwatch' : "{$curDurationMin}m Countdown";
+            $logSummary = $autoStart
+                ? "{$actorName} started {$modeLabel} timer ({$curPhase}) for {$evTitle}" . ($cleanNote !== '' ? " — {$cleanNote}" : '')
+                : "{$actorName} configured {$modeLabel} timer ({$curPhase}) for {$evTitle}";
+            $toastMsg = $autoStart
+                ? "Live {$modeLabel} started for {$evTitle} ({$curPhase})."
+                : "{$modeLabel} timer added for {$evTitle} — ready to start.";
+        } elseif ($timerAction === 'start') {
+            $resumeAccum = ($existingTimer && ($existingTimer['status'] ?? '') === 'paused') ? $curAccumMs : 0;
+            if ($resumeAccum === 0) {
+                $curLaps = [['phase' => $curPhase, 'at_ms' => $nowMs, 'elapsed_ms' => 0, 'by' => $actorName]];
+            }
+            $rosterArr['event_timer'] = [
+                'status' => 'running',
+                'mode' => $curMode,
+                'duration_minutes' => $curDurationMin,
+                'phase' => $curPhase,
+                'laps' => $curLaps,
+                'started_at_ms' => $nowMs,
+                'accumulated_ms' => $resumeAccum,
+                'stopped_at_ms' => null,
+                'note' => $cleanNote !== '' ? $cleanNote : (string) ($existingTimer['note'] ?? ''),
+                'started_by' => (int) ($caller['id'] ?? 1),
+                'started_by_name' => $actorName,
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $logSummary = "{$actorName} " . ($resumeAccum > 0 ? 'resumed' : 'started') . " live timer ({$curPhase}) for {$evTitle}";
             $toastMsg = ($resumeAccum > 0 ? "Timer resumed" : "Timer started") . " for {$evTitle} — now Ongoing.";
         } elseif ($timerAction === 'pause') {
             $rosterArr['event_timer'] = [
                 'status' => 'paused',
+                'mode' => $curMode,
                 'duration_minutes' => $curDurationMin,
+                'phase' => $curPhase,
+                'laps' => $curLaps,
                 'started_at_ms' => null,
                 'accumulated_ms' => $curAccumMs,
                 'stopped_at_ms' => null,
+                'note' => $cleanNote !== '' ? $cleanNote : (string) ($existingTimer['note'] ?? ''),
+                'started_by' => $existingTimer['started_by'] ?? (int) ($caller['id'] ?? 1),
+                'started_by_name' => (string) ($existingTimer['started_by_name'] ?? $actorName),
                 'updated_by' => (int) ($caller['id'] ?? 1),
                 'updated_by_name' => $actorName,
                 'updated_at' => date('Y-m-d H:i:s'),
             ];
-            $logSummary = "{$actorName} paused live timer for {$evTitle}";
+            $logSummary = "{$actorName} paused live timer for {$evTitle}" . ($cleanNote !== '' ? " — {$cleanNote}" : '');
             $toastMsg = "Timer paused for {$evTitle}.";
+        } elseif ($timerAction === 'extend') {
+            $delta = $deltaMinIn !== 0 ? $deltaMinIn : 15;
+            $nextDurationMin = max(5, min(14400, (int) ($existingTimer['duration_minutes'] ?? $curDurationMin) + $delta));
+            $nextStatus = $existingTimer ? (string) ($existingTimer['status'] ?? 'running') : 'running';
+            if (!in_array($nextStatus, ['running', 'paused', 'idle'], true)) {
+                $nextStatus = 'running';
+            }
+            $rosterArr['event_timer'] = [
+                'status' => $nextStatus,
+                'mode' => 'countdown',
+                'duration_minutes' => $nextDurationMin,
+                'phase' => $curPhase,
+                'laps' => $curLaps,
+                'started_at_ms' => $nextStatus === 'running' ? $nowMs : null,
+                'accumulated_ms' => $curAccumMs,
+                'stopped_at_ms' => null,
+                'note' => $cleanNote !== '' ? $cleanNote : (string) ($existingTimer['note'] ?? ''),
+                'started_by' => $existingTimer['started_by'] ?? (int) ($caller['id'] ?? 1),
+                'started_by_name' => (string) ($existingTimer['started_by_name'] ?? $actorName),
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $signStr = $delta > 0 ? "+{$delta}m" : "{$delta}m";
+            $logSummary = "{$actorName} adjusted {$evTitle} timer by {$signStr} (now {$nextDurationMin}m)" . ($cleanNote !== '' ? " — {$cleanNote}" : '');
+            $toastMsg = "Timer adjusted by {$signStr} for {$evTitle}.";
+        } elseif ($timerAction === 'set_phase') {
+            $curLaps[] = [
+                'phase' => $curPhase,
+                'at_ms' => $nowMs,
+                'elapsed_ms' => $curAccumMs,
+                'by' => $actorName,
+            ];
+            if (count($curLaps) > 25) {
+                $curLaps = array_slice($curLaps, -25);
+            }
+            $nextStatus = $existingTimer ? (string) ($existingTimer['status'] ?? 'running') : 'running';
+            $rosterArr['event_timer'] = [
+                'status' => $nextStatus,
+                'mode' => $curMode,
+                'duration_minutes' => $curDurationMin,
+                'phase' => $curPhase,
+                'laps' => $curLaps,
+                'started_at_ms' => $nextStatus === 'running' ? $nowMs : null,
+                'accumulated_ms' => $curAccumMs,
+                'stopped_at_ms' => $existingTimer['stopped_at_ms'] ?? null,
+                'note' => $cleanNote !== '' ? $cleanNote : (string) ($existingTimer['note'] ?? ''),
+                'started_by' => $existingTimer['started_by'] ?? (int) ($caller['id'] ?? 1),
+                'started_by_name' => (string) ($existingTimer['started_by_name'] ?? $actorName),
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $logSummary = "{$actorName} switched {$evTitle} phase to {$curPhase}";
+            $toastMsg = "Phase updated to {$curPhase} for {$evTitle}.";
         } elseif ($timerAction === 'stop') {
             $rosterArr['event_timer'] = [
                 'status' => 'stopped',
+                'mode' => $curMode,
                 'duration_minutes' => $curDurationMin,
+                'phase' => $curPhase,
+                'laps' => $curLaps,
                 'started_at_ms' => null,
                 'accumulated_ms' => $curAccumMs,
                 'stopped_at_ms' => $nowMs,
+                'note' => $cleanNote !== '' ? $cleanNote : (string) ($existingTimer['note'] ?? ''),
+                'started_by' => $existingTimer['started_by'] ?? (int) ($caller['id'] ?? 1),
+                'started_by_name' => (string) ($existingTimer['started_by_name'] ?? $actorName),
                 'updated_by' => (int) ($caller['id'] ?? 1),
                 'updated_by_name' => $actorName,
                 'updated_at' => date('Y-m-d H:i:s'),
             ];
-            $logSummary = "{$actorName} stopped live timer for {$evTitle} — marked Ended";
+            $logSummary = "{$actorName} stopped live timer for {$evTitle} — marked Ended" . ($cleanNote !== '' ? " — {$cleanNote}" : '');
             $toastMsg = "Timer stopped for {$evTitle} — moved to Ended.";
         }
 
@@ -13832,7 +13941,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $pdo,
             $realEventId,
             (int) ($caller['id'] ?? 1),
-            (string) ($caller['role'] ?? 'tech_lead'),
+            (string) ($caller['role'] ?? 'admin'),
             'event_timer_' . $timerAction,
             $logSummary,
             ['timer_action' => $timerAction, 'event_timer' => $rosterArr['event_timer'] ?? null]
