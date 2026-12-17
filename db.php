@@ -2278,7 +2278,10 @@ function recalculateEventDispatchStatus(PDO $pdo, string $eventId): string
         $supportReady = true;
         if ($hasSupportScope) {
             $smGateOk = !$hasSecMgr || $isSmApproved;
-            $supportCountOk = ($supportNeed > 0) ? ($supportConfirmedCount >= $supportNeed) : ($supportRowCount > 0 || $isSmApproved);
+            $hasConfirmedSupportRoster = ($supportConfirmedCount > 0 && !$hasPendingOrDeclinedSupport);
+            $supportCountOk = ($supportNeed > 0)
+                ? ($supportConfirmedCount >= $supportNeed || ($isSmApproved && $hasConfirmedSupportRoster))
+                : ($supportRowCount > 0 || $isSmApproved);
             $supportReady = $smGateOk && ($pendingSupReqs === 0) && !$hasPendingOrDeclinedSupport && $supportCountOk;
         }
 

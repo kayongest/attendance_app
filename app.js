@@ -11960,13 +11960,15 @@
 
     // Tier 4 (Security Manager & Support Staff) — PARALLEL track unlocked right after Tier 1 creation!
     const tier4Unlocked = true;
+    const hasConfirmedSupportRoster = supportConfirmedCount > 0 && supportAllConfirmed;
+    const isPartialSupportConfirm = Boolean(supportReqNeed > 0 && hasConfirmedSupportRoster && supportConfirmedCount < supportReqNeed);
     let tier4Approved = false;
     if (dispatchStatusRaw === 'ready' || !hasAnySupportScope) {
       tier4Approved = true;
     } else {
       const smGateOk = !hasSecurityManager || isSmApproved;
       const countOk = supportReqNeed > 0
-        ? supportConfirmedCount >= supportReqNeed
+        ? (supportConfirmedCount >= supportReqNeed || (isSmApproved && hasConfirmedSupportRoster))
         : (supportList.length > 0 ? supportAllConfirmed : isSmApproved);
       tier4Approved = smGateOk && pendingSupportCount === 0 && countOk && supportDeclinedCount === 0;
     }
@@ -12012,6 +12014,8 @@
         supportDeclinedCount,
         supportTotal: supportList.length,
         hasAnySupportScope,
+        hasConfirmedSupportRoster,
+        isPartialSupportConfirm,
       },
     };
   }
@@ -12521,7 +12525,7 @@
     }
   }
 
-  async function assignEventSupportStaff(eventId, userIds = [], note = '', allowEmpty = false) {
+  async function assignEventSupportStaff(eventId, userIds = [], note = '', allowEmpty = false, noteProvided = false) {
     const cleanIds = Array.from(new Set((userIds || []).map(Number).filter((n) => n > 0)));
     isDispatchSaveInFlight = true;
     cancelPendingBootstrapPoll();
@@ -12534,6 +12538,7 @@
           event_id: String(eventId),
           user_ids: cleanIds,
           note: String(note || '').trim(),
+          note_provided: noteProvided ? '1' : '0',
           allow_empty: allowEmpty ? '1' : '0',
         }),
       });
@@ -12548,6 +12553,11 @@
       };
       cancelPendingBootstrapPoll();
       applyBootstrapPayload(data, true);
+      if (state.activeScreen === 'dispatch-flow' || (state.activeScreen === 'settings' && state.settingsTab === 'dispatch')) {
+        state.selectedDispatchTier = 'tier4_support';
+        state.dispatchTierUserPinned = true;
+        renderDispatchViews();
+      }
       showToast(data.message || 'Support Staff deployment confirmed.', 'success');
       return data;
     } finally {
@@ -14497,7 +14507,7 @@
       } else if (ts.tier4_support?.approved && !ts.site_ops?.unlocked) {
         tone = 'wait';
         badge = 'Support Done';
-        message = `Support Track complete (${m.supportConfirmedCount || 0} confirmed) · Waiting on Technical Track (${ctx.tlName}) to unlock Gate Ready.`;
+        message = `Support Track complete (${m.supportConfirmedCount || 0}${m.supportReqNeed > 0 ? `/${m.supportReqNeed}` : ''} confirmed) · Waiting on Technical Track (${ctx.tlName}) to unlock Gate Ready.`;
       } else {
         tone = 'ok';
         badge = 'Gate Ready';
@@ -15010,12 +15020,28 @@
           const savedMeta = (state.lastSavedSupportRoster && String(state.lastSavedSupportRoster.eventId) === evId)
             ? state.lastSavedSupportRoster
             : null;
+          const isTier4Confirmed = Boolean(ts.tier4_support?.approved && tsMetrics.supportConfirmedCount > 0);
+          const rosterMeta = activeEv?.assigned_roster || {};
+          const confirmedByName = String(rosterMeta.support_roster_confirmed_by_name || activeEv?.security_manager_approved_by_name || ctx.smName || 'Security Manager').trim();
+          const confirmedAtRaw = String(rosterMeta.support_roster_confirmed_at || activeEv?.security_manager_approved_at || '').trim();
+          const confirmedAtLabel = savedMeta
+            ? savedMeta.savedAt
+            : (confirmedAtRaw ? formatRequestDateTime(confirmedAtRaw) : '');
           const initialSavePillHtml = savedMeta
-            ? `<span class="status-badge status-badge-green-sm js-df-sm-save-state">✓ Saved at ${escapeHtml(savedMeta.savedAt)}</span>`
-            : `<span class="status-badge status-badge-amber-sm js-df-sm-save-state" style="display:none;">Unsaved changes</span>`;
-          const poolShortfallHtml = (supReqNeed > 0 && supportPool.length < supReqNeed)
-            ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Only <strong>${supportPool.length}</strong> eligible Support Staff exist in Users &amp; Roles (target: <strong>${supReqNeed}</strong>). Saved selections are stored immediately; add more Support Staff or adjust the event target to mark Tier 4 complete.</div>`
+            ? `<span class="status-badge status-badge-green-sm js-df-sm-save-state">✓ Confirmed at ${escapeHtml(savedMeta.savedAt)}</span>`
+            : (isTier4Confirmed
+              ? `<span class="status-badge status-badge-green-sm js-df-sm-save-state">✓ Deployment Confirmed</span>`
+              : `<span class="status-badge status-badge-amber-sm js-df-sm-save-state" style="display:none;">Unsaved changes</span>`);
+          const confirmedBannerHtml = isTier4Confirmed
+            ? `<div class="df-support-confirmed-banner">
+                <strong>✓ Support Deployment Confirmed (${tsMetrics.supportConfirmedCount}${supReqNeed > 0 ? `/${supReqNeed}` : ''})</strong>
+                <span>Confirmed by ${escapeHtml(confirmedByName)}${confirmedAtLabel ? ` · ${escapeHtml(confirmedAtLabel)}` : ''}${tsMetrics.isPartialSupportConfirm ? ` · Target was ${supReqNeed}; you can add or update staff below anytime.` : ''}</span>
+              </div>`
             : '';
+          const poolShortfallHtml = (supReqNeed > 0 && supportPool.length < supReqNeed && !isTier4Confirmed)
+            ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Only <strong>${supportPool.length}</strong> eligible Support Staff exist in Users &amp; Roles (requested target: <strong>${supReqNeed}</strong>). Select the staff to deploy and click <strong>Confirm Deployed Support Staff</strong> to confirm Tier 4.</div>`
+            : '';
+          const confirmBtnDefaultLabel = isTier4Confirmed ? '✓ Update Deployed Support Staff' : '✓ Confirm Deployed Support Staff';
           workspaceBodyHtml = `
             <div class="df-command-extras">
               ${activeEvDisabledBanner}
@@ -15023,7 +15049,8 @@
                 Requested by <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Security Manager: <strong>${escapeHtml(ctx.smName)}</strong> · Confirmed: <strong>${tsMetrics.supportConfirmedCount || 0}${supReqNeed > 0 ? `/${supReqNeed}` : `/${tsMetrics.supportTotal || 0}`}</strong>
               </div>
               ${supNotes ? `<div class="df-brief-callout"><strong>Support / Security Brief:</strong> ${escapeHtml(supNotes)}</div>` : ''}
-              <div class="df-support-deploy-box" data-event-id="${escapeHtml(evId)}" data-saved-ids="${escapeHtml(savedVisibleIds)}" data-saved-note="${escapeHtml(savedNoteVal)}">
+              ${confirmedBannerHtml}
+              <div class="df-support-deploy-box${isTier4Confirmed ? ' is-confirmed' : ''}" data-event-id="${escapeHtml(evId)}" data-saved-ids="${escapeHtml(savedVisibleIds)}" data-saved-note="${escapeHtml(savedNoteVal)}" data-tier4-confirmed="${isTier4Confirmed ? '1' : '0'}">
                 <div class="df-support-deploy-head">
                   <span style="font-size:12px;font-weight:700;color:var(--text-primary);">Select &amp; Confirm Support Staff to Deploy</span>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -15052,7 +15079,7 @@
                 </div>
                 <div class="df-inline-submit-row" style="margin-top:8px;">
                   <input type="text" class="form-input js-df-sm-deploy-note" value="${escapeHtml(activeEv?.security_manager_approval_note || '')}" placeholder="Deployment note (e.g. Gate A perimeter & loading bay)..." />
-                  <button type="button" class="btn btn-primary-32 js-df-confirm-support-roster-btn">✓ Confirm Deployed Support Staff</button>
+                  <button type="button" class="btn btn-primary-32 js-df-confirm-support-roster-btn">${confirmBtnDefaultLabel}</button>
                 </div>
                 ${poolShortfallHtml}
               </div>
@@ -15305,25 +15332,37 @@
         if (badge) badge.textContent = `${cnt}${supReqNeed > 0 ? ` / ${supReqNeed} target` : ' selected'}`;
         const box = inspectorEl.querySelector('.df-support-deploy-box');
         const savePill = inspectorEl.querySelector('.js-df-sm-save-state');
+        const confirmBtn = inspectorEl.querySelector('.js-df-confirm-support-roster-btn');
         if (box && savePill) {
           const curIds = checkedEls.map((el) => Number(el.value)).filter((n) => n > 0).sort((a, b) => a - b).join(',');
           const savedIds = String(box.getAttribute('data-saved-ids') || '');
           const curNote = String(box.querySelector('.js-df-sm-deploy-note')?.value || '').trim();
           const savedNote = String(box.getAttribute('data-saved-note') || '').trim();
+          const isConfirmedBox = box.getAttribute('data-tier4-confirmed') === '1';
           if (curIds !== savedIds || curNote !== savedNote) {
             savePill.className = 'status-badge status-badge-amber-sm js-df-sm-save-state';
             savePill.textContent = 'Unsaved changes';
             savePill.style.display = '';
+            if (confirmBtn && !confirmBtn.disabled) {
+              confirmBtn.textContent = '✓ Confirm Deployed Support Staff';
+            }
           } else {
             const savedMeta = (state.lastSavedSupportRoster && String(state.lastSavedSupportRoster.eventId) === evId)
               ? state.lastSavedSupportRoster
               : null;
             if (savedMeta) {
               savePill.className = 'status-badge status-badge-green-sm js-df-sm-save-state';
-              savePill.textContent = `✓ Saved at ${savedMeta.savedAt}`;
+              savePill.textContent = `✓ Confirmed at ${savedMeta.savedAt}`;
+              savePill.style.display = '';
+            } else if (isConfirmedBox) {
+              savePill.className = 'status-badge status-badge-green-sm js-df-sm-save-state';
+              savePill.textContent = '✓ Deployment Confirmed';
               savePill.style.display = '';
             } else {
               savePill.style.display = 'none';
+            }
+            if (confirmBtn && !confirmBtn.disabled) {
+              confirmBtn.textContent = isConfirmedBox ? '✓ Update Deployed Support Staff' : '✓ Confirm Deployed Support Staff';
             }
           }
         }
@@ -15351,14 +15390,15 @@
           return;
         }
         const note = (inspectorEl.querySelector('.js-df-sm-deploy-note')?.value || '').trim();
+        const prevBtnLabel = btn.textContent || '✓ Confirm Deployed Support Staff';
         btn.disabled = true;
         btn.textContent = 'Confirming...';
         try {
-          await assignEventSupportStaff(evId, selectedIds, note, false);
+          await assignEventSupportStaff(evId, selectedIds, note, false, true);
         } catch (err) {
           showToast(err.message || 'Failed to confirm deployed Support Staff.', 'error');
           btn.disabled = false;
-          btn.textContent = '✓ Confirm Deployed Support Staff';
+          btn.textContent = prevBtnLabel;
         }
       });
 
@@ -15923,14 +15963,15 @@
         return;
       }
       const note = (deck.querySelector('.js-dp-sm-deploy-note')?.value || '').trim();
+      const prevBtnLabel = btn.textContent || '✓ Confirm Deployed Support Staff';
       btn.disabled = true;
       btn.textContent = 'Confirming...';
       try {
-        await assignEventSupportStaff(evId, selectedIds, note, false);
+        await assignEventSupportStaff(evId, selectedIds, note, false, true);
       } catch (err) {
         showToast(err.message || 'Failed to confirm deployed Support Staff.', 'error');
         btn.disabled = false;
-        btn.textContent = '✓ Confirm Deployed Support Staff';
+        btn.textContent = prevBtnLabel;
       }
     });
 

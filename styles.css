@@ -11262,6 +11262,41 @@ html[data-reduced-motion="1"] *::after {
   background: var(--bg-card);
 }
 
+.df-support-deploy-box.is-confirmed {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.df-support-confirmed-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.08);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.df-support-confirmed-banner strong {
+  color: #047857;
+  font-size: 12px;
+}
+
+.df-support-confirmed-banner span {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+[data-theme="dark"] .df-support-confirmed-banner {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.34);
+}
+
+[data-theme="dark"] .df-support-confirmed-banner strong {
+  color: #34d399;
+}
+
 .df-support-checklist {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));

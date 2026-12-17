@@ -6891,13 +6891,21 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                         foreach (['Video', 'Sound', 'Lighting', 'Electrical', 'Rigging', 'Interpretation'] as $dk) {
                             $normDeptsKeep[$dk] = array_values(array_unique(array_filter(array_map('intval', (array) ($assignedRosterIn['departments'][$dk] ?? [])))));
                         }
-                        $assignedRosterJson = json_encode([
+                        $preservedRosterPayload = [
                             'project_manager' => trim((string) ($assignedRosterIn['project_manager'] ?? $effPmVal)),
                             'tech_lead' => trim((string) ($assignedRosterIn['tech_lead'] ?? ($techLead !== '' ? $techLead : $oldTechLead))),
                             'security_manager' => $effSecurityManager,
                             'departments' => $normDeptsKeep,
                             'support_staff' => $existingSupportPool,
-                        ]);
+                        ];
+                        if (is_array($existingRosterDec)) {
+                            foreach (['support_roster_confirmed', 'support_roster_confirmed_at', 'support_roster_confirmed_by', 'support_roster_confirmed_by_name'] as $rk) {
+                                if (array_key_exists($rk, $existingRosterDec)) {
+                                    $preservedRosterPayload[$rk] = $existingRosterDec[$rk];
+                                }
+                            }
+                        }
+                        $assignedRosterJson = json_encode($preservedRosterPayload);
                     }
                 }
             } elseif ($hasRosterIn && is_array($assignedRosterIn) && !$hasSmIn && $effSecurityManager !== '') {
@@ -13251,6 +13259,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $autoConfirmSupport = in_array($callerRoleFulfill, ['security_manager', 'admin', 'administrator', 'manager'], true);
 
         $rosterArr['support_staff'] = array_values(array_unique(array_merge(array_map('intval', (array) ($rosterArr['support_staff'] ?? [])), $uIds)));
+        if ($autoConfirmSupport && !empty($uIds)) {
+            $fulfillName = trim((string) ($caller['full_name'] ?? '')) ?: trim((string) ($caller['username'] ?? 'Security Manager'));
+            $rosterArr['support_roster_confirmed'] = true;
+            $rosterArr['support_roster_confirmed_at'] = date('Y-m-d H:i:s');
+            $rosterArr['support_roster_confirmed_by'] = (int) ($caller['id'] ?? 1);
+            $rosterArr['support_roster_confirmed_by_name'] = $fulfillName;
+        }
         $flatTechs = json_decode((string) ($evRow['assigned_technician'] ?? '[]'), true) ?: [];
         $flatTechs = array_values(array_unique(array_merge(array_map('intval', (array) $flatTechs), $uIds)));
 
@@ -13511,6 +13526,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             exit;
         }
         $evIdIn = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
+        $noteProvided = ((string) ($_POST['note_provided'] ?? $jsonBody['note_provided'] ?? '0')) === '1';
         $noteIn = trim((string) ($_POST['note'] ?? $jsonBody['note'] ?? ''));
         $allowEmpty = ((string) ($_POST['allow_empty'] ?? $jsonBody['allow_empty'] ?? '0')) === '1';
         $uIdsRaw = $_POST['user_ids'] ?? $jsonBody['user_ids'] ?? [];
@@ -13575,6 +13591,18 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         }
         $rosterArr['security_manager'] = $updSm;
         $rosterArr['support_staff'] = $uIds;
+        $confirmedAtStr = date('Y-m-d H:i:s');
+        if (!empty($uIds)) {
+            $rosterArr['support_roster_confirmed'] = true;
+            $rosterArr['support_roster_confirmed_at'] = $confirmedAtStr;
+            $rosterArr['support_roster_confirmed_by'] = (int) ($caller['id'] ?? 1);
+            $rosterArr['support_roster_confirmed_by_name'] = $approverName;
+        } else {
+            $rosterArr['support_roster_confirmed'] = false;
+            $rosterArr['support_roster_confirmed_at'] = null;
+            $rosterArr['support_roster_confirmed_by'] = null;
+            $rosterArr['support_roster_confirmed_by_name'] = '';
+        }
 
         // Collect all technical (non-Support Staff) user IDs to keep flat assigned_technician union accurate
         $techBranchIds = [];
@@ -13595,21 +13623,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $techBranchIds = array_values(array_unique($techBranchIds));
         $flatUnionIds = array_values(array_unique(array_merge($techBranchIds, $uIds)));
 
+        $cleanNote = substr($noteIn, 0, 255);
+        $shouldUpdateNote = $noteProvided || $cleanNote !== '';
         $pdo->prepare("
             UPDATE `events`
             SET `security_manager` = ?,
                 `security_manager_approved` = 1,
                 `security_manager_approved_by` = COALESCE(`security_manager_approved_by`, ?),
                 `security_manager_approved_at` = COALESCE(`security_manager_approved_at`, NOW()),
-                `security_manager_approval_note` = CASE WHEN ? != '' THEN ? ELSE `security_manager_approval_note` END,
+                `security_manager_approval_note` = CASE WHEN ? = 1 THEN ? ELSE `security_manager_approval_note` END,
                 `assigned_roster_json` = ?,
                 `assigned_technician` = ?
             WHERE `id` = ?
         ")->execute([
             $updSm,
             (int) ($caller['id'] ?? 1),
-            $noteIn !== '' ? substr($noteIn, 0, 255) : '',
-            $noteIn !== '' ? substr($noteIn, 0, 255) : '',
+            $shouldUpdateNote ? 1 : 0,
+            $cleanNote !== '' ? $cleanNote : null,
             json_encode($rosterArr),
             json_encode($flatUnionIds),
             $realEventId,
