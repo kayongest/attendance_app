@@ -2355,15 +2355,91 @@
       return `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`;
     };
 
+    const formatDurationLabelShort = (minutes) => {
+      const mTotal = Math.max(1, Number(minutes || 0));
+      const h = Math.floor(mTotal / 60);
+      const m = mTotal % 60;
+      if (h > 0 && m > 0) return `${h}h ${m}m`;
+      if (h > 0) return `${h}h`;
+      return `${m}m`;
+    };
+
     const nowMs = Date.now();
     const computeEventLifecycle = (ev) => {
+      const manualTimer = (ev && ev.assigned_roster && typeof ev.assigned_roster.event_timer === 'object')
+        ? ev.assigned_roster.event_timer
+        : null;
+      const manualStatus = manualTimer ? String(manualTimer.status || '').toLowerCase() : '';
+      const manualDurMin = manualTimer ? Math.max(1, Number(manualTimer.duration_minutes || 480)) : 0;
+      const manualTotalMs = manualDurMin * 60000;
+
+      if (manualTimer && (manualStatus === 'running' || manualStatus === 'paused')) {
+        const accumMs = Math.max(0, Number(manualTimer.accumulated_ms || 0));
+        const startedAtMs = Number(manualTimer.started_at_ms || nowMs);
+        const elapsedMs = manualStatus === 'running'
+          ? accumMs + Math.max(0, nowMs - startedAtMs)
+          : accumMs;
+        const remainingMs = Math.max(0, manualTotalMs - elapsedMs);
+        const pct = Math.max(1, Math.min(100, Math.round((elapsedMs / Math.max(1, manualTotalMs)) * 100)));
+        const effStartMs = nowMs - elapsedMs;
+        const effEndMs = effStartMs + manualTotalMs;
+        return {
+          stage: 'ongoing',
+          isManual: true,
+          timerStatus: manualStatus,
+          isPaused: manualStatus === 'paused',
+          durationMinutes: manualDurMin,
+          startMs: effStartMs,
+          endMs: effEndMs,
+          totalMs: manualTotalMs,
+          pct,
+          elapsedMs,
+          remainingMs,
+          startsInMs: 0,
+          overtime: elapsedMs >= manualTotalMs,
+        };
+      }
+
+      if (manualTimer && manualStatus === 'stopped') {
+        const accumMs = Math.max(0, Number(manualTimer.accumulated_ms || 0));
+        return {
+          stage: 'ended',
+          isManual: true,
+          timerStatus: 'stopped',
+          isPaused: false,
+          durationMinutes: manualDurMin,
+          startMs: 0,
+          endMs: Number(manualTimer.stopped_at_ms || nowMs),
+          totalMs: manualTotalMs,
+          pct: 100,
+          elapsedMs: accumMs,
+          remainingMs: 0,
+          startsInMs: 0,
+          overtime: false,
+        };
+      }
+
       const sIso = ev.start_date || ev.date || '';
       const eIso = ev.end_date || sIso;
       const callTime = (ev.call_time || '08:00').slice(0, 5);
       const startMs = parseLocalEventDateTime(sIso, callTime, false);
       let endMs = parseLocalEventDateTime(eIso, '23:59', true);
       if (startMs === null || endMs === null) {
-        return { stage: 'upcoming', startMs: 0, endMs: 0, pct: 0, elapsedMs: 0, remainingMs: 0, startsInMs: 0 };
+        return {
+          stage: 'upcoming',
+          isManual: Boolean(manualTimer),
+          timerStatus: manualStatus || 'none',
+          isPaused: false,
+          durationMinutes: manualDurMin,
+          startMs: 0,
+          endMs: 0,
+          totalMs: manualTotalMs,
+          pct: 0,
+          elapsedMs: 0,
+          remainingMs: 0,
+          startsInMs: 0,
+          overtime: false,
+        };
       }
       if (endMs <= startMs) {
         endMs = startMs + 10 * 3600 * 1000;
@@ -2373,12 +2449,54 @@
         const elapsedMs = Math.max(0, nowMs - startMs);
         const remainingMs = Math.max(0, endMs - nowMs);
         const pct = Math.max(1, Math.min(99, Math.round((elapsedMs / total) * 100)));
-        return { stage: 'ongoing', startMs, endMs, pct, elapsedMs, remainingMs, startsInMs: 0 };
+        return {
+          stage: 'ongoing',
+          isManual: false,
+          timerStatus: 'auto_running',
+          isPaused: false,
+          durationMinutes: Math.round(total / 60000),
+          startMs,
+          endMs,
+          totalMs: total,
+          pct,
+          elapsedMs,
+          remainingMs,
+          startsInMs: 0,
+          overtime: false,
+        };
       }
       if (nowMs > endMs) {
-        return { stage: 'ended', startMs, endMs, pct: 100, elapsedMs: endMs - startMs, remainingMs: 0, startsInMs: 0 };
+        return {
+          stage: 'ended',
+          isManual: Boolean(manualTimer),
+          timerStatus: manualStatus || 'none',
+          isPaused: false,
+          durationMinutes: manualDurMin,
+          startMs,
+          endMs,
+          totalMs: manualTotalMs || (endMs - startMs),
+          pct: 100,
+          elapsedMs: endMs - startMs,
+          remainingMs: 0,
+          startsInMs: 0,
+          overtime: false,
+        };
       }
-      return { stage: 'upcoming', startMs, endMs, pct: 0, elapsedMs: 0, remainingMs: endMs - startMs, startsInMs: Math.max(0, startMs - nowMs) };
+      return {
+        stage: 'upcoming',
+        isManual: Boolean(manualTimer),
+        timerStatus: manualStatus || 'none',
+        isPaused: false,
+        durationMinutes: manualDurMin,
+        startMs,
+        endMs,
+        totalMs: manualTotalMs || (endMs - startMs),
+        pct: 0,
+        elapsedMs: 0,
+        remainingMs: endMs - startMs,
+        startsInMs: Math.max(0, startMs - nowMs),
+        overtime: false,
+      };
     };
 
     const entries = visibleEvents.map((ev) => {
@@ -2702,17 +2820,19 @@
       const isOngoing = boardColumn === 'ongoing';
       const isEnded = boardColumn === 'ended';
       const isConfirmedUpcoming = boardColumn === 'confirmed' && lifecycle.startsInMs > 0;
+      const isPaused = Boolean(lifecycle.isPaused);
+      const hasIdleTimer = lifecycle.timerStatus === 'idle' && lifecycle.durationMinutes > 0;
       const pillTone = isOngoing ? 'live' : (isEnded ? 'ended' : item.kanbanPillTone);
-      const pillLabel = isOngoing ? '● LIVE' : (isEnded ? 'Ended' : item.kanbanPillLabel);
+      const pillLabel = isOngoing ? (isPaused ? '⏸ PAUSED' : '● LIVE') : (isEnded ? 'Ended' : item.kanbanPillLabel);
 
       // Circular SVG progress ring math (radius = 24, circumference = 150.796)
       const ringCirc = 150.796;
       const ringOffset = (ringCirc * (1 - (Number(lifecycle.pct || 0) / 100))).toFixed(2);
       const ongoingBlurOverlayHtml = isOngoing
         ? `
-          <div class="od-live-blur-overlay js-od-live-timer" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}">
+          <div class="od-live-blur-overlay${isPaused ? ' is-paused' : ''} ${isPaused ? '' : 'js-od-live-timer'}" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}" data-is-manual="${lifecycle.isManual ? '1' : '0'}">
             <div class="od-live-blur-top">
-              <span class="od-live-dot-pill"><span class="od-live-pulse-dot"></span>ONGOING EVENT</span>
+              <span class="od-live-dot-pill${isPaused ? ' is-paused' : ''}">${isPaused ? '⏸ PAUSED' : '<span class="od-live-pulse-dot"></span>ONGOING'}</span>
               <span class="od-live-event-mini">${escapeHtml(ev.title || ev.name || 'Event')}</span>
             </div>
             <div class="od-live-blur-main">
@@ -2725,12 +2845,21 @@
               </div>
               <div class="od-live-timer-meta">
                 <div class="od-live-timer-clock js-od-live-elapsed">${formatDurationClock(lifecycle.elapsedMs)}</div>
-                <div class="od-live-timer-sub js-od-live-rem">Remaining: ${formatDurationClock(lifecycle.remainingMs)}</div>
+                <div class="od-live-timer-sub js-od-live-rem">${lifecycle.overtime ? 'Time up — click Stop' : `Remaining: ${formatDurationClock(lifecycle.remainingMs)}`}</div>
                 <div class="od-live-progress-track">
                   <div class="od-live-progress-fill js-od-live-bar" style="width:${lifecycle.pct}%;"></div>
                 </div>
               </div>
             </div>
+            ${!item.isDisabled ? `
+              <div class="od-live-timer-controls">
+                ${isPaused
+                  ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Resume</button>`
+                  : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">⏸ Pause</button>`}
+                <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">■ Stop</button>
+                <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 480}" data-has-timer="${lifecycle.isManual ? '1' : '0'}" title="Adjust timer duration">⏱ Edit</button>
+              </div>
+            ` : ''}
           </div>
         `
         : '';
@@ -2740,7 +2869,20 @@
         : '';
 
       const endedStripHtml = isEnded
-        ? `<div class="od-ended-strip"><span>Completed schedule · 100%</span><div class="od-ended-bar"><div class="od-ended-bar-fill"></div></div></div>`
+        ? `<div class="od-ended-strip"><span>${lifecycle.timerStatus === 'stopped' ? `Stopped at ${formatDurationClock(lifecycle.elapsedMs)}` : 'Completed schedule · 100%'}</span><div class="od-ended-bar"><div class="od-ended-bar-fill"></div></div></div>`
+        : '';
+
+      const timerQuickBarHtml = (!isOngoing && !item.isDisabled)
+        ? `
+          <div class="od-card-timer-bar">
+            ${hasIdleTimer
+              ? `<span class="od-timer-ready-tag">⏱ ${escapeHtml(formatDurationLabelShort(lifecycle.durationMinutes))} ready</span>
+                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Start</button>
+                 <button type="button" class="od-timer-ctrl-btn is-edit js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes}" data-has-timer="1" title="Edit timer">✎</button>`
+              : `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${lifecycle.durationMinutes || 240}" data-has-timer="${lifecycle.isManual ? '1' : '0'}">⏱ ${isEnded ? 'New Timer' : 'Add Timer'}</button>
+                 <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start" title="Start live timer immediately">▶ Start</button>`}
+          </div>
+        `
         : '';
 
       return `
@@ -2758,6 +2900,7 @@
             ${upcomingCountdownHtml}
             ${endedStripHtml}
             ${approveBtnHtml ? `<div class="od-kanban-card-cta">${approveBtnHtml}</div>` : ''}
+            ${timerQuickBarHtml}
             <div class="od-kanban-card-footer">
               <div class="od-kanban-metrics">
                 <span class="od-kanban-metric" title="${item.cardNotesCount} dispatch log(s) &amp; brief notes">${commentIconSvg}<span>${item.cardNotesCount}</span></span>
@@ -2901,11 +3044,12 @@
 
         const isRowOngoing = item.boardColumn === 'ongoing';
         const isRowEnded = item.boardColumn === 'ended';
+        const isRowPaused = Boolean(item.lifecycle?.isPaused);
         const rowRingCirc = 113.097;
         const rowRingOffset = (rowRingCirc * (1 - (Number(item.lifecycle?.pct || 0) / 100))).toFixed(2);
         const rowLiveStripHtml = isRowOngoing
           ? `
-            <div class="od-row-live-glass js-od-live-timer" data-start-ms="${item.lifecycle.startMs}" data-end-ms="${item.lifecycle.endMs}" data-ring-circ="${rowRingCirc}">
+            <div class="od-row-live-glass${isRowPaused ? ' is-paused' : ''} ${isRowPaused ? '' : 'js-od-live-timer'}" data-start-ms="${item.lifecycle.startMs}" data-end-ms="${item.lifecycle.endMs}" data-ring-circ="${rowRingCirc}" data-is-manual="${item.lifecycle.isManual ? '1' : '0'}">
               <div class="od-live-ring-wrap is-mini">
                 <svg class="od-live-ring-svg" viewBox="0 0 44 44" aria-hidden="true">
                   <circle class="od-live-ring-track" cx="22" cy="22" r="18" />
@@ -2915,20 +3059,32 @@
               </div>
               <div class="od-row-live-meta">
                 <div class="od-row-live-line">
-                  <span class="od-live-dot-pill"><span class="od-live-pulse-dot"></span>LIVE</span>
+                  <span class="od-live-dot-pill${isRowPaused ? ' is-paused' : ''}">${isRowPaused ? '⏸ PAUSED' : '<span class="od-live-pulse-dot"></span>LIVE'}</span>
                   <strong class="js-od-live-elapsed">${formatDurationClock(item.lifecycle.elapsedMs)}</strong>
-                  <span class="js-od-live-rem">· ${formatDurationClock(item.lifecycle.remainingMs)} left</span>
+                  <span class="js-od-live-rem">${item.lifecycle.overtime ? '· Time up' : `· ${formatDurationClock(item.lifecycle.remainingMs)} left`}</span>
                 </div>
                 <div class="od-live-progress-track">
                   <div class="od-live-progress-fill js-od-live-bar" style="width:${item.lifecycle.pct}%;"></div>
                 </div>
               </div>
+              ${!item.isDisabled ? `
+                <div class="od-row-timer-btns">
+                  ${isRowPaused
+                    ? `<button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶</button>`
+                    : `<button type="button" class="od-timer-ctrl-btn is-pause js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="pause">⏸</button>`}
+                  <button type="button" class="od-timer-ctrl-btn is-stop js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="stop">■ Stop</button>
+                </div>
+              ` : ''}
             </div>
           `
           : '';
         const rowStageBadgeHtml = isRowOngoing
-          ? '<span class="status-badge status-badge-green-sm">● Ongoing</span>'
+          ? `<span class="status-badge status-badge-green-sm">${isRowPaused ? '⏸ Paused' : '● Ongoing'}</span>`
           : (isRowEnded ? '<span class="status-badge status-badge-neutral-sm">Ended</span>' : '');
+        const rowTimerBtnHtml = (!isRowOngoing && !item.isDisabled)
+          ? `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${item.lifecycle?.durationMinutes || 240}" data-has-timer="${item.lifecycle?.isManual ? '1' : '0'}">⏱ Timer</button>
+             <button type="button" class="od-timer-ctrl-btn is-start js-od-timer-action" data-event-id="${escapeHtml(evId)}" data-timer-action="start">▶ Start</button>`
+          : '';
 
         return `
           <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${isRowOngoing ? ' is-ongoing-row' : ''}${isRowEnded ? ' is-ended-row' : ''}${item.isDisabled ? ' is-disabled' : ''}">
@@ -2949,6 +3105,7 @@
               ${adhocHtml}
             </div>
             <div class="overview-dispatch-row-actions">
+              ${rowTimerBtnHtml}
               ${approveBtnHtml}
               ${openBtnHtml}
             </div>
@@ -3091,7 +3248,7 @@
 
     card.querySelectorAll('.js-od-open-btn').forEach((el) => {
       el.addEventListener('click', (e) => {
-        if (e.target && e.target.closest && e.target.closest('.js-od-approve-btn')) return;
+        if (e.target && e.target.closest && e.target.closest('.js-od-approve-btn, .js-od-timer-action, .js-od-timer-open-modal')) return;
         openDispatchFromEl(el);
       });
       if (el.tagName === 'ARTICLE') {
@@ -3102,6 +3259,36 @@
           }
         });
       }
+    });
+
+    card.querySelectorAll('.js-od-timer-action').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const evId = String(btn.getAttribute('data-event-id') || '');
+        const action = String(btn.getAttribute('data-timer-action') || 'start');
+        if (!evId) return;
+        const origLbl = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '...';
+        try {
+          await saveEventLiveTimer(evId, action);
+        } catch (err) {
+          showToast(err.message || 'Failed to update event timer.', 'error');
+          btn.disabled = false;
+          btn.textContent = origLbl;
+        }
+      });
+    });
+
+    card.querySelectorAll('.js-od-timer-open-modal').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const evId = String(btn.getAttribute('data-event-id') || '');
+        const evTitle = String(btn.getAttribute('data-event-title') || 'Event');
+        const durMin = Math.max(1, Number(btn.getAttribute('data-duration-min') || 240));
+        const hasTimer = btn.getAttribute('data-has-timer') === '1';
+        openEventTimerModal(evId, evTitle, durMin, hasTimer);
+      });
     });
 
     card.querySelectorAll('.js-od-approve-btn').forEach((btn) => {
@@ -3243,15 +3430,17 @@
         const startMs = Number(el.getAttribute('data-start-ms') || 0);
         const endMs = Number(el.getAttribute('data-end-ms') || 0);
         const circ = Number(el.getAttribute('data-ring-circ') || 150.796);
+        const isManual = el.getAttribute('data-is-manual') === '1';
         if (!startMs || !endMs || endMs <= startMs) return;
-        if (now > endMs) {
+        if (now > endMs && !isManual) {
           needsStageRefresh = true;
           return;
         }
         const total = Math.max(1, endMs - startMs);
         const elapsed = Math.max(0, now - startMs);
         const remaining = Math.max(0, endMs - now);
-        const pct = Math.max(1, Math.min(99, Math.round((elapsed / total) * 100)));
+        const overtime = elapsed >= total;
+        const pct = Math.max(1, Math.min(100, Math.round((elapsed / total) * 100)));
         const offset = (circ * (1 - (pct / 100))).toFixed(2);
         const arc = el.querySelector('.js-od-ring-arc');
         if (arc) arc.setAttribute('stroke-dashoffset', offset);
@@ -3261,9 +3450,13 @@
         if (elapsedEl) elapsedEl.textContent = formatClock(elapsed);
         const remEl = el.querySelector('.js-od-live-rem');
         if (remEl) {
-          remEl.textContent = el.classList.contains('od-row-live-glass')
-            ? `· ${formatClock(remaining)} left`
-            : `Remaining: ${formatClock(remaining)}`;
+          if (overtime) {
+            remEl.textContent = el.classList.contains('od-row-live-glass') ? '· Time up' : 'Time up — click Stop';
+          } else {
+            remEl.textContent = el.classList.contains('od-row-live-glass')
+              ? `· ${formatClock(remaining)} left`
+              : `Remaining: ${formatClock(remaining)}`;
+          }
         }
         const bar = el.querySelector('.js-od-live-bar');
         if (bar) bar.style.width = `${pct}%`;
@@ -3284,6 +3477,137 @@
         renderOverviewDispatchRequestsCard();
       }
     }, 1000);
+  }
+
+  let activeEventTimerModalEvId = '';
+  async function saveEventLiveTimer(eventId, timerAction, durationMinutes = 0, autoStart = false) {
+    isDispatchSaveInFlight = true;
+    cancelPendingBootstrapPoll();
+    try {
+      const res = await fetch('api.php?action=save_event_timer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_event_timer',
+          event_id: String(eventId),
+          timer_action: String(timerAction || 'set'),
+          duration_minutes: Math.max(0, Number(durationMinutes || 0)),
+          auto_start: autoStart ? '1' : '0',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to update event timer.');
+      }
+      cancelPendingBootstrapPoll();
+      applyBootstrapPayload(data, true);
+      showToast(data.message || 'Event timer updated.', 'success');
+      return data;
+    } finally {
+      isDispatchSaveInFlight = false;
+    }
+  }
+
+  function closeEventTimerModal() {
+    const modal = document.getElementById('event-timer-modal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    activeEventTimerModalEvId = '';
+  }
+
+  function openEventTimerModal(eventId, eventTitle = 'Event', durationMinutes = 240, hasTimer = false) {
+    const modal = document.getElementById('event-timer-modal');
+    if (!modal) return;
+    activeEventTimerModalEvId = String(eventId || '');
+    const titleSub = document.getElementById('event-timer-modal-event-name');
+    if (titleSub) titleSub.textContent = `${eventTitle} — set duration and start or save for later`;
+    const hrsInp = document.getElementById('event-timer-hours-input');
+    const minsInp = document.getElementById('event-timer-mins-input');
+    const cleanMin = Math.max(1, Number(durationMinutes || 240));
+    if (hrsInp) hrsInp.value = String(Math.floor(cleanMin / 60));
+    if (minsInp) minsInp.value = String(cleanMin % 60);
+    const clrBtn = document.getElementById('event-timer-clear-btn');
+    if (clrBtn) clrBtn.style.display = hasTimer ? 'inline-flex' : 'none';
+
+    modal.querySelectorAll('.od-timer-preset-btn').forEach((pBtn) => {
+      pBtn.classList.toggle('active', Number(pBtn.getAttribute('data-minutes')) === cleanMin);
+    });
+
+    if (!modal.dataset.timerBound) {
+      modal.dataset.timerBound = '1';
+      document.getElementById('event-timer-modal-close')?.addEventListener('click', closeEventTimerModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeEventTimerModal();
+      });
+      modal.querySelectorAll('.od-timer-preset-btn').forEach((pBtn) => {
+        pBtn.addEventListener('click', () => {
+          const mins = Math.max(1, Number(pBtn.getAttribute('data-minutes') || 60));
+          const hEl = document.getElementById('event-timer-hours-input');
+          const mEl = document.getElementById('event-timer-mins-input');
+          if (hEl) hEl.value = String(Math.floor(mins / 60));
+          if (mEl) mEl.value = String(mins % 60);
+          modal.querySelectorAll('.od-timer-preset-btn').forEach((b) => b.classList.toggle('active', b === pBtn));
+        });
+      });
+      const readModalMinutes = () => {
+        const h = Math.max(0, Number(document.getElementById('event-timer-hours-input')?.value || 0));
+        const m = Math.max(0, Math.min(59, Number(document.getElementById('event-timer-mins-input')?.value || 0)));
+        return Math.max(1, h * 60 + m);
+      };
+      document.getElementById('event-timer-save-idle-btn')?.addEventListener('click', async (e) => {
+        if (!activeEventTimerModalEvId) return;
+        const btn = e.currentTarget;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          await saveEventLiveTimer(activeEventTimerModalEvId, 'set', readModalMinutes(), false);
+          closeEventTimerModal();
+        } catch (err) {
+          showToast(err.message || 'Failed to save timer.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      });
+      document.getElementById('event-timer-save-start-btn')?.addEventListener('click', async (e) => {
+        if (!activeEventTimerModalEvId) return;
+        const btn = e.currentTarget;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Starting...';
+        try {
+          await saveEventLiveTimer(activeEventTimerModalEvId, 'set', readModalMinutes(), true);
+          closeEventTimerModal();
+        } catch (err) {
+          showToast(err.message || 'Failed to start timer.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      });
+      document.getElementById('event-timer-clear-btn')?.addEventListener('click', async (e) => {
+        if (!activeEventTimerModalEvId) return;
+        const btn = e.currentTarget;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Removing...';
+        try {
+          await saveEventLiveTimer(activeEventTimerModalEvId, 'clear', 0, false);
+          closeEventTimerModal();
+        } catch (err) {
+          showToast(err.message || 'Failed to remove timer.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      });
+    }
+
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
   }
 
   function getRoleMetricsStorageKey() {

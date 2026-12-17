@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v57" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v58" />
 </head>
 
 <body>
@@ -8102,12 +8102,57 @@
     </div>
   </div>
 
+  <!-- Event Live Timer Modal (Add / Configure / Start / Stop Event Timer) -->
+  <div class="modal-backdrop" id="event-timer-modal" aria-hidden="true">
+    <div class="modal-card" style="width: 430px; max-width: 94vw;" role="dialog" aria-modal="true"
+      aria-labelledby="event-timer-modal-title">
+      <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <h3 class="modal-title" id="event-timer-modal-title" style="margin:0;">Event Timer</h3>
+          <p id="event-timer-modal-event-name" style="margin:3px 0 0;font-size:12px;color:var(--text-secondary);">Configure duration to start or schedule timer</p>
+        </div>
+        <button type="button" class="btn-icon-close" id="event-timer-modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <div class="form-field" style="margin-bottom:10px;">
+        <label class="form-label">Quick Duration Presets</label>
+        <div class="od-timer-presets" id="event-timer-presets">
+          <button type="button" class="od-timer-preset-btn" data-minutes="30">30m</button>
+          <button type="button" class="od-timer-preset-btn" data-minutes="60">1h</button>
+          <button type="button" class="od-timer-preset-btn" data-minutes="120">2h</button>
+          <button type="button" class="od-timer-preset-btn" data-minutes="240">4h</button>
+          <button type="button" class="od-timer-preset-btn" data-minutes="480">8h</button>
+          <button type="button" class="od-timer-preset-btn" data-minutes="720">12h</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+        <div class="form-field" style="margin:0;">
+          <label class="form-label" for="event-timer-hours-input">Hours</label>
+          <input type="number" id="event-timer-hours-input" class="form-input" min="0" max="240" value="4" />
+        </div>
+        <div class="form-field" style="margin:0;">
+          <label class="form-label" for="event-timer-mins-input">Minutes</label>
+          <input type="number" id="event-timer-mins-input" class="form-input" min="0" max="59" value="0" />
+        </div>
+      </div>
+
+      <div class="modal-actions" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <button type="button" class="btn btn-secondary-32-sm" id="event-timer-clear-btn" style="display:none;color:#830000;">Remove Timer</button>
+        <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary-32" id="event-timer-save-idle-btn">⏱ Add Timer</button>
+          <button type="button" class="btn btn-primary-32" id="event-timer-save-start-btn" style="background:#2A835F;border-color:#2A835F;">▶ Start Now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Stack -->
   <div class="toast-stack" id="toast-notification" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v57"></script>
+  <script src="app.js?v=20261217_v58"></script>
 </body>
 
 </html>

@@ -14704,35 +14704,35 @@ button, input, select, option, optgroup, textarea,
 }
 
 .od-kanban-col.is-completed .od-kanban-col-head {
-  background: #24695c;
+  background: #500071;
 }
 
 .od-kanban-col.is-completed {
-  background: #c6d9d5;
+  background: #e3d0ec;
 }
 
 .od-kanban-col.is-ongoing .od-kanban-col-head {
-  background: #0d9488;
+  background: #2A835F;
 }
 
 .od-kanban-col.is-ongoing {
-  background: #c7ebe6;
+  background: #cbe3d8;
 }
 
 .od-kanban-col.is-pending .od-kanban-col-head {
-  background: #d9b726;
+  background: #BE6C11;
 }
 
 .od-kanban-col.is-pending {
-  background: #f5edc2;
+  background: #f5dfc7;
 }
 
 .od-kanban-col.is-ended .od-kanban-col-head {
-  background: #475569;
+  background: #830000;
 }
 
 .od-kanban-col.is-ended {
-  background: #dde4ec;
+  background: #efd0d0;
 }
 
 .od-live-head-dot {
@@ -14816,22 +14816,22 @@ button, input, select, option, optgroup, textarea,
 
 .od-kanban-col.is-completed .od-kanban-dot.is-active {
   width: 22px;
-  background: #24695c;
+  background: #500071;
 }
 
 .od-kanban-col.is-pending .od-kanban-dot.is-active {
   width: 22px;
-  background: #b99716;
+  background: #BE6C11;
 }
 
 .od-kanban-col.is-ongoing .od-kanban-dot.is-active {
   width: 22px;
-  background: #0d9488;
+  background: #2A835F;
 }
 
 .od-kanban-col.is-ended .od-kanban-dot.is-active {
   width: 22px;
-  background: #475569;
+  background: #830000;
 }
 
 .od-list-dots-bar {
@@ -15068,8 +15068,9 @@ button, input, select, option, optgroup, textarea,
 }
 
 .od-kanban-card.is-ongoing {
-  border-color: rgba(13, 148, 136, 0.45);
-  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.14);
+  border-color: rgba(42, 131, 95, 0.45);
+  box-shadow: 0 4px 14px rgba(42, 131, 95, 0.16);
+  min-height: 175px;
 }
 
 .od-kanban-card-base.is-blurred-bg {
@@ -15110,19 +15111,24 @@ button, input, select, option, optgroup, textarea,
   gap: 5px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e;
+  background: rgba(42, 131, 95, 0.16);
+  color: #2A835F;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 
+.od-live-dot-pill.is-paused {
+  background: rgba(190, 108, 17, 0.16);
+  color: #BE6C11;
+}
+
 .od-live-pulse-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #10b981;
+  background: #2A835F;
   display: inline-block;
   animation: odLivePulse 1.6s infinite;
 }
@@ -15165,13 +15171,13 @@ button, input, select, option, optgroup, textarea,
 
 .od-live-ring-track {
   fill: none;
-  stroke: rgba(15, 118, 110, 0.16);
+  stroke: rgba(42, 131, 95, 0.18);
   stroke-width: 5;
 }
 
 .od-live-ring-progress {
   fill: none;
-  stroke: #0d9488;
+  stroke: #2A835F;
   stroke-width: 5;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.5s ease;
@@ -15181,7 +15187,7 @@ button, input, select, option, optgroup, textarea,
   position: absolute;
   font-size: 12px;
   font-weight: 800;
-  color: #0f766e;
+  color: #2A835F;
   font-variant-numeric: tabular-nums;
 }
 
@@ -15217,7 +15223,7 @@ button, input, select, option, optgroup, textarea,
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: rgba(15, 118, 110, 0.16);
+  background: rgba(42, 131, 95, 0.18);
   overflow: hidden;
   margin-top: 2px;
 }
@@ -15225,15 +15231,137 @@ button, input, select, option, optgroup, textarea,
 .od-live-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #0d9488, #10b981);
+  background: linear-gradient(90deg, #2A835F, #34a878);
   transition: width 0.5s ease;
+}
+
+.od-live-timer-controls,
+.od-card-timer-bar,
+.od-row-timer-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.od-card-timer-bar {
+  padding-top: 2px;
+}
+
+.od-timer-ready-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(80, 0, 113, 0.1);
+  color: #500071;
+}
+
+.od-timer-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.88);
+  color: #1f2937;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.od-timer-ctrl-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.28);
+}
+
+.od-timer-ctrl-btn.is-start {
+  background: #2A835F;
+  border-color: #2A835F;
+  color: #ffffff;
+}
+
+.od-timer-ctrl-btn.is-start:hover:not(:disabled) {
+  background: #236e50;
+  border-color: #236e50;
+}
+
+.od-timer-ctrl-btn.is-pause {
+  background: #BE6C11;
+  border-color: #BE6C11;
+  color: #ffffff;
+}
+
+.od-timer-ctrl-btn.is-pause:hover:not(:disabled) {
+  background: #a45c0d;
+  border-color: #a45c0d;
+}
+
+.od-timer-ctrl-btn.is-stop {
+  background: #830000;
+  border-color: #830000;
+  color: #ffffff;
+}
+
+.od-timer-ctrl-btn.is-stop:hover:not(:disabled) {
+  background: #6b0000;
+  border-color: #6b0000;
+}
+
+.od-timer-ctrl-btn.is-add {
+  background: rgba(80, 0, 113, 0.08);
+  border-color: rgba(80, 0, 113, 0.28);
+  color: #500071;
+}
+
+.od-timer-ctrl-btn.is-add:hover:not(:disabled) {
+  background: rgba(80, 0, 113, 0.15);
+}
+
+.od-timer-ctrl-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.od-timer-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.od-timer-preset-btn {
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.od-timer-preset-btn:hover {
+  border-color: #2A835F;
+}
+
+.od-timer-preset-btn.active {
+  background: #2A835F;
+  border-color: #2A835F;
+  color: #ffffff;
 }
 
 .od-upcoming-countdown {
   font-size: 11.5px;
-  color: #0f766e;
-  background: rgba(13, 148, 136, 0.08);
-  border: 1px solid rgba(13, 148, 136, 0.2);
+  color: #500071;
+  background: rgba(80, 0, 113, 0.08);
+  border: 1px solid rgba(80, 0, 113, 0.22);
   border-radius: 6px;
   padding: 4px 8px;
   font-variant-numeric: tabular-nums;
@@ -15245,21 +15373,21 @@ button, input, select, option, optgroup, textarea,
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: #830000;
 }
 
 .od-ended-bar {
   width: 100%;
   height: 5px;
   border-radius: 999px;
-  background: rgba(100, 116, 139, 0.18);
+  background: rgba(131, 0, 0, 0.16);
   overflow: hidden;
 }
 
 .od-ended-bar-fill {
   width: 100%;
   height: 100%;
-  background: #64748b;
+  background: #830000;
 }
 
 .od-row-live-glass {
@@ -15355,15 +15483,15 @@ button, input, select, option, optgroup, textarea,
 }
 
 .od-kanban-pill.tone-low {
-  background: #1d4e46;
+  background: #500071;
 }
 
 .od-kanban-pill.tone-live {
-  background: #0d9488;
+  background: #2A835F;
 }
 
 .od-kanban-pill.tone-ended {
-  background: #475569;
+  background: #830000;
 }
 
 .od-kanban-card-title {
@@ -15508,35 +15636,66 @@ button, input, select, option, optgroup, textarea,
 
 /* Dark theme overrides for Completed / Pending Kanban board */
 [data-theme="dark"] .od-kanban-col.is-completed {
-  background: rgba(36, 105, 92, 0.22);
+  background: rgba(80, 0, 113, 0.24);
 }
 
 [data-theme="dark"] .od-kanban-col.is-completed .od-kanban-col-head {
-  background: #1f5c50;
+  background: #500071;
 }
 
 [data-theme="dark"] .od-kanban-col.is-pending {
-  background: rgba(217, 183, 38, 0.16);
+  background: rgba(190, 108, 17, 0.2);
 }
 
 [data-theme="dark"] .od-kanban-col.is-pending .od-kanban-col-head {
-  background: #b99716;
+  background: #BE6C11;
 }
 
 [data-theme="dark"] .od-kanban-col.is-ongoing {
-  background: rgba(13, 148, 136, 0.2);
+  background: rgba(42, 131, 95, 0.22);
 }
 
 [data-theme="dark"] .od-kanban-col.is-ongoing .od-kanban-col-head {
-  background: #0f766e;
+  background: #2A835F;
 }
 
 [data-theme="dark"] .od-kanban-col.is-ended {
-  background: rgba(71, 85, 105, 0.24);
+  background: rgba(131, 0, 0, 0.24);
 }
 
 [data-theme="dark"] .od-kanban-col.is-ended .od-kanban-col-head {
-  background: #334155;
+  background: #830000;
+}
+
+[data-theme="dark"] .od-kanban-col.is-completed .od-kanban-dot.is-active {
+  background: #c084fc;
+}
+
+[data-theme="dark"] .od-kanban-col.is-pending .od-kanban-dot.is-active {
+  background: #f59e0b;
+}
+
+[data-theme="dark"] .od-kanban-col.is-ongoing .od-kanban-dot.is-active {
+  background: #4ade80;
+}
+
+[data-theme="dark"] .od-kanban-col.is-ended .od-kanban-dot.is-active {
+  background: #f87171;
+}
+
+[data-theme="dark"] .od-timer-ctrl-btn.is-add {
+  background: rgba(192, 132, 252, 0.16);
+  border-color: rgba(192, 132, 252, 0.35);
+  color: #e9d5ff;
+}
+
+[data-theme="dark"] .od-timer-ready-tag {
+  background: rgba(192, 132, 252, 0.18);
+  color: #e9d5ff;
+}
+
+[data-theme="dark"] .od-ended-strip {
+  color: #fca5a5;
 }
 
 [data-theme="dark"] .od-live-blur-overlay {

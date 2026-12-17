@@ -2685,6 +2685,12 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
             }
             break;
 
+        case 'save_event_timer':
+            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
+                return ['ok' => false, 'error' => 'Permission denied: Controlling event timers requires Project Manager, Technical Lead, Security Manager, or Administrator privileges.'];
+            }
+            break;
+
         case 'approve_event_security_manager':
             if (!in_array($role, ['admin', 'administrator', 'manager', 'security_manager'], true)) {
                 return ['ok' => false, 'error' => 'Permission denied: Tier 4 Support request approval requires Security Manager or Administrator privileges.'];
@@ -6924,7 +6930,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                             'support_staff' => $existingSupportPool,
                         ];
                         if (is_array($existingRosterDec)) {
-                            foreach (['support_roster_confirmed', 'support_roster_confirmed_at', 'support_roster_confirmed_by', 'support_roster_confirmed_by_name', 'tech_confirm_mode', 'tech_confirmed_on_behalf_ids', 'tech_confirmed_on_behalf_by', 'tech_confirmed_on_behalf_by_name', 'tech_confirmed_on_behalf_at', 'tech_confirmed_on_behalf_note'] as $rk) {
+                            foreach (['support_roster_confirmed', 'support_roster_confirmed_at', 'support_roster_confirmed_by', 'support_roster_confirmed_by_name', 'tech_confirm_mode', 'tech_confirmed_on_behalf_ids', 'tech_confirmed_on_behalf_by', 'tech_confirmed_on_behalf_by_name', 'tech_confirmed_on_behalf_at', 'tech_confirmed_on_behalf_note', 'event_timer'] as $rk) {
                                 if (array_key_exists($rk, $existingRosterDec)) {
                                     $preservedRosterPayload[$rk] = $existingRosterDec[$rk];
                                 }
@@ -13685,6 +13691,159 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'message' => $resetCnt > 0
                     ? "Reopened {$resetCnt} technician" . ($resetCnt === 1 ? '' : 's') . " to confirm on their own."
                     : "Technicians will confirm their own assignments for {$evTitle}.",
+            ]
+        ));
+        exit;
+    }
+
+    if ($action === 'save_event_timer') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_event_timer', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $evIdIn = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
+        $timerAction = strtolower(trim((string) ($_POST['timer_action'] ?? $jsonBody['timer_action'] ?? 'set')));
+        $durationMinIn = (int) ($_POST['duration_minutes'] ?? $jsonBody['duration_minutes'] ?? 0);
+        $autoStart = ((string) ($_POST['auto_start'] ?? $jsonBody['auto_start'] ?? '0')) === '1';
+
+        if ($evIdIn === '') {
+            echo json_encode(['ok' => false, 'error' => 'event_id is required.']);
+            exit;
+        }
+        if (!in_array($timerAction, ['set', 'start', 'pause', 'stop', 'clear'], true)) {
+            echo json_encode(['ok' => false, 'error' => 'Invalid timer_action.']);
+            exit;
+        }
+
+        $evRow = fetchAuthorizedEventOrFail(
+            $pdo,
+            $evIdIn,
+            $caller,
+            'Event not found.',
+            'Permission denied: You can only manage timers for events assigned to you.'
+        );
+        $realEventId = (string) $evRow['id'];
+        $evTitle = (string) ($evRow['title'] ?? ('Event #' . $realEventId));
+        $actorName = trim((string) ($caller['full_name'] ?? '')) ?: trim((string) ($caller['username'] ?? 'Supervisor'));
+
+        $rosterArr = json_decode((string) ($evRow['assigned_roster_json'] ?? ''), true);
+        if (!is_array($rosterArr)) {
+            $rosterArr = [
+                'project_manager' => (string) ($evRow['project_manager'] ?? ''),
+                'event_coordinator' => (string) ($evRow['event_coordinator'] ?? ''),
+                'tech_lead' => (string) ($evRow['tech_lead'] ?? ''),
+                'security_manager' => (string) ($evRow['security_manager'] ?? ''),
+                'departments' => ['Video' => [], 'Sound' => [], 'Lighting' => [], 'Electrical' => [], 'Rigging' => [], 'Interpretation' => []],
+                'support_staff' => [],
+            ];
+        }
+
+        $nowMs = (int) round(microtime(true) * 1000);
+        $existingTimer = is_array($rosterArr['event_timer'] ?? null) ? $rosterArr['event_timer'] : null;
+        $curDurationMin = max(1, min(14400, $durationMinIn > 0 ? $durationMinIn : (int) ($existingTimer['duration_minutes'] ?? 480)));
+        $curAccumMs = max(0, (int) ($existingTimer['accumulated_ms'] ?? 0));
+        if ($existingTimer && ($existingTimer['status'] ?? '') === 'running' && !empty($existingTimer['started_at_ms'])) {
+            $curAccumMs += max(0, $nowMs - (int) $existingTimer['started_at_ms']);
+        }
+
+        $logSummary = '';
+        $toastMsg = '';
+        if ($timerAction === 'clear') {
+            unset($rosterArr['event_timer']);
+            $logSummary = "{$actorName} cleared manual event timer for {$evTitle}";
+            $toastMsg = "Timer cleared for {$evTitle}.";
+        } elseif ($timerAction === 'set') {
+            if ($autoStart) {
+                $rosterArr['event_timer'] = [
+                    'status' => 'running',
+                    'duration_minutes' => $curDurationMin,
+                    'started_at_ms' => $nowMs,
+                    'accumulated_ms' => 0,
+                    'stopped_at_ms' => null,
+                    'updated_by' => (int) ($caller['id'] ?? 1),
+                    'updated_by_name' => $actorName,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ];
+                $logSummary = "{$actorName} added and started a {$curDurationMin}m timer for {$evTitle}";
+                $toastMsg = "Timer started for {$evTitle} — now Ongoing.";
+            } else {
+                $rosterArr['event_timer'] = [
+                    'status' => 'idle',
+                    'duration_minutes' => $curDurationMin,
+                    'started_at_ms' => null,
+                    'accumulated_ms' => 0,
+                    'stopped_at_ms' => null,
+                    'updated_by' => (int) ($caller['id'] ?? 1),
+                    'updated_by_name' => $actorName,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ];
+                $logSummary = "{$actorName} configured a {$curDurationMin}m timer for {$evTitle}";
+                $toastMsg = "Timer added for {$evTitle} — ready to start.";
+            }
+        } elseif ($timerAction === 'start') {
+            $resumeAccum = ($existingTimer && ($existingTimer['status'] ?? '') === 'paused') ? $curAccumMs : 0;
+            $rosterArr['event_timer'] = [
+                'status' => 'running',
+                'duration_minutes' => $curDurationMin,
+                'started_at_ms' => $nowMs,
+                'accumulated_ms' => $resumeAccum,
+                'stopped_at_ms' => null,
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $logSummary = "{$actorName} started live timer for {$evTitle} ({$curDurationMin}m)";
+            $toastMsg = ($resumeAccum > 0 ? "Timer resumed" : "Timer started") . " for {$evTitle} — now Ongoing.";
+        } elseif ($timerAction === 'pause') {
+            $rosterArr['event_timer'] = [
+                'status' => 'paused',
+                'duration_minutes' => $curDurationMin,
+                'started_at_ms' => null,
+                'accumulated_ms' => $curAccumMs,
+                'stopped_at_ms' => null,
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $logSummary = "{$actorName} paused live timer for {$evTitle}";
+            $toastMsg = "Timer paused for {$evTitle}.";
+        } elseif ($timerAction === 'stop') {
+            $rosterArr['event_timer'] = [
+                'status' => 'stopped',
+                'duration_minutes' => $curDurationMin,
+                'started_at_ms' => null,
+                'accumulated_ms' => $curAccumMs,
+                'stopped_at_ms' => $nowMs,
+                'updated_by' => (int) ($caller['id'] ?? 1),
+                'updated_by_name' => $actorName,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            $logSummary = "{$actorName} stopped live timer for {$evTitle} — marked Ended";
+            $toastMsg = "Timer stopped for {$evTitle} — moved to Ended.";
+        }
+
+        $pdo->prepare("UPDATE `events` SET `assigned_roster_json` = ? WHERE `id` = ?")
+            ->execute([json_encode($rosterArr), $realEventId]);
+
+        logEventDispatchAction(
+            $pdo,
+            $realEventId,
+            (int) ($caller['id'] ?? 1),
+            (string) ($caller['role'] ?? 'tech_lead'),
+            'event_timer_' . $timerAction,
+            $logSummary,
+            ['timer_action' => $timerAction, 'event_timer' => $rosterArr['event_timer'] ?? null]
+        );
+
+        echo json_encode(array_merge(
+            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
+            [
+                'ok' => true,
+                'event_timer' => $rosterArr['event_timer'] ?? null,
+                'message' => $toastMsg,
             ]
         ));
         exit;
