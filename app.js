@@ -1898,6 +1898,7 @@
     'dispatch-flow': 'dispatch-flow',
     events: 'dispatch-flow',
     'create-event': 'dispatch-flow',
+    'wrapup-reports': 'dispatch-flow',
     terminals: 'terminals',
     'standalone-portals': 'terminals',
     'shift-relief': 'terminals',
@@ -1936,6 +1937,7 @@
     const canAttendees = isScreenPermittedForCurrentUser('attendees');
     const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
     const canEvents = isScreenPermittedForCurrentUser('events');
+    const canWrapUp = isScreenPermittedForCurrentUser('wrapup-reports');
     const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
     const canTerminals = isScreenPermittedForCurrentUser('terminals');
     const canPortals = isScreenPermittedForCurrentUser('standalone-portals');
@@ -1977,6 +1979,7 @@
       if (hub === 'events-dispatch') {
         if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow'); tabCount++; }
         if (canEvents) { tabsHtml += buildBtn('events', isEventScopedHubRole ? 'My Event Venues' : 'Events & Venues'); tabCount++; }
+        if (canWrapUp) { tabsHtml += buildBtn('wrapup-reports', 'Wrap-Up Reports', { icon: 'clipboard' }); tabCount++; }
         if (isEventScopedHubRole && canPortals) {
           tabsHtml += buildBtn('standalone-portals', 'Venue Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
           tabCount++;
@@ -2178,6 +2181,7 @@
       events: document.getElementById('screen-events'),
       'create-event': document.getElementById('screen-create-event'),
       'dispatch-flow': document.getElementById('screen-dispatch-flow'),
+      'wrapup-reports': document.getElementById('screen-wrapup-reports'),
       users: document.getElementById('screen-users'),
       attendees: document.getElementById('screen-attendees'),
       terminals: document.getElementById('screen-terminals'),
@@ -2197,11 +2201,19 @@
       }
     });
 
-    // Update sidebar active state & icons across both Main Nav and Checkpoint Controls
+    // Update sidebar active state & icons — guarantee at most ONE active item (exact match wins over parent hub)
     const parentHubTarget = getParentHubTarget(resolvedKey);
-    document.querySelectorAll('.sidebar .nav-item').forEach((btn) => {
+    const navBtns = Array.from(document.querySelectorAll('.sidebar .nav-item'));
+    const hasExactVisibleSidebarMatch = navBtns.some((btn) => {
+      if (btn.style.display === 'none') return false;
       const target = btn.getAttribute('data-nav-target') || btn.getAttribute('data-nav-action');
-      const isMatch = target === screenKey || target === resolvedKey || target === parentHubTarget;
+      return target === resolvedKey;
+    });
+    navBtns.forEach((btn) => {
+      const target = btn.getAttribute('data-nav-target') || btn.getAttribute('data-nav-action');
+      const isMatch = hasExactVisibleSidebarMatch
+        ? (target === resolvedKey)
+        : (target === parentHubTarget || target === screenKey);
       btn.classList.toggle('active', isMatch);
       const img = btn.querySelector('img[data-inactive-icon]');
       if (img) {
@@ -2239,6 +2251,7 @@
       events: 'Checkpoints & Venues',
       'create-event': 'Create Event',
       'dispatch-flow': 'Dispatch Flow',
+      'wrapup-reports': 'Wrap-Up & Timesheet Reports',
       users: 'Staff, Technicians & Role Management',
       attendees: isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges',
       terminals: isCurrentUserTechnician() ? 'My Workspace' : 'Terminals (#pane-kiosk)',
@@ -2264,6 +2277,9 @@
     }
     if (resolvedKey === 'dispatch-flow') {
       renderDispatchFlowPage();
+    }
+    if (resolvedKey === 'wrapup-reports') {
+      renderWrapUpReportsScreen();
     }
     if (resolvedKey === 'standalone-portals' && typeof loadOnsiteShareIntoPortalsPage === 'function') {
       loadOnsiteShareIntoPortalsPage();
@@ -5245,6 +5261,9 @@
       }
       if (normalizedKey === 'create-event') {
         return isManager;
+      }
+      if (normalizedKey === 'wrapup-reports') {
+        return isManager || isTech || isSecMgr;
       }
       if (normalizedKey === 'terminals' && (isTech || isPmOnly || isSecMgr)) {
         return false; // Tech Leads, PMs & Security Managers use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
@@ -11519,7 +11538,7 @@
       const addEmptyBtnHtml = canCurrentUserManageWarehouses()
         ? `<button type="button" class="btn btn-primary-38 js-trigger-add-wh">
             <img src="assets/plus-white.svg" alt="" class="svg-icon" />
-            <span>+ Add Facility Gate</span>
+            <span>Add Facility Gate</span>
           </button>`
         : '';
       grid.innerHTML = `
@@ -11645,7 +11664,7 @@
           </p>
           <button type="button" class="btn btn-primary-38 js-trigger-add-ev">
             <img src="assets/plus-white.svg" alt="" class="svg-icon" />
-            <span>+ Add Event Venue</span>
+            <span>Add Event Venue</span>
           </button>
         </div>
       `;
@@ -12767,11 +12786,20 @@
     const isShortcut = target.startsWith('action:');
     const isCustomUrl = target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#') || target.endsWith('.html') || target.endsWith('.php');
     const activeParent = getParentHubTarget(state.activeScreen);
+    const enabledTargets = new Set(
+      (state.navigationConfig?.items || [])
+        .filter((it) => isNavItemPermittedForCurrentUser(it))
+        .map((it) => String(it.nav_target || ''))
+    );
+    const exactMatchExists = enabledTargets.has(String(state.activeScreen || ''));
     const isActive = !isShortcut && !isCustomUrl && (
-      state.activeScreen === target ||
-      activeParent === target ||
-      (state.activeScreen === 'events' && (target === 'stock-manager' || target === 'venue-security')) ||
-      (state.activeScreen === 'users' && state.usersViewMode === 'matrix' && (target === 'access-matrix' || target === 'analytics'))
+      exactMatchExists
+        ? state.activeScreen === target
+        : (
+          activeParent === target ||
+          (state.activeScreen === 'events' && (target === 'stock-manager' || target === 'venue-security')) ||
+          (state.activeScreen === 'users' && state.usersViewMode === 'matrix' && (target === 'access-matrix' || target === 'analytics'))
+        )
     );
     const isTechWorkspaceNav = isCurrentUserTechnician() && target === 'terminals';
     const isBadgesOnlyUser = target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees');
@@ -15073,6 +15101,195 @@
     } catch (err) {
       if (subEl) subEl.textContent = 'Unable to load reminders.';
       listEl.innerHTML = `<div style="padding:14px;color:#dc2626;font-size:12.5px;">${escapeHtml(err.message || 'Failed to fetch reminders.')}</div>`;
+    }
+  }
+
+  let activeAllWrapUpData = null;
+
+  function printAllEventsWrapUpSummaryPdf(data) {
+    if (!data) return;
+    const t = data.totals || {};
+    const events = Array.isArray(data.events) ? data.events : [];
+    const stageLbl = String(data.stage || 'all').toUpperCase();
+    const rowsHtml = events.map((e) => `
+      <tr>
+        <td><strong>${escapeHtml(e.title)}</strong><div style="font-size:10px;color:#64748b;">${escapeHtml(e.location || '')}</div></td>
+        <td><strong>${escapeHtml(e.stage.toUpperCase())}</strong></td>
+        <td>${escapeHtml(e.start_date)}${e.end_date && e.end_date !== e.start_date ? ` → ${escapeHtml(e.end_date)}` : ''}<div style="font-size:10px;color:#64748b;">Call ${escapeHtml(e.call_time)} CAT</div></td>
+        <td>${escapeHtml(e.tech_lead || '—')}</td>
+        <td>${e.confirmed_count}/${e.assigned_count}</td>
+        <td>${e.checked_in_count}</td>
+        <td><strong>${escapeHtml(e.worked_hours_label)}</strong></td>
+        <td>${e.overtime_minutes > 0 ? `+${e.overtime_minutes}m` : '—'}</td>
+      </tr>
+    `).join('');
+    const w = window.open('', '_blank', 'width=1020,height=780');
+    if (!w) {
+      showToast('Pop-up blocked — allow pop-ups to print summary PDF.', 'warning');
+      return;
+    }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>REAV All-Events Wrap-Up Summary (${escapeHtml(stageLbl)})</title>
+      <style>
+        body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;margin:28px;font-size:12px;}
+        .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #2A835F;padding-bottom:12px;margin-bottom:16px;}
+        h1{margin:0 0 4px;font-size:20px;} .sub{color:#475569;font-size:12px;}
+        .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+        .kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;}
+        .kpi small{display:block;color:#64748b;font-size:10px;text-transform:uppercase;font-weight:700;}
+        .kpi strong{font-size:18px;}
+        table{width:100%;border-collapse:collapse;font-size:11.5px;}
+        th,td{border:1px solid #cbd5e1;padding:7px 8px;text-align:left;}
+        th{background:#f1f5f9;font-weight:700;}
+        @media print { .no-print{display:none;} }
+      </style></head><body>
+      <div class="hdr">
+        <div>
+          <h1>REAV · Multi-Event Wrap-Up &amp; Attendance Summary</h1>
+          <div class="sub">Filter: <strong>${escapeHtml(stageLbl)}</strong> · ${events.length} event${events.length === 1 ? '' : 's'} · Generated ${escapeHtml(data.generated_at || '')}</div>
+        </div>
+        <button class="no-print" onclick="window.print()" style="padding:8px 14px;background:#2A835F;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Print / Save PDF</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><small>Events</small><strong>${events.length}</strong></div>
+        <div class="kpi"><small>Assigned Crew</small><strong>${Number(t.assigned_crew || 0)}</strong></div>
+        <div class="kpi"><small>Checked In</small><strong>${Number(t.checked_in_crew || 0)}</strong></div>
+        <div class="kpi"><small>Total Crew Hours</small><strong>${Number(t.total_worked_hours || 0).toFixed(1)}h</strong></div>
+        <div class="kpi"><small>Overtime Hours</small><strong>${Number(t.total_overtime_hours || 0).toFixed(1)}h</strong></div>
+      </div>
+      <table>
+        <thead><tr><th>Event &amp; Venue</th><th>Stage</th><th>Schedule</th><th>Tech Lead</th><th>Confirmed</th><th>Checked In</th><th>Total Hours</th><th>Overtime</th></tr></thead>
+        <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748b;">No events match this filter.</td></tr>'}</tbody>
+      </table>
+    </body></html>`);
+    w.document.close();
+  }
+
+  function paintWrapUpReportsCards(data) {
+    const listEl = document.getElementById('wrapup-reports-list');
+    const kpisEl = document.getElementById('wrapup-page-kpis');
+    const totalBadge = document.getElementById('wrapup-page-total-badge');
+    if (!listEl || !data) return;
+
+    const stage = state.wrapUpStageFilter || 'all';
+    const q = (state.wrapUpSearch || '').trim().toLowerCase();
+    const t = data.totals || {};
+    const allEvs = Array.isArray(data.events) ? data.events : [];
+
+    const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    setText('wu-cnt-all', t.total_events || 0);
+    setText('wu-cnt-ended', t.ended_count || 0);
+    setText('wu-cnt-ongoing', t.ongoing_count || 0);
+    setText('wu-cnt-confirmed', t.confirmed_count || 0);
+    setText('wu-cnt-pending', t.pending_count || 0);
+
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="wrapup-kpi-card"><span>Total Events</span><strong>${Number(t.total_events || 0)}</strong></div>
+        <div class="wrapup-kpi-card is-ot"><span>Ended</span><strong>${Number(t.ended_count || 0)}</strong></div>
+        <div class="wrapup-kpi-card is-ok"><span>Ongoing Live</span><strong>${Number(t.ongoing_count || 0)}</strong></div>
+        <div class="wrapup-kpi-card" style="--accent:#500071;"><span>Confirmed</span><strong style="color:#500071;">${Number(t.confirmed_count || 0)}</strong></div>
+        <div class="wrapup-kpi-card is-warn"><span>Pending</span><strong>${Number(t.pending_count || 0)}</strong></div>
+        <div class="wrapup-kpi-card"><span>Total Hours</span><strong>${Number(t.total_worked_hours || 0).toFixed(1)}h</strong></div>
+      `;
+    }
+
+    const filtered = q
+      ? allEvs.filter((e) => `${e.title} ${e.location} ${e.tech_lead} ${e.project_manager} ${e.security_manager} ${e.stage}`.toLowerCase().includes(q))
+      : allEvs;
+
+    if (totalBadge) {
+      totalBadge.textContent = `${filtered.length} Event${filtered.length === 1 ? '' : 's'} (${stage === 'all' ? 'All Stages' : stage.toUpperCase()})`;
+    }
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div style="grid-column:1/-1;padding:30px;text-align:center;border:1px dashed var(--border-color);border-radius:12px;color:var(--text-secondary);">
+          <strong>No event reports match this filter.</strong>
+          <div style="font-size:12px;margin-top:4px;">Switch stage pills above or clear search to view all Ongoing, Confirmed, Pending, and Ended events.</div>
+        </div>
+      `;
+      return;
+    }
+
+    const stageMeta = {
+      ongoing: { label: 'Ongoing', cls: 'tone-ongoing' },
+      confirmed: { label: 'Confirmed', cls: 'tone-confirmed' },
+      pending: { label: 'Pending', cls: 'tone-pending' },
+      ended: { label: 'Ended', cls: 'tone-ended' },
+    };
+
+    listEl.innerHTML = filtered.map((e) => {
+      const sm = stageMeta[e.stage] || stageMeta.pending;
+      const dateRange = (e.end_date && e.end_date !== e.start_date) ? `${e.start_date} → ${e.end_date}` : e.start_date;
+      return `
+        <article class="wrapup-event-card ${sm.cls}">
+          <div class="wrapup-event-card-head">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 class="wrapup-event-title">${escapeHtml(e.title)}</h3>
+                <span class="wrapup-stage-badge ${sm.cls}">${escapeHtml(sm.label)}</span>
+              </div>
+              <div class="wrapup-event-meta">
+                ${escapeHtml(e.location || 'Venue TBD')} · ${escapeHtml(dateRange)} · Call ${escapeHtml(e.call_time)} CAT
+              </div>
+              <div class="wrapup-event-leads">
+                Tech Lead: <strong>${escapeHtml(e.tech_lead || 'Unassigned')}</strong>${e.project_manager ? ` · PM: <strong>${escapeHtml(e.project_manager)}</strong>` : ''}${e.security_manager ? ` · Sec Mgr: <strong>${escapeHtml(e.security_manager)}</strong>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="wrapup-event-stats-strip">
+            <div class="wu-stat"><span>Confirmed</span><strong>${e.confirmed_count}/${e.assigned_count}</strong></div>
+            <div class="wu-stat"><span>Checked In</span><strong>${e.checked_in_count}</strong></div>
+            <div class="wu-stat"><span>Crew Hours</span><strong>${escapeHtml(e.worked_hours_label)}</strong></div>
+            <div class="wu-stat"><span>Late</span><strong>${e.late_count}</strong></div>
+            <div class="wu-stat"><span>Overtime</span><strong>${e.overtime_minutes > 0 ? `+${e.overtime_minutes}m` : '0m'}</strong></div>
+          </div>
+
+          <div class="wrapup-event-card-actions">
+            <button type="button" class="btn btn-primary-32 js-open-wrapup-report" data-event-id="${escapeHtml(e.id)}">
+              ${svgIconHtml('clipboard', 'width:12px;height:12px;filter:brightness(0) invert(1);')}
+              <span>Open Full Timesheet</span>
+            </button>
+            <a href="${escapeHtml(e.csv_url)}" class="btn btn-secondary-32-sm" style="text-decoration:none;">
+              ${svgIconHtml('download', 'width:12px;height:12px;')}
+              <span>CSV</span>
+            </a>
+            <button type="button" class="btn btn-secondary-32-sm js-od-open-btn" data-event-id="${escapeHtml(e.id)}" data-tier-key="site_ops">
+              <span>Dispatch Flow →</span>
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function renderWrapUpReportsScreen() {
+    const listEl = document.getElementById('wrapup-reports-list');
+    const csvAllBtn = document.getElementById('wrapup-page-export-all-csv');
+    if (!listEl) return;
+
+    const stage = state.wrapUpStageFilter || 'all';
+
+    document.querySelectorAll('#wrapup-page-stage-pills .wrapup-stage-pill').forEach((pill) => {
+      pill.classList.toggle('active', pill.getAttribute('data-wu-stage') === stage);
+    });
+    if (csvAllBtn) {
+      csvAllBtn.setAttribute('href', `api.php?action=all_events_wrapup_report&stage=${encodeURIComponent(stage)}&format=csv`);
+    }
+
+    listEl.innerHTML = '<div style="grid-column:1/-1;padding:28px;text-align:center;color:var(--text-muted);font-size:13px;">Loading event wrap-up reports...</div>';
+
+    try {
+      const res = await fetch(`api.php?action=all_events_wrapup_report&stage=${encodeURIComponent(stage)}`, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Failed to load wrap-up reports.');
+      }
+      activeAllWrapUpData = data;
+      paintWrapUpReportsCards(data);
+    } catch (err) {
+      listEl.innerHTML = `<div style="grid-column:1/-1;padding:20px;color:#dc2626;font-size:12.5px;">${escapeHtml(err.message || 'Unable to load wrap-up reports.')}</div>`;
     }
   }
 
@@ -23519,6 +23736,20 @@
         closeEventWrapUpReportModal();
         return;
       }
+      const wuStageBtn = e.target.closest('#wrapup-page-stage-pills .wrapup-stage-pill[data-wu-stage]');
+      if (wuStageBtn) {
+        state.wrapUpStageFilter = wuStageBtn.getAttribute('data-wu-stage') || 'all';
+        renderWrapUpReportsScreen();
+        return;
+      }
+      if (e.target.closest('#wrapup-page-refresh-btn')) {
+        renderWrapUpReportsScreen();
+        return;
+      }
+      if (e.target.closest('#wrapup-page-print-all-btn') && activeAllWrapUpData) {
+        printAllEventsWrapUpSummaryPdf(activeAllWrapUpData);
+        return;
+      }
       const hubBtn = e.target.closest('.js-hub-nav-btn[data-hub-screen]');
       if (hubBtn) {
         const targetScreen = hubBtn.getAttribute('data-hub-screen');
@@ -23537,6 +23768,17 @@
           localStorage.setItem('ability_overview_collapsed_sections', JSON.stringify(map));
         } catch (_) {}
         applyOverviewCollapsibleState();
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'wrapup-page-search') {
+        state.wrapUpSearch = e.target.value || '';
+        if (activeAllWrapUpData) {
+          paintWrapUpReportsCards(activeAllWrapUpData);
+        } else {
+          renderWrapUpReportsScreen();
+        }
       }
     });
 

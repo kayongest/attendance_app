@@ -1042,7 +1042,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v33') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v34') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1467,7 +1467,15 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_compact_6item_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261217_v33') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v33'")->execute();
+        // One-time cleanup v2: ensure absorbed 'events' and 'settings_accounts' are disabled cleanly
+        $migCompact6v2 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_compact_6item_v2' LIMIT 1");
+        $migCompact6v2->execute();
+        if (!$migCompact6v2->fetchColumn()) {
+            $pdo->prepare("UPDATE `navigation_items` SET `is_enabled` = 0 WHERE `nav_key` IN ('events', 'settings_accounts', 'create_event', 'attendees', 'standalone_portals', 'shift_relief', 'set_calltime', 'station_lock', 'reset_today_scans')")->execute();
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_compact_6item_v2', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261217_v34') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v34'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2748,6 +2756,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
 
         case 'get_whatsapp_dispatch_links':
         case 'event_wrapup_report':
+        case 'all_events_wrapup_report':
             if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
                 return ['ok' => false, 'error' => 'Permission denied: This event report or dispatch action requires Command, Technical Lead, Security Manager, or Administrator privileges.'];
             }
@@ -14114,6 +14123,275 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'summary' => $summary,
             'rows' => $rowsOut,
             'csv_url' => "api.php?action=event_wrapup_report&event_id=" . rawurlencode($realEvId) . "&format=csv",
+            'generated_at' => date('Y-m-d H:i:s'),
+        ]);
+        exit;
+    }
+
+    if ($action === 'all_events_wrapup_report') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('all_events_wrapup_report', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $stageFilter = strtolower(trim((string) ($_REQUEST['stage'] ?? 'all')));
+        if (!in_array($stageFilter, ['all', 'ongoing', 'confirmed', 'pending', 'ended'], true)) {
+            $stageFilter = 'all';
+        }
+        $formatIn = strtolower(trim((string) ($_REQUEST['format'] ?? 'json')));
+
+        $allEvRows = $pdo->query("SELECT * FROM `events` ORDER BY COALESCE(start_date, date) DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $visibleEvRows = [];
+        foreach ($allEvRows as $er) {
+            if (canCallerAccessEventRecord($er, $caller)) {
+                $visibleEvRows[] = $er;
+            }
+        }
+
+        // Preload crew assignments grouped by event_id
+        $asgByEvent = [];
+        $stAllAsg = $pdo->query("SELECT event_id, user_id, branch_dept, confirmation_status FROM `event_crew_assignments`");
+        foreach ($stAllAsg->fetchAll(PDO::FETCH_ASSOC) as $a) {
+            $asgByEvent[(string) $a['event_id']][] = $a;
+        }
+
+        // Preload granted venue attendance logs
+        $logsAll = $pdo->query("
+            SELECT user_id, checkpoint_type, checkpoint_id, checkpoint_name, scan_action, punctuality_status, scanned_at
+            FROM `attendance_logs`
+            WHERE access_status = 'granted' AND checkpoint_type = 'event_venue'
+            ORDER BY scanned_at ASC, id ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        $todayIso = date('Y-m-d');
+        $nowTs = time();
+        $eventsOut = [];
+        $totals = [
+            'total_events' => 0,
+            'ongoing_count' => 0,
+            'confirmed_count' => 0,
+            'pending_count' => 0,
+            'ended_count' => 0,
+            'assigned_crew' => 0,
+            'confirmed_crew' => 0,
+            'checked_in_crew' => 0,
+            'late_arrivals' => 0,
+            'total_worked_minutes' => 0,
+            'total_overtime_minutes' => 0,
+        ];
+
+        foreach ($visibleEvRows as $ev) {
+            $realId = (string) $ev['id'];
+            $evCrc = (string) sprintf('%u', crc32($realId));
+            $title = trim((string) ($ev['title'] ?? 'Event'));
+            $loc = trim((string) ($ev['location'] ?? ''));
+            $startDate = trim((string) ($ev['start_date'] ?: ($ev['date'] ?: $todayIso)));
+            $endDate = trim((string) ($ev['end_date'] ?: $startDate));
+            $callTime = substr(trim((string) ($ev['call_time'] ?? '08:00')), 0, 5);
+            $durDays = max(1, (int) ($ev['duration_days'] ?? 1));
+            $dispatchStatus = strtolower(trim((string) ($ev['dispatch_status'] ?? 'draft')));
+
+            $rosterJson = [];
+            if (!empty($ev['assigned_roster_json'])) {
+                $decR = json_decode((string) $ev['assigned_roster_json'], true);
+                if (is_array($decR)) {
+                    $rosterJson = $decR;
+                }
+            }
+            $evTimer = (isset($rosterJson['event_timer']) && is_array($rosterJson['event_timer'])) ? $rosterJson['event_timer'] : [];
+            $tStatus = strtolower(trim((string) ($evTimer['status'] ?? '')));
+            $schedMins = max(60, (int) ($evTimer['duration_minutes'] ?? 480));
+
+            // Determine 4-stage lifecycle matching frontend board
+            $startTs = strtotime($startDate . ' ' . $callTime . ':00') ?: $nowTs;
+            $endTs = strtotime($endDate . ' 23:59:59') ?: $nowTs;
+            if ($tStatus === 'running' || $tStatus === 'paused') {
+                $stage = 'ongoing';
+            } elseif ($tStatus === 'stopped' || $endDate < $todayIso) {
+                $stage = 'ended';
+            } elseif ($dispatchStatus === 'ready' && $nowTs >= $startTs && $nowTs <= $endTs) {
+                $stage = 'ongoing';
+            } elseif ($dispatchStatus === 'ready') {
+                $stage = 'confirmed';
+            } else {
+                $stage = 'pending';
+            }
+
+            $totals['total_events']++;
+            $totals[$stage . '_count']++;
+
+            // Crew counts
+            $asgList = $asgByEvent[$realId] ?? [];
+            $assignedCnt = count($asgList);
+            $confirmedCnt = 0;
+            $pendingCnt = 0;
+            $declinedCnt = 0;
+            foreach ($asgList as $a) {
+                $st = strtolower(trim((string) ($a['confirmation_status'] ?? 'pending')));
+                if ($st === 'confirmed') $confirmedCnt++;
+                elseif ($st === 'declined') $declinedCnt++;
+                else $pendingCnt++;
+            }
+
+            // Match logs in event window
+            $winStartTs = strtotime($startDate . ' -1 day 00:00:00') ?: 0;
+            $winEndTs = strtotime($endDate . ' +1 day 23:59:59') ?: PHP_INT_MAX;
+            $perUserLogs = [];
+            $titleLower = strtolower($title);
+            foreach ($logsAll as $lg) {
+                $ts = strtotime((string) ($lg['scanned_at'] ?? '')) ?: 0;
+                if ($ts < $winStartTs || $ts > $winEndTs) {
+                    continue;
+                }
+                $cid = (string) ($lg['checkpoint_id'] ?? '');
+                $cname = strtolower(trim((string) ($lg['checkpoint_name'] ?? '')));
+                $matchesEv = ($cid === $realId || $cid === $evCrc || $cname === $titleLower || str_starts_with($cname, $titleLower . ' — '));
+                if (!$matchesEv) {
+                    continue;
+                }
+                $uId = (int) ($lg['user_id'] ?? 0);
+                if ($uId > 0) {
+                    $perUserLogs[$uId][] = $lg;
+                }
+            }
+
+            $checkedInCnt = 0;
+            $lateCnt = 0;
+            $workedMinsTotal = 0;
+            $otMinsTotal = 0;
+            $graceCutoffTs = $startTs + (15 * 60);
+
+            foreach ($perUserLogs as $uLogs) {
+                $firstIn = null;
+                $openIn = null;
+                $uWorked = 0;
+                $uLate = false;
+                foreach ($uLogs as $lg) {
+                    $act = strtolower(trim((string) ($lg['scan_action'] ?? '')));
+                    $ts = strtotime((string) ($lg['scanned_at'] ?? '')) ?: 0;
+                    if ($act === 'check_in') {
+                        if ($firstIn === null) $firstIn = $ts;
+                        if (strtolower(trim((string) ($lg['punctuality_status'] ?? ''))) === 'late') $uLate = true;
+                        if ($openIn === null) $openIn = $ts;
+                    } elseif ($act === 'check_out' && $openIn !== null && $ts >= $openIn) {
+                        $uWorked += (int) round(($ts - $openIn) / 60);
+                        $openIn = null;
+                    }
+                }
+                if ($openIn !== null) {
+                    $capTs = min($nowTs, $endTs);
+                    if ($capTs > $openIn) {
+                        $uWorked += min(24 * 60, (int) round(($capTs - $openIn) / 60));
+                    }
+                }
+                if ($firstIn !== null) {
+                    $checkedInCnt++;
+                    if ($uLate || (date('Y-m-d', $firstIn) === $startDate && $firstIn > $graceCutoffTs)) {
+                        $lateCnt++;
+                    }
+                }
+                $workedMinsTotal += $uWorked;
+                if ($uWorked > ($schedMins * $durDays)) {
+                    $otMinsTotal += ($uWorked - ($schedMins * $durDays));
+                }
+            }
+
+            if ($stageFilter !== 'all' && $stage !== $stageFilter) {
+                continue;
+            }
+
+            $totals['assigned_crew'] += $assignedCnt;
+            $totals['confirmed_crew'] += $confirmedCnt;
+            $totals['checked_in_crew'] += $checkedInCnt;
+            $totals['late_arrivals'] += $lateCnt;
+            $totals['total_worked_minutes'] += $workedMinsTotal;
+            $totals['total_overtime_minutes'] += $otMinsTotal;
+
+            $eventsOut[] = [
+                'id' => $realId,
+                'title' => $title,
+                'location' => $loc,
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'duration_days' => $durDays,
+                'call_time' => $callTime,
+                'stage' => $stage,
+                'dispatch_status' => $dispatchStatus,
+                'project_manager' => trim((string) ($ev['project_manager'] ?? '')),
+                'tech_lead' => trim((string) ($ev['tech_lead'] ?? '')),
+                'security_manager' => trim((string) ($ev['security_manager'] ?? '')),
+                'assigned_count' => $assignedCnt,
+                'confirmed_count' => $confirmedCnt,
+                'pending_count' => $pendingCnt,
+                'declined_count' => $declinedCnt,
+                'checked_in_count' => $checkedInCnt,
+                'late_count' => $lateCnt,
+                'worked_minutes' => $workedMinsTotal,
+                'worked_hours_label' => $workedMinsTotal > 0 ? sprintf('%dh %02dm', intdiv($workedMinsTotal, 60), $workedMinsTotal % 60) : '0h 00m',
+                'overtime_minutes' => $otMinsTotal,
+                'overtime_hours_label' => $otMinsTotal > 0 ? sprintf('%dh %02dm', intdiv($otMinsTotal, 60), $otMinsTotal % 60) : '0h 00m',
+                'timer_status' => $tStatus,
+                'timer_phase' => (string) ($evTimer['phase'] ?? 'Show Live'),
+                'csv_url' => 'api.php?action=event_wrapup_report&event_id=' . rawurlencode($realId) . '&format=csv',
+            ];
+        }
+
+        $stageOrder = ['ongoing' => 0, 'confirmed' => 1, 'pending' => 2, 'ended' => 3];
+        usort($eventsOut, static function (array $a, array $b) use ($stageOrder): int {
+            $oa = $stageOrder[$a['stage']] ?? 9;
+            $ob = $stageOrder[$b['stage']] ?? 9;
+            if ($oa !== $ob) return $oa <=> $ob;
+            return strcmp($b['start_date'], $a['start_date']);
+        });
+
+        $totals['total_worked_hours'] = round($totals['total_worked_minutes'] / 60, 2);
+        $totals['total_overtime_hours'] = round($totals['total_overtime_minutes'] / 60, 2);
+
+        if ($formatIn === 'csv') {
+            $fname = "REAV_All_Events_WrapUp_{$stageFilter}_" . date('Y-m-d') . ".csv";
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $fname . '"');
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['REAV Multi-Event Wrap-Up & Attendance Summary Report']);
+            fputcsv($out, ['Stage Filter', strtoupper($stageFilter), 'Generated At', date('Y-m-d H:i:s'), 'Events Included', count($eventsOut)]);
+            fputcsv($out, []);
+            fputcsv($out, ['Event', 'Stage', 'Venue', 'Start Date', 'End Date', 'Call Time', 'Project Manager', 'Tech Lead', 'Security Manager', 'Assigned Crew', 'Confirmed', 'Pending', 'Checked In', 'Late', 'Worked Time', 'Worked (hrs)', 'Overtime (min)']);
+            foreach ($eventsOut as $e) {
+                fputcsv($out, [
+                    $e['title'],
+                    ucfirst($e['stage']),
+                    $e['location'],
+                    $e['start_date'],
+                    $e['end_date'],
+                    $e['call_time'],
+                    $e['project_manager'] ?: '—',
+                    $e['tech_lead'] ?: '—',
+                    $e['security_manager'] ?: '—',
+                    $e['assigned_count'],
+                    $e['confirmed_count'],
+                    $e['pending_count'],
+                    $e['checked_in_count'],
+                    $e['late_count'],
+                    $e['worked_hours_label'],
+                    number_format($e['worked_minutes'] / 60, 2, '.', ''),
+                    $e['overtime_minutes'],
+                ]);
+            }
+            fputcsv($out, []);
+            fputcsv($out, ['TOTALS', strtoupper($stageFilter), '', '', '', '', '', '', '', $totals['assigned_crew'], $totals['confirmed_crew'], '', $totals['checked_in_crew'], $totals['late_arrivals'], sprintf('%dh %02dm', intdiv($totals['total_worked_minutes'], 60), $totals['total_worked_minutes'] % 60), number_format($totals['total_worked_hours'], 2, '.', ''), $totals['total_overtime_minutes']]);
+            fclose($out);
+            exit;
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'stage' => $stageFilter,
+            'totals' => $totals,
+            'events' => $eventsOut,
+            'csv_url' => 'api.php?action=all_events_wrapup_report&stage=' . rawurlencode($stageFilter) . '&format=csv',
             'generated_at' => date('Y-m-d H:i:s'),
         ]);
         exit;

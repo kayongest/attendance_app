@@ -16734,6 +16734,178 @@ button, input, select, option, optgroup, textarea,
   color: var(--text-secondary);
 }
 
+/* ========================================================================= */
+/* WRAP-UP REPORTS HUB SCREEN (#screen-wrapup-reports)                       */
+/* ========================================================================= */
+.wrapup-hub-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 980px) {
+  .wrapup-hub-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .wrapup-hub-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.wrapup-stage-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wrapup-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wrapup-stage-pill .wu-pill-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.wrapup-stage-pill.active {
+  background: var(--brand-primary, #4f46e5);
+  border-color: var(--brand-primary, #4f46e5);
+  color: #ffffff;
+}
+
+.wrapup-stage-pill.active .wu-pill-cnt {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.wrapup-stage-pill.tone-ongoing.active { background: #2A835F; border-color: #2A835F; }
+.wrapup-stage-pill.tone-confirmed.active { background: #500071; border-color: #500071; }
+.wrapup-stage-pill.tone-pending.active { background: #BE6C11; border-color: #BE6C11; }
+.wrapup-stage-pill.tone-ended.active { background: #830000; border-color: #830000; }
+
+.wrapup-events-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 860px) {
+  .wrapup-events-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wrapup-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  border-top: 4px solid #64748b;
+  background: var(--bg-surface);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.wrapup-event-card.tone-ongoing { border-top-color: #2A835F; }
+.wrapup-event-card.tone-confirmed { border-top-color: #500071; }
+.wrapup-event-card.tone-pending { border-top-color: #BE6C11; }
+.wrapup-event-card.tone-ended { border-top-color: #830000; }
+
+.wrapup-event-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.wrapup-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.wrapup-stage-badge.tone-ongoing { background: #2A835F; }
+.wrapup-stage-badge.tone-confirmed { background: #500071; }
+.wrapup-stage-badge.tone-pending { background: #BE6C11; }
+.wrapup-stage-badge.tone-ended { background: #830000; }
+
+.wrapup-event-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.wrapup-event-leads {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.wrapup-event-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.wu-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wu-stat span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.wu-stat strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.wrapup-event-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+
 
 
 
