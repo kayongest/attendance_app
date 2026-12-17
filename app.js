@@ -2912,6 +2912,7 @@
         const whList = state.checkpoints?.stock_warehouses || [];
         const srPending = Number(state.pendingShiftRequestCount || 0);
         const onSiteWh = (state.rollCallList || []).filter((r) => String(r.checkpoint_type || '') === 'stock_warehouse').length;
+        card.classList.remove('is-gallery-workspace');
         card.style.display = '';
         card.innerHTML = `
           <div class="overview-dispatch-header">
@@ -3306,7 +3307,41 @@
     const clipIconSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.8 4.4 5.95 9.25a1.65 1.65 0 1 0 2.33 2.33l5.15-5.15a3.1 3.1 0 0 0-4.38-4.38L3.7 7.4a4.5 4.5 0 0 0 6.36 6.36l4.1-4.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const eyeIconSvg = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.35"/><circle cx="8" cy="8" r="1.85" stroke="currentColor" stroke-width="1.35"/></svg>';
 
-    const renderKanbanCard = (item) => {
+    const activeFilter = ['all', 'ongoing', 'confirmed', 'action', 'ended'].includes(state.overviewDispatchFilter)
+      ? state.overviewDispatchFilter
+      : 'all';
+    const activeVenueFilter = String(state.overviewDispatchVenueFilter || '').trim();
+
+    const uniqueVenues = Array.from(
+      new Set(entries.map((x) => String(x.ev?.location || '').trim()).filter(Boolean))
+    );
+    const validVenueFilter = activeVenueFilter && uniqueVenues.includes(activeVenueFilter) ? activeVenueFilter : '';
+    if (activeVenueFilter && !validVenueFilter) {
+      state.overviewDispatchVenueFilter = '';
+    }
+
+    const stageFiltered = activeFilter === 'ongoing'
+      ? ongoingEntries
+      : (activeFilter === 'confirmed'
+        ? confirmedEntries
+        : (activeFilter === 'action'
+          ? pendingEntries
+          : (activeFilter === 'ended' ? endedEntries : entries)));
+
+    const filteredEntries = validVenueFilter
+      ? stageFiltered.filter((x) => String(x.ev?.location || '').trim() === validVenueFilter)
+      : stageFiltered;
+
+    const filterHeadingMap = {
+      all: 'All Events',
+      ongoing: 'Ongoing Events',
+      confirmed: 'Confirmed Events',
+      action: 'Pending Events',
+      ended: 'Ended Events',
+    };
+    const activeViewHeading = filterHeadingMap[activeFilter] || 'All Events';
+
+    const renderGalleryCard = (item) => {
       const { ev, evId, cardCrewMembers, cardLeadObj, cardLeadName, lifecycle, boardColumn } = item;
       const visibleAvatars = cardCrewMembers.slice(0, 3);
       const extraCount = Math.max(0, cardCrewMembers.length - visibleAvatars.length);
@@ -3321,7 +3356,7 @@
         `
         : `<span class="od-kanban-crew-empty">No crew</span>`;
 
-      const locAndPerson = [ev.location || 'Venue TBD', cardLeadName].filter(Boolean).join(', ');
+      const locAndPerson = [ev.location || 'Venue TBD', cardLeadName].filter(Boolean).join(' · ');
       const approveBtnHtml = item.approveMode === 'security_manager'
         ? `<button type="button" class="btn btn-primary-32 od-kanban-approve-btn js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
         : (item.approveMode === 'tech_lead'
@@ -3330,24 +3365,25 @@
 
       const isOngoing = boardColumn === 'ongoing';
       const isEnded = boardColumn === 'ended';
-      const isConfirmedUpcoming = boardColumn === 'confirmed' && lifecycle.startsInMs > 0;
+      const isConfirmed = boardColumn === 'confirmed';
+      const isConfirmedUpcoming = isConfirmed && lifecycle.startsInMs > 0;
       const isPaused = Boolean(lifecycle.isPaused);
       const isStopwatch = lifecycle.mode === 'stopwatch';
       const isOvertime = Boolean(lifecycle.overtime);
       const hasIdleTimer = lifecycle.timerStatus === 'idle' && lifecycle.durationMinutes > 0;
-      const pillTone = isOngoing ? (isOvertime ? 'urgent' : 'live') : (isEnded ? 'ended' : item.kanbanPillTone);
-      const pillLabel = isOngoing
-        ? (isOvertime ? '● OVERTIME' : (isPaused ? '⏸ PAUSED' : '● LIVE'))
-        : (isEnded ? 'Ended' : item.kanbanPillLabel);
+      const stageCls = isOngoing ? 'stage-ongoing' : (isConfirmed ? 'stage-confirmed' : (isEnded ? 'stage-ended' : 'stage-pending'));
+      const stageLabel = isOngoing
+        ? (isOvertime ? '● Overtime' : (isPaused ? 'Paused' : '● Ongoing'))
+        : (isConfirmed ? 'Confirmed' : (isEnded ? 'Ended' : 'Pending'));
 
-      // Circular SVG progress ring math (radius = 24, circumference = 150.796)
+      const coverUrl = String(ev.image || ev.event_image || '').trim();
       const ringCirc = 150.796;
       const ringOffset = (ringCirc * (1 - (Number(lifecycle.pct || 0) / 100))).toFixed(2);
       const nextPhaseIdx = (EVENT_TIMER_PHASES.indexOf(lifecycle.phase) + 1) % EVENT_TIMER_PHASES.length;
       const nextPhaseName = EVENT_TIMER_PHASES[nextPhaseIdx] || 'Show Live';
       const ongoingBlurOverlayHtml = isOngoing
         ? `
-          <div class="od-live-blur-overlay${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}${isStopwatch ? ' is-stopwatch' : ''} ${isPaused ? '' : 'js-od-live-timer'}" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-phase="${escapeHtml(lifecycle.phase)}" data-is-manual="${lifecycle.isManual ? '1' : '0'}">
+          <div class="od-live-blur-overlay od-gallery-live-overlay${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}${isStopwatch ? ' is-stopwatch' : ''} ${isPaused ? '' : 'js-od-live-timer'}" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-phase="${escapeHtml(lifecycle.phase)}" data-is-manual="${lifecycle.isManual ? '1' : '0'}">
             <div class="od-live-blur-top">
               <span class="od-live-dot-pill${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}">${isOvertime ? '<span class="od-live-pulse-dot"></span>OVERTIME' : (isPaused ? '⏸ PAUSED' : (isStopwatch ? '<span class="od-live-pulse-dot"></span>STOPWATCH' : '<span class="od-live-pulse-dot"></span>ONGOING'))}</span>
               <span class="od-live-phase-tag" title="Run-of-Show Phase">${escapeHtml(lifecycle.phase || 'Show Live')}</span>
@@ -3361,7 +3397,6 @@
                 <span class="od-live-ring-pct js-od-live-pct">${isStopwatch ? '⏱' : (isOvertime ? 'OT' : `${lifecycle.pct}%`)}</span>
               </div>
               <div class="od-live-timer-meta">
-                <div class="od-live-event-mini">${escapeHtml(ev.title || ev.name || 'Event')}</div>
                 <div class="od-live-timer-clock js-od-live-elapsed">${isOvertime ? `+${formatDurationClock(lifecycle.overtimeMs)}` : formatDurationClock(lifecycle.elapsedMs)}</div>
                 <div class="od-live-timer-sub js-od-live-rem">${isStopwatch ? 'Elapsed (Count-Up)' : (isOvertime ? `Overtime · Elapsed ${formatDurationClock(lifecycle.elapsedMs)}` : `Remaining: ${formatDurationClock(lifecycle.remainingMs)}`)}</div>
                 <div class="od-live-progress-track">
@@ -3414,22 +3449,27 @@
           : '');
 
       return `
-        <article class="od-kanban-card js-od-open-btn${item.isDisabled ? ' is-disabled' : ''}${isOngoing ? ' is-ongoing' : ''}${isEnded ? ' is-ended' : ''}" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(ev.title || ev.name || 'Event')} in Dispatch Flow">
-          <div class="od-kanban-card-base${isOngoing ? ' is-blurred-bg' : ''}">
-            <div class="od-kanban-card-top">
-              <span class="od-kanban-date" title="${escapeHtml(item.dateText)} · Call ${(ev.call_time || '08:00').slice(0, 5)}">${escapeHtml(item.shortDate)}</span>
-              <span class="od-kanban-pill tone-${escapeHtml(pillTone)}" title="${escapeHtml(item.badgeLabel)}">${escapeHtml(pillLabel)}</span>
+        <article class="od-gallery-card ${stageCls} js-od-open-btn${item.isDisabled ? ' is-disabled' : ''}${isOngoing ? ' is-ongoing' : ''}${isEnded ? ' is-ended' : ''}" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(ev.title || ev.name || 'Event')} in Dispatch Flow">
+          <div class="od-gallery-cover ${stageCls}">
+            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(ev.title || ev.name || 'Event')}" class="od-gallery-cover-img${isOngoing ? ' is-blurred' : ''}" loading="lazy" onerror="this.remove();" />` : ''}
+            <div class="od-gallery-cover-scrim"></div>
+            <div class="od-gallery-cover-badges">
+              <span class="od-gallery-stage-pill ${stageCls}">${escapeHtml(stageLabel)}</span>
+              <span class="od-gallery-date-pill" title="${escapeHtml(item.dateText)} · Call ${(ev.call_time || '08:00').slice(0, 5)}">${escapeHtml(item.shortDate)} · ${(ev.call_time || '08:00').slice(0, 5)}</span>
             </div>
-            <h4 class="od-kanban-card-title">${escapeHtml(ev.title || ev.name || 'Event')}</h4>
-            <div class="od-kanban-card-sub">
+            ${ongoingBlurOverlayHtml}
+          </div>
+          <div class="od-gallery-body">
+            <h4 class="od-gallery-title">${escapeHtml(ev.title || ev.name || 'Event')}</h4>
+            <div class="od-gallery-subtitle" title="${escapeHtml(locAndPerson)}">
               ${renderMiniAvatarHtml(cardLeadObj, cardLeadName, 'od-avatar-sm')}
-              <span class="od-kanban-card-loc" title="${escapeHtml(locAndPerson)}">${escapeHtml(locAndPerson)}</span>
+              <span>${escapeHtml(locAndPerson)}</span>
             </div>
             ${upcomingCountdownHtml}
             ${endedStripHtml}
             ${approveBtnHtml ? `<div class="od-kanban-card-cta">${approveBtnHtml}</div>` : ''}
             ${timerQuickBarHtml}
-            <div class="od-kanban-card-footer">
+            <div class="od-gallery-footer">
               <div class="od-kanban-metrics">
                 <span class="od-kanban-metric" title="${item.cardNotesCount} dispatch log(s) &amp; brief notes">${commentIconSvg}<span>${item.cardNotesCount}</span></span>
                 <span class="od-kanban-metric" title="Confirmed / assigned crew (${escapeHtml(item.cardStaffCountLabel)})">${clipIconSvg}<span>${escapeHtml(item.cardStaffCountLabel)}</span></span>
@@ -3438,95 +3478,61 @@
               ${avatarsStackHtml}
             </div>
           </div>
-          ${ongoingBlurOverlayHtml}
         </article>
       `;
     };
 
     let bodyContentHtml = '';
     if (viewMode === 'board') {
-      const renderKanbanColumnCarousel = (colKey, colItems, emptyMsg) => {
-        if (!colItems.length) {
-          return `<div class="od-kanban-empty">${escapeHtml(emptyMsg)}</div>`;
+      if (filteredEntries.length === 0) {
+        bodyContentHtml = `
+          <div class="overview-dispatch-empty">
+            <strong>No ${escapeHtml(activeViewHeading.toLowerCase())} found${validVenueFilter ? ` at ${escapeHtml(validVenueFilter)}` : ''}</strong>
+            <span>Switch stage views or clear the venue tag on the left to inspect every scheduled event.</span>
+          </div>
+        `;
+      } else {
+        const gridPageSize = 2;
+        const gridPages = [];
+        for (let i = 0; i < filteredEntries.length; i += gridPageSize) {
+          gridPages.push(filteredEntries.slice(i, i + gridPageSize));
         }
-        const savedRaw = Number((state.overviewKanbanSlide && state.overviewKanbanSlide[colKey]) || 0);
-        const clampedIdx = Math.max(0, Math.min(savedRaw, colItems.length - 1));
-        if (state.overviewKanbanSlide) state.overviewKanbanSlide[colKey] = clampedIdx;
-        const slidesHtml = colItems.map((it, i) => `
-          <div class="od-kanban-slide" data-slide-idx="${i}">
-            ${renderKanbanCard(it)}
+        const savedGridIdx = Number((state.overviewKanbanSlide && state.overviewKanbanSlide.gallery) || 0);
+        const clampedGridIdx = Math.max(0, Math.min(savedGridIdx, gridPages.length - 1));
+        if (state.overviewKanbanSlide) state.overviewKanbanSlide.gallery = clampedGridIdx;
+
+        const gridSlidesHtml = gridPages.map((pageItems, pIdx) => `
+          <div class="od-kanban-slide od-gallery-slide" data-slide-idx="${pIdx}">
+            <div class="od-gallery-grid">
+              ${pageItems.map(renderGalleryCard).join('')}
+            </div>
           </div>
         `).join('');
-        const dotsHtml = colItems.length > 1
+
+        const gridDotsHtml = gridPages.length > 1
           ? `
-            <div class="od-kanban-dots-bar" data-col-key="${escapeHtml(colKey)}">
-              <button type="button" class="od-kanban-nav-btn js-od-col-prev" data-col-key="${escapeHtml(colKey)}" aria-label="Previous ${escapeHtml(colKey)} item" ${clampedIdx === 0 ? 'disabled' : ''}>‹</button>
-              <div class="od-kanban-dots" role="tablist" aria-label="${escapeHtml(colKey)} items">
-                ${colItems.map((it, i) => `
-                  <button type="button" class="od-kanban-dot${i === clampedIdx ? ' is-active' : ''}" data-col-key="${escapeHtml(colKey)}" data-slide-idx="${i}" aria-label="Item ${i + 1} of ${colItems.length}: ${escapeHtml(it.ev.title || it.ev.name || 'Event')}" aria-selected="${i === clampedIdx ? 'true' : 'false'}"></button>
+            <div class="od-kanban-dots-bar od-gallery-dots-bar" data-col-key="gallery">
+              <button type="button" class="od-kanban-nav-btn js-od-col-prev" data-col-key="gallery" aria-label="Previous events page" ${clampedGridIdx === 0 ? 'disabled' : ''}>‹</button>
+              <div class="od-kanban-dots" role="tablist" aria-label="Events gallery pages">
+                ${gridPages.map((_, pIdx) => `
+                  <button type="button" class="od-kanban-dot${pIdx === clampedGridIdx ? ' is-active' : ''}" data-col-key="gallery" data-slide-idx="${pIdx}" aria-label="Page ${pIdx + 1} of ${gridPages.length}" aria-selected="${pIdx === clampedGridIdx ? 'true' : 'false'}"></button>
                 `).join('')}
               </div>
-              <button type="button" class="od-kanban-nav-btn js-od-col-next" data-col-key="${escapeHtml(colKey)}" aria-label="Next ${escapeHtml(colKey)} item" ${clampedIdx >= colItems.length - 1 ? 'disabled' : ''}>›</button>
-              <span class="od-kanban-slide-counter js-od-slide-counter" data-col-key="${escapeHtml(colKey)}">${clampedIdx + 1} / ${colItems.length}</span>
+              <button type="button" class="od-kanban-nav-btn js-od-col-next" data-col-key="gallery" aria-label="Next events page" ${clampedGridIdx >= gridPages.length - 1 ? 'disabled' : ''}>›</button>
+              <span class="od-kanban-slide-counter js-od-slide-counter" data-col-key="gallery">${clampedGridIdx + 1} / ${gridPages.length}</span>
             </div>
           `
           : '';
-        return `
-          <div class="od-kanban-carousel" data-col-key="${escapeHtml(colKey)}" data-initial-idx="${clampedIdx}">
-            ${slidesHtml}
+
+        bodyContentHtml = `
+          <div class="od-kanban-carousel od-gallery-carousel" data-col-key="gallery" data-initial-idx="${clampedGridIdx}">
+            ${gridSlidesHtml}
           </div>
-          ${dotsHtml}
+          ${gridDotsHtml}
         `;
-      };
-
-      const ongoingBodyHtml = renderKanbanColumnCarousel('ongoing', ongoingEntries, 'No events live right now');
-      const confirmedBodyHtml = renderKanbanColumnCarousel('confirmed', confirmedEntries, 'No upcoming confirmed events');
-      const pendingBodyHtml = renderKanbanColumnCarousel('pending', pendingEntries, 'No pending upcoming events');
-      const endedBodyHtml = renderKanbanColumnCarousel('ended', endedEntries, 'No ended events yet');
-
-      bodyContentHtml = `
-        <div class="od-kanban-board od-kanban-board-4">
-          <div class="od-kanban-col is-ongoing">
-            <div class="od-kanban-col-head">
-              <h3><span class="od-live-head-dot"></span>Ongoing</h3>
-              <span class="od-kanban-col-count">${ongoingCount}</span>
-            </div>
-            <div class="od-kanban-col-body">${ongoingBodyHtml}</div>
-          </div>
-          <div class="od-kanban-col is-completed">
-            <div class="od-kanban-col-head">
-              <h3>Confirmed</h3>
-              <span class="od-kanban-col-count">${doneCount}</span>
-            </div>
-            <div class="od-kanban-col-body">${confirmedBodyHtml}</div>
-          </div>
-          <div class="od-kanban-col is-pending">
-            <div class="od-kanban-col-head">
-              <h3>Pending</h3>
-              <span class="od-kanban-col-count">${actionCount}</span>
-            </div>
-            <div class="od-kanban-col-body">${pendingBodyHtml}</div>
-          </div>
-          <div class="od-kanban-col is-ended">
-            <div class="od-kanban-col-head">
-              <h3>Ended</h3>
-              <span class="od-kanban-col-count">${endedCount}</span>
-            </div>
-            <div class="od-kanban-col-body">${endedBodyHtml}</div>
-          </div>
-        </div>
-      `;
+      }
     } else {
-      const activeFilter = ['all', 'ongoing', 'confirmed', 'action', 'ended'].includes(state.overviewDispatchFilter)
-        ? state.overviewDispatchFilter
-        : 'all';
-      const filtered = activeFilter === 'ongoing'
-        ? ongoingEntries
-        : (activeFilter === 'confirmed'
-          ? confirmedEntries
-          : (activeFilter === 'action'
-            ? pendingEntries
-            : (activeFilter === 'ended' ? endedEntries : entries)));
+      const filtered = filteredEntries;
 
       const renderListRowHtml = (item) => {
         const { ev, evId, ctx, orig, pendingReqs } = item;
@@ -3702,19 +3708,7 @@
         `;
       }
 
-      const filtersHtml = entries.length > 0
-        ? `
-          <div class="overview-dispatch-filters" role="tablist" aria-label="Filter dispatch requests">
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-od-filter="all">All (${entries.length})</button>
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'ongoing' ? ' active' : ''}" data-od-filter="ongoing">Ongoing (${ongoingCount})</button>
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'confirmed' ? ' active' : ''}" data-od-filter="confirmed">Confirmed (${doneCount})</button>
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'action' ? ' active' : ''}" data-od-filter="action">Pending (${actionCount})</button>
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'ended' ? ' active' : ''}" data-od-filter="ended">Ended (${endedCount})</button>
-          </div>
-        `
-        : '';
-
-      bodyContentHtml = `${filtersHtml}${listBodyHtml}`;
+      bodyContentHtml = listBodyHtml;
     }
 
     // Tech Lead "Needs Your Action" Banner (Tier 2 approvals + Tier 3 pending technician confirmations)
@@ -3918,27 +3912,109 @@
       }
     }
 
+    const curUser = state.currentUser || {};
+    const curUserName = String(curUser.full_name || curUser.username || 'Operator');
+    const curUserSub = String(curUser.email || rolePillLabel);
+    const curAvatarHtml = renderMiniAvatarHtml(curUser, curUserName, 'od-gallery-user-avatar');
+    const gridIconSvg = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.75" y="1.75" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9.25" y="1.75" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="1.75" y="9.25" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9.25" y="9.25" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>';
+    const listIconSvg = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="2.5" cy="4" r="1" fill="currentColor"/><circle cx="2.5" cy="8" r="1" fill="currentColor"/><circle cx="2.5" cy="12" r="1" fill="currentColor"/></svg>';
+    const plusCircleSvg = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.3"/><path d="M8 5.25v5.5M5.25 8h5.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+
+    const venuesTagsHtml = uniqueVenues.length
+      ? uniqueVenues.map((v) => `
+          <button type="button" class="od-rail-link${validVenueFilter === v ? ' is-active' : ''}" data-od-venue="${escapeHtml(v)}">
+            <span class="od-rail-link-label">${escapeHtml(v)}</span>
+          </button>
+        `).join('')
+      : `<div class="od-rail-empty">No venues yet</div>`;
+
     card.style.display = '';
+    card.classList.add('is-gallery-workspace');
     card.innerHTML = `
-      <div class="overview-dispatch-header">
-        <div class="overview-dispatch-heading">
-          <div class="overview-dispatch-title-row">
-            <h2 class="directory-title-18" style="margin: 0;">Event Dispatch Board</h2>
-            ${summaryPillHtml}
-            <span class="status-badge status-badge-purple-sm">${escapeHtml(rolePillLabel)}</span>
+      <div class="od-gallery-shell">
+        <aside class="od-gallery-sidebar">
+          <div class="od-rail-profile">
+            ${curAvatarHtml}
+            <div class="od-rail-profile-copy">
+              <div class="od-rail-profile-name">${escapeHtml(curUserName)}</div>
+              <div class="od-rail-profile-sub" title="${escapeHtml(curUserSub)}">${escapeHtml(curUserSub)}</div>
+            </div>
           </div>
-        </div>
-        <div class="overview-dispatch-header-actions">
-          <div class="od-view-switch" role="tablist" aria-label="Dashboard view mode">
-            <button type="button" class="od-view-btn${viewMode === 'board' ? ' active' : ''}" data-od-view="board">Board</button>
-            <button type="button" class="od-view-btn${viewMode === 'list' ? ' active' : ''}" data-od-view="list">List</button>
+
+          ${canCreateEvent
+            ? `<button type="button" class="od-rail-primary-btn js-od-create-ev-btn">${svgIconHtml('calendar-days-15', 'width:15px;height:15px;')}<span>New Event</span></button>`
+            : `<button type="button" class="od-rail-primary-btn js-od-open-all-btn">${svgIconHtml('send-15', 'width:15px;height:15px;')}<span>Open Dispatch Flow</span></button>`}
+
+          <div class="od-rail-section">
+            <div class="od-rail-section-title">Views</div>
+            <nav class="od-rail-nav" role="tablist" aria-label="Event Stage Views">
+              <button type="button" class="od-rail-link${activeFilter === 'all' ? ' is-active is-tone-all' : ''}" data-od-filter="all">
+                <span class="od-rail-link-label">All Events</span>
+                <span class="od-rail-count">${entries.length}</span>
+              </button>
+              <button type="button" class="od-rail-link${activeFilter === 'ongoing' ? ' is-active is-tone-ongoing' : ''}" data-od-filter="ongoing">
+                <span class="od-rail-link-label"><span class="od-rail-dot is-ongoing"></span>Ongoing</span>
+                <span class="od-rail-count">${ongoingCount}</span>
+              </button>
+              <button type="button" class="od-rail-link${activeFilter === 'confirmed' ? ' is-active is-tone-confirmed' : ''}" data-od-filter="confirmed">
+                <span class="od-rail-link-label"><span class="od-rail-dot is-confirmed"></span>Confirmed</span>
+                <span class="od-rail-count">${doneCount}</span>
+              </button>
+              <button type="button" class="od-rail-link${activeFilter === 'action' ? ' is-active is-tone-pending' : ''}" data-od-filter="action">
+                <span class="od-rail-link-label"><span class="od-rail-dot is-pending"></span>Pending</span>
+                <span class="od-rail-count">${actionCount}</span>
+              </button>
+              <button type="button" class="od-rail-link${activeFilter === 'ended' ? ' is-active is-tone-ended' : ''}" data-od-filter="ended">
+                <span class="od-rail-link-label"><span class="od-rail-dot is-ended"></span>Ended</span>
+                <span class="od-rail-count">${endedCount}</span>
+              </button>
+            </nav>
           </div>
-          ${canCreateEvent && isPmCommand ? `<button type="button" class="btn btn-primary-32 js-od-create-ev-btn">+ New Event</button>` : ''}
-          ${canOpenDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>` : ''}
+
+          <div class="od-rail-divider"></div>
+
+          <div class="od-rail-section">
+            <div class="od-rail-section-head">
+              <span class="od-rail-section-title">Venues</span>
+              ${canOpenDispatch ? `<button type="button" class="od-rail-icon-btn js-hub-nav-btn" data-hub-screen="events" title="Manage Venues &amp; Checkpoints">${plusCircleSvg}</button>` : ''}
+            </div>
+            <div class="od-rail-nav">
+              ${venuesTagsHtml}
+            </div>
+          </div>
+
+          ${isScreenPermittedForCurrentUser('wrapup-reports') ? `
+            <div class="od-rail-divider"></div>
+            <button type="button" class="od-rail-shortcut-btn js-hub-nav-btn" data-hub-screen="wrapup-reports">
+              ${svgIconHtml('clipboard', 'width:13px;height:13px;')}
+              <span>Wrap-Up Reports</span>
+              <span style="margin-left:auto;opacity:0.65;">↗</span>
+            </button>
+          ` : ''}
+        </aside>
+
+        <div class="od-gallery-main">
+          <div class="od-gallery-main-head">
+            <div class="od-gallery-head-left">
+              <h2 class="od-gallery-heading">${escapeHtml(activeViewHeading)}</h2>
+              ${validVenueFilter ? `<button type="button" class="od-venue-active-pill js-od-clear-venue" title="Clear venue filter">${escapeHtml(validVenueFilter)} ×</button>` : ''}
+              ${summaryPillHtml}
+              <span class="status-badge status-badge-purple-sm">${escapeHtml(rolePillLabel)}</span>
+            </div>
+            <div class="od-gallery-head-actions">
+              <div class="od-icon-view-switch" role="tablist" aria-label="Events display layout">
+                <button type="button" class="od-icon-view-btn${viewMode === 'board' ? ' is-active' : ''}" data-od-view="board" title="Grid View" aria-label="Grid View">${gridIconSvg}</button>
+                <button type="button" class="od-icon-view-btn${viewMode === 'list' ? ' is-active' : ''}" data-od-view="list" title="List View" aria-label="List View">${listIconSvg}</button>
+              </div>
+              ${canOpenDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>` : ''}
+            </div>
+          </div>
+          ${roleActionBannerHtml}
+          <div class="od-gallery-content">
+            ${bodyContentHtml}
+          </div>
         </div>
       </div>
-      ${roleActionBannerHtml}
-      ${bodyContentHtml}
     `;
 
     card.querySelectorAll('[data-od-view]').forEach((btn) => {
@@ -3951,22 +4027,50 @@
     card.querySelectorAll('[data-od-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.overviewDispatchFilter = btn.getAttribute('data-od-filter') || 'all';
-        if (state.overviewKanbanSlide) state.overviewKanbanSlide.list = 0;
+        if (state.overviewKanbanSlide) {
+          state.overviewKanbanSlide.gallery = 0;
+          state.overviewKanbanSlide.list = 0;
+        }
         renderOverviewDispatchRequestsCard();
       });
     });
 
-    card.querySelector('.js-od-create-ev-btn')?.addEventListener('click', () => {
-      switchScreen('create-event');
+    card.querySelectorAll('[data-od-venue]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chosen = String(btn.getAttribute('data-od-venue') || '');
+        state.overviewDispatchVenueFilter = state.overviewDispatchVenueFilter === chosen ? '' : chosen;
+        if (state.overviewKanbanSlide) {
+          state.overviewKanbanSlide.gallery = 0;
+          state.overviewKanbanSlide.list = 0;
+        }
+        renderOverviewDispatchRequestsCard();
+      });
     });
 
-    card.querySelector('.js-od-open-all-btn')?.addEventListener('click', () => {
-      const firstEv = pendingEntries[0] || entries[0];
-      if (firstEv) {
-        selectDispatchTarget(firstEv.evId, firstEv.targetTier);
+    card.querySelector('.js-od-clear-venue')?.addEventListener('click', () => {
+      state.overviewDispatchVenueFilter = '';
+      if (state.overviewKanbanSlide) {
+        state.overviewKanbanSlide.gallery = 0;
+        state.overviewKanbanSlide.list = 0;
       }
-      switchScreen('dispatch-flow', 'dispatch-flow-diagram');
-      renderDispatchViews();
+      renderOverviewDispatchRequestsCard();
+    });
+
+    card.querySelectorAll('.js-od-create-ev-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchScreen('create-event');
+      });
+    });
+
+    card.querySelectorAll('.js-od-open-all-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const firstEv = pendingEntries[0] || entries[0];
+        if (firstEv) {
+          selectDispatchTarget(firstEv.evId, firstEv.targetTier);
+        }
+        switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+        renderDispatchViews();
+      });
     });
 
     const openDispatchFromEl = (el) => {
@@ -3983,7 +4087,7 @@
 
     card.querySelectorAll('.js-od-open-btn').forEach((el) => {
       el.addEventListener('click', (e) => {
-        if (e.target && e.target.closest && e.target.closest('.js-od-approve-btn, .js-od-timer-action, .js-od-timer-open-modal')) return;
+        if (e.target && e.target.closest && e.target.closest('.js-od-approve-btn, .js-od-timer-action, .js-od-timer-open-modal, .js-open-wrapup-report')) return;
         openDispatchFromEl(el);
       });
       if (el.tagName === 'ARTICLE') {
