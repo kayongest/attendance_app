@@ -2264,7 +2264,7 @@
     const hasOwConfig = owItems.some((it) => String(it.widget_key) === 'overview_dispatch_requests');
     const permitted = hasOwConfig
       ? isOverviewWidgetPermitted('overview_dispatch_requests')
-      : isCurrentUserSecurityManagerOnly();
+      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand());
     if (!permitted) {
       card.style.display = 'none';
       card.innerHTML = '';
@@ -2273,8 +2273,48 @@
 
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
+    const isPmCommand = !isCurrentUserAdmin() && isCurrentUserEventCommand();
     const canOpenDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
+    const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
     const visibleEvents = getVisibleEventsList();
+    const crewDirectory = Array.isArray(state.crew) ? state.crew : [];
+
+    const findCrewByNameOrId = (nameOrId) => {
+      if (nameOrId === null || typeof nameOrId === 'undefined' || nameOrId === '') return null;
+      if (typeof nameOrId === 'number' || /^\d+$/.test(String(nameOrId))) {
+        const nid = Number(nameOrId);
+        return crewDirectory.find((c) => Number(c.id) === nid) || null;
+      }
+      const key = String(nameOrId).trim().toLowerCase();
+      if (!key) return null;
+      return crewDirectory.find((c) => String(c.full_name || '').trim().toLowerCase() === key || String(c.username || '').trim().toLowerCase() === key) || null;
+    };
+
+    const getInitialsForName = (nameStr) => {
+      const parts = String(nameStr || 'RE').trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 0) return 'RE';
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    };
+
+    const avatarPalette = ['#24695c', '#2563eb', '#7c3aed', '#b45309', '#be123c', '#0f766e'];
+    const renderMiniAvatarHtml = (personObj, fallbackName = 'Crew', sizeClass = 'od-avatar-sm') => {
+      const dispName = String(personObj?.full_name || personObj?.username || fallbackName || 'Crew').trim();
+      const photoUrl = String(personObj?.profile_image_url || '').trim();
+      if (photoUrl) {
+        return `<span class="od-kanban-avatar ${sizeClass}" title="${escapeHtml(dispName)}"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(dispName)}" loading="lazy" /></span>`;
+      }
+      let hash = 0;
+      for (let i = 0; i < dispName.length; i++) hash = ((hash << 5) - hash) + dispName.charCodeAt(i);
+      const bg = avatarPalette[Math.abs(hash) % avatarPalette.length];
+      return `<span class="od-kanban-avatar ${sizeClass} is-initials" style="background:${bg};" title="${escapeHtml(dispName)}">${escapeHtml(getInitialsForName(dispName))}</span>`;
+    };
+
+    const formatShortCardDate = (isoStr) => {
+      const m = String(isoStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return '—';
+      return `${Number(m[3])}/${Number(m[2])}/${m[1].slice(2)}`;
+    };
 
     const entries = visibleEvents.map((ev) => {
       const evId = String(ev.raw_id || ev.id || '');
@@ -2289,6 +2329,7 @@
       const dateText = sIso
         ? (eIso && eIso !== sIso ? `${formatDateDdMmYyyy(sIso)} → ${formatDateDdMmYyyy(eIso)} (${durLbl})` : `${formatDateDdMmYyyy(sIso)} (${durLbl})`)
         : durLbl;
+      const shortDate = sIso ? formatShortCardDate(sIso) : durLbl;
       const pendingReqs = (ctx.supportReqs || []).filter((r) => String(r.status || '').toLowerCase() === 'pending');
       const supNeed = Number(m.supportReqNeed || 0);
       const supConf = Number(m.supportConfirmedCount || 0);
@@ -2297,6 +2338,7 @@
       const techConf = Number(m.techConfirmedCount || 0);
       const supNotes = String(ev.requirements?.support_notes || '').trim();
       const cmdNotes = String(ev.requirements?.notes || '').trim();
+      const evLogsCount = (ctx.evLogs || []).length;
 
       const techTrackSummary = !ctx.hasTechLead
         ? 'Tech Track: Unassigned'
@@ -2316,6 +2358,8 @@
       let bucket = 'done';
       let badgeClass = 'status-badge-green-sm';
       let badgeLabel = '✓ Gate Ready';
+      let kanbanPillTone = 'low';
+      let kanbanPillLabel = 'Ready';
       let secondaryBadgeHtml = '';
       let targetTier = isSecMgrOnly ? 'tier4_support' : 'tier1_command';
       let openLabel = canOpenDispatch ? 'View Flow →' : 'Inspect';
@@ -2327,6 +2371,8 @@
         bucket = 'disabled';
         badgeClass = 'status-badge-neutral-sm';
         badgeLabel = 'Disabled';
+        kanbanPillTone = 'medium';
+        kanbanPillLabel = 'Disabled';
         openLabel = canOpenDispatch ? 'View Flow →' : '';
       } else if (isSecMgrOnly) {
         targetTier = 'tier4_support';
@@ -2335,6 +2381,8 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Awaiting Approval';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Urgent';
           openLabel = canOpenDispatch ? 'Open Tier 4 →' : 'Review Support';
           if (canCurrentUserApproveSecurityManager(ev)) {
             approveMode = 'security_manager';
@@ -2348,6 +2396,8 @@
           badgeLabel = supNeed > 0 && supConf < supNeed
             ? `Staffing Needed (${supConf}/${supNeed})`
             : (pendingReqs.length > 0 ? `Fulfill Support (${pendingReqs.length})` : 'Confirm Support Staff');
+          kanbanPillTone = pendingReqs.length > 0 ? 'urgent' : 'medium';
+          kanbanPillLabel = pendingReqs.length > 0 ? 'Urgent' : (supNeed > 0 ? `${supConf}/${supNeed} Needed` : 'Pending');
           openLabel = canOpenDispatch ? 'Assign Support →' : 'Confirm Support';
           openPrimary = true;
         } else if (!ts.site_ops?.unlocked) {
@@ -2355,7 +2405,12 @@
           bucket = 'done';
           badgeClass = 'status-badge-green-sm';
           badgeLabel = m.hasAnySupportScope ? '✓ Support Confirmed' : '✓ No Support Needed';
+          kanbanPillTone = 'medium';
+          kanbanPillLabel = m.hasAnySupportScope ? 'Confirmed' : 'Passed';
           secondaryBadgeHtml = '<span class="status-badge status-badge-blue-sm">Waiting on Tech Track</span>';
+        } else {
+          kanbanPillTone = 'low';
+          kanbanPillLabel = 'Ready';
         }
       } else if (isTechLeadOnly) {
         if (!ctx.isApproved) {
@@ -2363,6 +2418,8 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Awaiting Approval';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Urgent';
           targetTier = 'tier1_command';
           openLabel = canOpenDispatch ? 'Review Brief →' : 'Inspect';
           if (canCurrentUserApproveTechLead(ev)) {
@@ -2375,34 +2432,44 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = `Assign Crew (${techTotal}${techNeed > 0 ? `/${techNeed}` : ''})`;
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Assign Crew';
           targetTier = 'tier2_tech_lead';
           openLabel = canOpenDispatch ? 'Assign Crew →' : 'Schedule Roster';
           openPrimary = true;
         } else if (!ts.tier3_technicians?.approved) {
           priority = (m.techDeclinedCount || 0) > 0 ? 1 : 2;
-          bucket = (m.techDeclinedCount || 0) > 0 ? 'action' : 'done';
+          bucket = 'action';
           badgeClass = (m.techDeclinedCount || 0) > 0 ? 'status-badge-red-sm' : 'status-badge-blue-sm';
           badgeLabel = (m.techDeclinedCount || 0) > 0
             ? `${m.techDeclinedCount} Declined`
             : `Crew Confirming (${techConf}/${techTotal})`;
+          kanbanPillTone = (m.techDeclinedCount || 0) > 0 ? 'urgent' : 'medium';
+          kanbanPillLabel = (m.techDeclinedCount || 0) > 0 ? `${m.techDeclinedCount} Declined` : `${techConf}/${techTotal} Pending`;
           targetTier = 'tier3_technicians';
         } else if (!ts.site_ops?.unlocked) {
           priority = 2;
           bucket = 'done';
           badgeClass = 'status-badge-green-sm';
           badgeLabel = '✓ Tech Confirmed';
+          kanbanPillTone = 'medium';
+          kanbanPillLabel = 'Confirmed';
           secondaryBadgeHtml = '<span class="status-badge status-badge-blue-sm">Waiting on Support Track</span>';
           targetTier = 'site_ops';
         } else {
+          kanbanPillTone = 'low';
+          kanbanPillLabel = 'Ready';
           targetTier = 'site_ops';
         }
       } else {
-        // Admin / PM / Event Coordinator / Site Manager view (when enabled in Customize Widgets)
+        // Project Manager / Event Coordinator / Admin view
         if (!ctx.hasTechLead) {
           priority = 0;
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Assign Tech Lead';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Urgent';
           targetTier = 'tier1_command';
           openPrimary = true;
           openLabel = canOpenDispatch ? 'Open Tier 1 →' : 'Inspect';
@@ -2411,6 +2478,8 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Awaiting Parallel Approvals';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Urgent';
           targetTier = 'tier1_command';
           openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
         } else if (!ctx.isApproved) {
@@ -2418,6 +2487,8 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Awaiting Tech Lead';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Awaiting TL';
           targetTier = 'tier1_command';
           openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
         } else if (m.hasAnySupportScope && !ctx.isSmApproved) {
@@ -2425,6 +2496,8 @@
           bucket = 'action';
           badgeClass = 'status-badge-amber-sm';
           badgeLabel = 'Awaiting Security Manager';
+          kanbanPillTone = 'urgent';
+          kanbanPillLabel = 'Awaiting SM';
           targetTier = 'tier4_support';
           openLabel = canOpenDispatch ? 'Open Tier 4 →' : 'Inspect';
         } else if (!ts.site_ops?.unlocked) {
@@ -2432,9 +2505,13 @@
           bucket = 'action';
           badgeClass = 'status-badge-blue-sm';
           badgeLabel = (m.hasAnySupportScope && !ts.tier4_support?.approved) ? 'Support Staffing Pending' : 'In Progress';
+          kanbanPillTone = 'medium';
+          kanbanPillLabel = (m.hasAnySupportScope && !ts.tier4_support?.approved) ? 'Support Pending' : 'In Progress';
           targetTier = (m.hasAnySupportScope && !ts.tier4_support?.approved) ? 'tier4_support' : 'tier2_tech_lead';
           openLabel = canOpenDispatch ? 'Open Flow →' : 'Inspect';
         } else {
+          kanbanPillTone = 'low';
+          kanbanPillLabel = 'Ready';
           targetTier = 'site_ops';
         }
       }
@@ -2443,6 +2520,21 @@
         secondaryBadgeHtml += `<span class="status-badge status-badge-purple-sm">+${pendingReqs.length} Ad-Hoc Request${pendingReqs.length === 1 ? '' : 's'}</span>`;
       }
 
+      // Role-focused crew stack and lead person for Kanban card
+      const cardCrewMembers = isSecMgrOnly
+        ? (ctx.supportList || [])
+        : (isTechLeadOnly ? (ctx.techMembers || []) : (ctx.pool || []));
+      const cardLeadName = isPmCommand
+        ? (ctx.hasTechLead ? ctx.tlName : (ctx.hasSecurityManager ? ctx.smName : orig.name))
+        : (orig.name || 'Command');
+      const cardLeadObj = findCrewByNameOrId(cardLeadName) || findCrewByNameOrId(ev.created_by_id);
+      const cardStaffCountLabel = isSecMgrOnly
+        ? `${supConf}${supNeed > 0 ? `/${supNeed}` : ''}`
+        : (isTechLeadOnly
+          ? `${techConf}/${techTotal || techNeed || 0}`
+          : `${ctx.confirmedCount || 0}/${cardCrewMembers.length}`);
+      const cardNotesCount = evLogsCount + (supNotes ? 1 : 0) + (cmdNotes ? 1 : 0);
+
       const sortKey = `${sIso || '0000-00-00'}-${String(ev.id || 0).padStart(10, '0')}`;
       return {
         ev,
@@ -2450,6 +2542,7 @@
         ctx,
         orig,
         dateText,
+        shortDate,
         pendingReqs,
         supNotes,
         cmdNotes,
@@ -2459,151 +2552,247 @@
         bucket,
         badgeClass,
         badgeLabel,
+        kanbanPillTone,
+        kanbanPillLabel,
         secondaryBadgeHtml,
         targetTier,
         openLabel,
         openPrimary,
         approveMode,
         isDisabled,
+        cardCrewMembers,
+        cardLeadName,
+        cardLeadObj,
+        cardStaffCountLabel,
+        cardNotesCount,
         sortKey,
       };
     });
 
     entries.sort((a, b) => a.priority - b.priority || b.sortKey.localeCompare(a.sortKey));
 
-    const actionCount = entries.filter((x) => x.bucket === 'action').length;
-    const doneCount = entries.filter((x) => x.bucket === 'done').length;
-    const activeFilter = ['all', 'action', 'done'].includes(state.overviewDispatchFilter)
-      ? state.overviewDispatchFilter
-      : 'all';
-    const filtered = activeFilter === 'action'
-      ? entries.filter((x) => x.bucket === 'action')
-      : (activeFilter === 'done' ? entries.filter((x) => x.bucket === 'done') : entries);
+    const completedEntries = entries.filter((x) => x.bucket === 'done');
+    const pendingEntries = entries.filter((x) => x.bucket !== 'done');
+    const actionCount = pendingEntries.length;
+    const doneCount = completedEntries.length;
+    const viewMode = state.overviewDispatchViewMode === 'list' ? 'list' : 'board';
+
+    const rolePillLabel = isSecMgrOnly
+      ? 'Security Manager · Tier 4'
+      : (isTechLeadOnly ? 'Technical Lead · Tiers 2–3' : (isPmCommand ? 'Project Manager · Dispatch' : 'Dispatch Overview'));
 
     const summaryPillHtml = actionCount > 0
-      ? `<span class="status-badge status-badge-amber-sm">${actionCount} Needs Action</span>`
+      ? `<span class="status-badge status-badge-amber-sm">${actionCount} Pending</span>`
       : (entries.length > 0
-        ? `<span class="status-badge status-badge-green-sm">✓ All Up to Date</span>`
+        ? `<span class="status-badge status-badge-green-sm">✓ All Completed</span>`
         : `<span class="status-badge status-badge-neutral-sm">0 Assigned</span>`);
 
-    const trackPillHtml = isSecMgrOnly
-      ? '<span class="status-badge status-badge-purple-sm">Tier 4 · Support Track</span>'
-      : '';
+    const commentIconSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3.75A1.75 1.75 0 0 1 4.25 2h7.5a1.75 1.75 0 0 1 1.75 1.75v5.5A1.75 1.75 0 0 1 11.75 11H6.6L3.4 13.45a.45.45 0 0 1-.72-.36V11A1.75 1.75 0 0 1 2.5 9.25v-5.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>';
+    const clipIconSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.8 4.4 5.95 9.25a1.65 1.65 0 1 0 2.33 2.33l5.15-5.15a3.1 3.1 0 0 0-4.38-4.38L3.7 7.4a4.5 4.5 0 0 0 6.36 6.36l4.1-4.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const eyeIconSvg = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.35"/><circle cx="8" cy="8" r="1.85" stroke="currentColor" stroke-width="1.35"/></svg>';
 
-    const subtitleText = isSecMgrOnly
-      ? 'Incoming event dispatch requests and Tier 4 Support Staff deployments assigned to you. Approve directly or open Dispatch Flow to confirm crew.'
-      : 'Active event dispatch requests and parallel track readiness across your assigned events.';
-
-    const rowsHtml = entries.length === 0
-      ? `
-        <div class="overview-dispatch-empty">
-          <strong>No dispatch requests assigned yet</strong>
-          <span>${isSecMgrOnly ? 'When an event assigns you as Security Manager for Tier 4 Support, the dispatch request will appear here.' : 'Event dispatch requests assigned to your role will appear here for review and action.'}</span>
-        </div>
-      `
-      : (filtered.length === 0
+    const renderKanbanCard = (item) => {
+      const { ev, evId, cardCrewMembers, cardLeadObj, cardLeadName } = item;
+      const visibleAvatars = cardCrewMembers.slice(0, 3);
+      const extraCount = Math.max(0, cardCrewMembers.length - visibleAvatars.length);
+      const avatarsStackHtml = visibleAvatars.length
         ? `
-          <div class="overview-dispatch-empty">
-            <strong>No requests match this filter</strong>
-            <span>Switch back to All (${entries.length}) to review every assigned event dispatch request.</span>
+          <div class="od-kanban-crew-stack" title="${escapeHtml(cardCrewMembers.map((m) => m.full_name || m.username).join(', '))}">
+            ${extraCount > 0 ? `<span class="od-kanban-crew-more">+${extraCount}</span>` : ''}
+            <div class="od-kanban-avatar-group">
+              ${visibleAvatars.map((m) => renderMiniAvatarHtml(m, m.full_name || 'Crew', 'od-avatar-stack')).join('')}
+            </div>
           </div>
         `
-        : filtered.map((item) => {
-          const { ev, evId, ctx, orig, pendingReqs } = item;
-          const metaParts = [
-            ev.location || '',
-            item.dateText || '',
-            `Call ${(ev.call_time || '08:00').slice(0, 5)}`,
-            `Requested by ${orig.name}${orig.roleLabel ? ` (${orig.roleLabel})` : ''}`,
-          ];
-          if (isSecMgrOnly && ctx.hasTechLead) {
-            metaParts.push(`Tech Lead: ${ctx.tlName}`);
-          } else if (!isSecMgrOnly && ctx.hasSecurityManager) {
-            metaParts.push(`Security Mgr: ${ctx.smName}`);
-          }
-          const briefLines = [];
-          if (item.supNotes) {
-            briefLines.push(`<span><strong>Support Brief:</strong> ${escapeHtml(item.supNotes)}</span>`);
-          }
-          if (!isSecMgrOnly && item.cmdNotes) {
-            briefLines.push(`<span><strong>Command Brief:</strong> ${escapeHtml(item.cmdNotes)}</span>`);
-          }
-          const adhocHtml = (pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly))
-            ? pendingReqs.map((sr) => {
-              const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ');
-              return `
-                <div class="overview-dispatch-adhoc">
-                  <strong>Ad-hoc #${Number(sr.id)}:</strong> ${escapeHtml(rolesStr || 'Support Crew')}
-                  <span>— by ${escapeHtml(sr.requested_by_name || 'Supervisor')}${sr.notes ? ` · ${escapeHtml(sr.notes)}` : ''}</span>
-                </div>
-              `;
-            }).join('')
-            : '';
+        : `<span class="od-kanban-crew-empty">No crew</span>`;
 
-          const canFallbackModal = !canOpenDispatch && !item.isDisabled && (canCurrentUserApproveSecurityManager(ev) || canCurrentUserAssignEvents());
-          const approveBtnHtml = item.approveMode === 'security_manager'
-            ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
-            : (item.approveMode === 'tech_lead'
-              ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
-              : '');
-          const openBtnHtml = (item.openLabel && (canOpenDispatch || canFallbackModal))
-            ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
-            : '';
+      const locAndPerson = [ev.location || 'Venue TBD', cardLeadName].filter(Boolean).join(', ');
+      const approveBtnHtml = item.approveMode === 'security_manager'
+        ? `<button type="button" class="btn btn-primary-32 od-kanban-approve-btn js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+        : (item.approveMode === 'tech_lead'
+          ? `<button type="button" class="btn btn-primary-32 od-kanban-approve-btn js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+          : '');
 
-          return `
-            <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
-              <div class="overview-dispatch-row-main">
-                <div class="overview-dispatch-row-title">
-                  <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
-                  <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
-                  ${item.secondaryBadgeHtml}
-                </div>
-                <div class="overview-dispatch-row-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
-                <div class="overview-dispatch-row-progress">
-                  <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
-                  <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
-                </div>
-                ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
-                ${adhocHtml}
-              </div>
-              <div class="overview-dispatch-row-actions">
-                ${approveBtnHtml}
-                ${openBtnHtml}
-              </div>
+      return `
+        <article class="od-kanban-card js-od-open-btn${item.isDisabled ? ' is-disabled' : ''}" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(ev.title || ev.name || 'Event')} in Dispatch Flow">
+          <div class="od-kanban-card-top">
+            <span class="od-kanban-date" title="${escapeHtml(item.dateText)} · Call ${(ev.call_time || '08:00').slice(0, 5)}">${escapeHtml(item.shortDate)}</span>
+            <span class="od-kanban-pill tone-${escapeHtml(item.kanbanPillTone)}" title="${escapeHtml(item.badgeLabel)}">${escapeHtml(item.kanbanPillLabel)}</span>
+          </div>
+          <h4 class="od-kanban-card-title">${escapeHtml(ev.title || ev.name || 'Event')}</h4>
+          <div class="od-kanban-card-sub">
+            ${renderMiniAvatarHtml(cardLeadObj, cardLeadName, 'od-avatar-sm')}
+            <span class="od-kanban-card-loc" title="${escapeHtml(locAndPerson)}">${escapeHtml(locAndPerson)}</span>
+          </div>
+          ${approveBtnHtml ? `<div class="od-kanban-card-cta">${approveBtnHtml}</div>` : ''}
+          <div class="od-kanban-card-footer">
+            <div class="od-kanban-metrics">
+              <span class="od-kanban-metric" title="${item.cardNotesCount} dispatch log(s) &amp; brief notes">${commentIconSvg}<span>${item.cardNotesCount}</span></span>
+              <span class="od-kanban-metric" title="Confirmed / assigned crew (${escapeHtml(item.cardStaffCountLabel)})">${clipIconSvg}<span>${escapeHtml(item.cardStaffCountLabel)}</span></span>
+              <span class="od-kanban-metric is-eye" title="Inspect in Dispatch Flow">${eyeIconSvg}</span>
             </div>
-          `;
-        }).join(''));
+            ${avatarsStackHtml}
+          </div>
+        </article>
+      `;
+    };
 
-    const filtersHtml = entries.length > 0
-      ? `
-        <div class="overview-dispatch-filters" role="tablist" aria-label="Filter dispatch requests">
-          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-od-filter="all">All (${entries.length})</button>
-          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'action' ? ' active' : ''}" data-od-filter="action">Needs Action (${actionCount})</button>
-          <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'done' ? ' active' : ''}" data-od-filter="done">Confirmed / Ready (${doneCount})</button>
+    let bodyContentHtml = '';
+    if (viewMode === 'board') {
+      const completedBodyHtml = completedEntries.length
+        ? completedEntries.map(renderKanbanCard).join('')
+        : `<div class="od-kanban-empty">No completed events yet</div>`;
+      const pendingBodyHtml = pendingEntries.length
+        ? pendingEntries.map(renderKanbanCard).join('')
+        : `<div class="od-kanban-empty">All assigned events are completed</div>`;
+
+      bodyContentHtml = `
+        <div class="od-kanban-board">
+          <div class="od-kanban-col is-completed">
+            <div class="od-kanban-col-head">
+              <h3>Completed</h3>
+              <span class="od-kanban-col-count">${doneCount}</span>
+            </div>
+            <div class="od-kanban-col-body">${completedBodyHtml}</div>
+          </div>
+          <div class="od-kanban-col is-pending">
+            <div class="od-kanban-col-head">
+              <h3>Pending</h3>
+              <span class="od-kanban-col-count">${actionCount}</span>
+            </div>
+            <div class="od-kanban-col-body">${pendingBodyHtml}</div>
+          </div>
         </div>
-      `
-      : '';
+      `;
+    } else {
+      const activeFilter = ['all', 'action', 'done'].includes(state.overviewDispatchFilter)
+        ? state.overviewDispatchFilter
+        : 'all';
+      const filtered = activeFilter === 'action'
+        ? pendingEntries
+        : (activeFilter === 'done' ? completedEntries : entries);
+
+      const rowsHtml = entries.length === 0
+        ? `
+          <div class="overview-dispatch-empty">
+            <strong>No dispatch requests assigned yet</strong>
+            <span>Event dispatch requests assigned to your role will appear here for review and action.</span>
+          </div>
+        `
+        : (filtered.length === 0
+          ? `
+            <div class="overview-dispatch-empty">
+              <strong>No requests match this filter</strong>
+              <span>Switch back to All (${entries.length}) to review every assigned event dispatch request.</span>
+            </div>
+          `
+          : filtered.map((item) => {
+            const { ev, evId, ctx, orig, pendingReqs } = item;
+            const metaParts = [
+              ev.location || '',
+              item.dateText || '',
+              `Call ${(ev.call_time || '08:00').slice(0, 5)}`,
+              `Requested by ${orig.name}${orig.roleLabel ? ` (${orig.roleLabel})` : ''}`,
+            ];
+            if (isSecMgrOnly && ctx.hasTechLead) {
+              metaParts.push(`Tech Lead: ${ctx.tlName}`);
+            } else if (!isSecMgrOnly && ctx.hasSecurityManager) {
+              metaParts.push(`Security Mgr: ${ctx.smName}`);
+            }
+            const briefLines = [];
+            if (item.supNotes) {
+              briefLines.push(`<span><strong>Support Brief:</strong> ${escapeHtml(item.supNotes)}</span>`);
+            }
+            if (!isSecMgrOnly && item.cmdNotes) {
+              briefLines.push(`<span><strong>Command Brief:</strong> ${escapeHtml(item.cmdNotes)}</span>`);
+            }
+            const adhocHtml = (pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly))
+              ? pendingReqs.map((sr) => {
+                const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ');
+                return `
+                  <div class="overview-dispatch-adhoc">
+                    <strong>Ad-hoc #${Number(sr.id)}:</strong> ${escapeHtml(rolesStr || 'Support Crew')}
+                    <span>— by ${escapeHtml(sr.requested_by_name || 'Supervisor')}${sr.notes ? ` · ${escapeHtml(sr.notes)}` : ''}</span>
+                  </div>
+                `;
+              }).join('')
+              : '';
+
+            const canFallbackModal = !canOpenDispatch && !item.isDisabled && (canCurrentUserApproveSecurityManager(ev) || canCurrentUserAssignEvents());
+            const approveBtnHtml = item.approveMode === 'security_manager'
+              ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+              : (item.approveMode === 'tech_lead'
+                ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+                : '');
+            const openBtnHtml = (item.openLabel && (canOpenDispatch || canFallbackModal))
+              ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
+              : '';
+
+            return `
+              <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
+                <div class="overview-dispatch-row-main">
+                  <div class="overview-dispatch-row-title">
+                    <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
+                    <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
+                    ${item.secondaryBadgeHtml}
+                  </div>
+                  <div class="overview-dispatch-row-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
+                  <div class="overview-dispatch-row-progress">
+                    <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
+                    <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
+                  </div>
+                  ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
+                  ${adhocHtml}
+                </div>
+                <div class="overview-dispatch-row-actions">
+                  ${approveBtnHtml}
+                  ${openBtnHtml}
+                </div>
+              </div>
+            `;
+          }).join(''));
+
+      const filtersHtml = entries.length > 0
+        ? `
+          <div class="overview-dispatch-filters" role="tablist" aria-label="Filter dispatch requests">
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-od-filter="all">All (${entries.length})</button>
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'action' ? ' active' : ''}" data-od-filter="action">Pending (${actionCount})</button>
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'done' ? ' active' : ''}" data-od-filter="done">Completed (${doneCount})</button>
+          </div>
+        `
+        : '';
+
+      bodyContentHtml = `${filtersHtml}<div class="overview-dispatch-list">${rowsHtml}</div>`;
+    }
 
     card.style.display = '';
     card.innerHTML = `
       <div class="overview-dispatch-header">
         <div class="overview-dispatch-heading">
           <div class="overview-dispatch-title-row">
-            <h2 class="directory-title-18" style="margin: 0;">Dispatch Requests</h2>
+            <h2 class="directory-title-18" style="margin: 0;">Event Dispatch Board</h2>
             ${summaryPillHtml}
-            ${trackPillHtml}
+            <span class="status-badge status-badge-purple-sm">${escapeHtml(rolePillLabel)}</span>
           </div>
-          <p class="directory-desc" style="margin: 3px 0 0;">${escapeHtml(subtitleText)}</p>
         </div>
-        ${canOpenDispatch ? `
-          <div class="overview-dispatch-header-actions">
-            <button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>
+        <div class="overview-dispatch-header-actions">
+          <div class="od-view-switch" role="tablist" aria-label="Dashboard view mode">
+            <button type="button" class="od-view-btn${viewMode === 'board' ? ' active' : ''}" data-od-view="board">Board</button>
+            <button type="button" class="od-view-btn${viewMode === 'list' ? ' active' : ''}" data-od-view="list">List</button>
           </div>
-        ` : ''}
+          ${canCreateEvent && isPmCommand ? `<button type="button" class="btn btn-primary-32 js-od-create-ev-btn">+ New Event</button>` : ''}
+          ${canOpenDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>` : ''}
+        </div>
       </div>
-      ${filtersHtml}
-      <div class="overview-dispatch-list">${rowsHtml}</div>
+      ${bodyContentHtml}
     `;
+
+    card.querySelectorAll('[data-od-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.overviewDispatchViewMode = btn.getAttribute('data-od-view') === 'list' ? 'list' : 'board';
+        renderOverviewDispatchRequestsCard();
+      });
+    });
 
     card.querySelectorAll('[data-od-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2612,8 +2801,12 @@
       });
     });
 
+    card.querySelector('.js-od-create-ev-btn')?.addEventListener('click', () => {
+      switchScreen('create-event');
+    });
+
     card.querySelector('.js-od-open-all-btn')?.addEventListener('click', () => {
-      const firstEv = entries[0];
+      const firstEv = pendingEntries[0] || entries[0];
       if (firstEv) {
         selectDispatchTarget(firstEv.evId, firstEv.targetTier);
       }
@@ -2621,22 +2814,36 @@
       renderDispatchViews();
     });
 
-    card.querySelectorAll('.js-od-open-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const evId = String(btn.getAttribute('data-event-id') || '');
-        const tierKey = String(btn.getAttribute('data-tier-key') || (isSecMgrOnly ? 'tier4_support' : 'tier1_command'));
-        if (isScreenPermittedForCurrentUser('dispatch-flow')) {
-          selectDispatchTarget(evId, tierKey);
-          switchScreen('dispatch-flow', 'dispatch-flow-diagram');
-        } else {
-          const matched = getVisibleEventsList().find((e) => String(e.raw_id || e.id) === evId);
-          if (matched) openVenueCrudModal(matched);
-        }
+    const openDispatchFromEl = (el) => {
+      const evId = String(el.getAttribute('data-event-id') || '');
+      const tierKey = String(el.getAttribute('data-tier-key') || (isSecMgrOnly ? 'tier4_support' : 'tier1_command'));
+      if (isScreenPermittedForCurrentUser('dispatch-flow')) {
+        selectDispatchTarget(evId, tierKey);
+        switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+      } else {
+        const matched = getVisibleEventsList().find((e) => String(e.raw_id || e.id) === evId);
+        if (matched) openVenueCrudModal(matched);
+      }
+    };
+
+    card.querySelectorAll('.js-od-open-btn').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('.js-od-approve-btn')) return;
+        openDispatchFromEl(el);
       });
+      if (el.tagName === 'ARTICLE') {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openDispatchFromEl(el);
+          }
+        });
+      }
     });
 
     card.querySelectorAll('.js-od-approve-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
         const evId = String(btn.getAttribute('data-event-id') || '');
         const mode = String(btn.getAttribute('data-mode') || '');
         if (!evId) return;

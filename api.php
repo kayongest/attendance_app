@@ -1783,15 +1783,15 @@ function getDefaultOverviewWidgetItems(): array
         [
             'parent_key' => '',
             'widget_key' => 'overview_dispatch_requests',
-            'label' => 'Dispatch Requests Card (Master)',
+            'label' => 'Dispatch Board — Completed & Pending (Master)',
             'selector' => '#screen-overview #overview-dispatch-requests-card',
             'dom_id' => 'overview-dispatch-requests-card',
             'node_id' => '',
             'category' => 'dispatch',
-            'allowed_roles' => 'security_manager',
+            'allowed_roles' => 'project_manager,event_coordinator,tech_lead,technical_lead,security_manager',
             'sort_order' => 13,
             'is_enabled' => 1,
-            'description' => 'Assigned event dispatch requests card with quick approval and Dispatch Flow shortcuts',
+            'description' => 'Two-column Completed vs Pending dispatch board for Project Managers, Tech Leads, and Security Managers',
         ],
         [
             'parent_key' => '',
@@ -2094,7 +2094,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261215_v29') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v30') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2186,7 +2186,31 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261215_v29') ON DUPLICATE KEY UPDATE `setting_value` = '20261215_v29'")->execute();
+        // One-time migration: enable Completed/Pending Dispatch Board for Project Manager, Tech Lead & Security Manager
+        $migOwDispatchV2 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_dispatch_board_v2' LIMIT 1");
+        $migOwDispatchV2->execute();
+        if ($forceReset || !$migOwDispatchV2->fetchColumn()) {
+            $curRowSt = $pdo->prepare("SELECT `allowed_roles` FROM `overview_widget_controls` WHERE `widget_key` = 'overview_dispatch_requests' LIMIT 1");
+            $curRowSt->execute();
+            $curRolesStr = trim((string) ($curRowSt->fetchColumn() ?: ''));
+            if (strtolower($curRolesStr) !== 'all') {
+                $existingRoles = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                $mergedRoles = array_values(array_unique(array_merge(
+                    $existingRoles,
+                    ['project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager']
+                )));
+                $pdo->prepare("
+                    UPDATE `overview_widget_controls`
+                    SET `allowed_roles` = ?,
+                        `label` = 'Dispatch Board — Completed & Pending (Master)',
+                        `description` = 'Two-column Completed vs Pending dispatch board for Project Managers, Tech Leads, and Security Managers'
+                    WHERE `widget_key` = 'overview_dispatch_requests'
+                ")->execute([implode(',', $mergedRoles)]);
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_board_v2', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261217_v30') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v30'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
