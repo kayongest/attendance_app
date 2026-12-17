@@ -170,7 +170,7 @@
     timelineSearch: '',
     timelineScope: 'all',
     timelinePage: 1,
-    timelinePerPage: 5,
+    timelinePerPage: 2,
 
     // Crew Roster pagination (5 items per page)
     overviewPage: 1,
@@ -18760,27 +18760,33 @@
 
   function renderStandalonePortalsPage() {
     const list = Array.isArray(state.standalonePortals) ? state.standalonePortals : [];
+    const venues = getVisibleEventsList();
     const grid = document.getElementById('standalone-portals-grid');
     if (!grid) return;
 
     const canManage = canCurrentUserManagePortals();
+    const canEditVenues = canManage || isCurrentUserTechLead() || isCurrentUserEventCommand() || isCurrentUserStockManager();
     const addBtn = document.getElementById('open-add-portal-btn');
     if (addBtn) addBtn.style.display = canManage ? 'inline-flex' : 'none';
 
     const gateCount = list.filter((p) => p.portal_type === 'facility_gate').length;
-    const bgCount = list.filter((p) => Boolean(p.background_image)).length;
+    const venueCount = venues.length;
+    const totalCount = list.length + venueCount;
+    const bgCount = list.filter((p) => Boolean(p.background_image)).length + venues.filter((v) => Boolean(v.image)).length;
     const onsiteRow = list.find((p) => p.portal_key === 'onsite' || p.portal_type === 'onsite_portal');
 
     const kpiTotal = document.getElementById('page-sp-kpi-total');
     const kpiGates = document.getElementById('page-sp-kpi-gates');
+    const kpiGatesCtx = document.getElementById('page-sp-kpi-gates-ctx');
     const kpiBgs = document.getElementById('page-sp-kpi-bgs');
     const kpiOnsite = document.getElementById('page-sp-kpi-onsite-status');
     const sideCount = document.getElementById('sidebar-portals-count');
-    if (kpiTotal) kpiTotal.textContent = String(list.length);
-    if (kpiGates) kpiGates.textContent = String(gateCount);
+    if (kpiTotal) kpiTotal.textContent = String(totalCount);
+    if (kpiGates) kpiGates.textContent = `${gateCount} · ${venueCount}`;
+    if (kpiGatesCtx) kpiGatesCtx.textContent = `${gateCount} Facility Gate${gateCount === 1 ? '' : 's'} · ${venueCount} Event Venue${venueCount === 1 ? '' : 's'}`;
     if (kpiBgs) kpiBgs.textContent = String(bgCount);
     if (kpiOnsite && onsiteRow) kpiOnsite.textContent = Number(onsiteRow.is_active) === 1 ? 'Active' : 'Paused';
-    if (sideCount) sideCount.textContent = String(list.length || 4).padStart(2, '0');
+    if (sideCount) sideCount.textContent = String(totalCount || 4).padStart(2, '0');
 
     const onsiteCard = document.getElementById('page-sp-onsite-card');
     if (onsiteCard) {
@@ -18793,7 +18799,7 @@
 
     const typeFilter = state.portalsTypeFilter || 'all';
     const q = (state.portalsSearch || '').trim().toLowerCase();
-    const filtered = list.filter((p) => {
+    const filteredPortals = list.filter((p) => {
       if (typeFilter !== 'all' && p.portal_type !== typeFilter) return false;
       if (q) {
         const hay = `${p.title} ${p.subtitle} ${p.portal_key} ${p.entry_url} ${p.wh_name || ''}`.toLowerCase();
@@ -18801,15 +18807,23 @@
       }
       return true;
     });
+    const filteredVenues = venues.filter((ev) => {
+      if (typeFilter !== 'all' && typeFilter !== 'event_venue') return false;
+      if (q) {
+        const hay = `${ev.title || ''} ${ev.name || ''} ${ev.location || ''} ${ev.tech_lead || ''} ${ev.project_manager || ''} ${ev.raw_id || ev.id || ''} venue event`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
-    if (filtered.length === 0) {
+    if (filteredPortals.length === 0 && filteredVenues.length === 0) {
       grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 30px; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px;">
-        No standalone gates or portals match your filter.
+        No gates, venues, or portals match your filter.
       </div>`;
       return;
     }
 
-    grid.innerHTML = filtered.map((p) => {
+    const portalsHtml = filteredPortals.map((p) => {
       const fullUrl = resolvePortalAbsoluteUrl(p.entry_url);
       const isOnsite = p.portal_type === 'onsite_portal';
       const isActive = Number(p.is_active) === 1;
@@ -18865,6 +18879,79 @@
         </article>
       `;
     }).join('');
+
+    const venuesHtml = filteredVenues.map((ev) => {
+      const evId = String(ev.raw_id || ev.id || '');
+      const evNumId = Number(ev.id || 0);
+      const isActive = Number(ev.is_active ?? 1) !== 0;
+      const hasBg = Boolean(ev.image);
+      const safeTitle = escapeHtml(ev.title || ev.name || 'Event Venue');
+      const locTxt = String(ev.location || 'Kigali Venue');
+      const callTime = (ev.call_time || '08:00').slice(0, 5);
+      const sIso = ev.start_date || ev.date || '';
+      const dateStr = sIso ? formatDateDdMmYyyy(sIso) : '';
+      const assignedCnt = Number(ev.assigned_count ?? (Array.isArray(ev.assigned_technicians) ? ev.assigned_technicians.length : 0));
+      const lc = computeEventLifecycleState(ev);
+      const stageBadgeHtml = !isActive
+        ? '<span class="status-badge status-badge-neutral-sm">Disabled</span>'
+        : (lc.stage === 'ongoing'
+          ? '<span class="status-badge status-badge-green-sm">● Ongoing</span>'
+          : (lc.stage === 'ended'
+            ? '<span class="status-badge status-badge-red-sm">Ended</span>'
+            : '<span class="status-badge status-badge-purple-sm">Active</span>'));
+      const subParts = [locTxt];
+      if (ev.tech_lead) subParts.push(`Tech Lead: ${ev.tech_lead}`);
+      if (ev.project_manager) subParts.push(`PM: ${ev.project_manager}`);
+      const relUrl = `index.php?checkpoint_type=event_venue&checkpoint_id=${encodeURIComponent(String(evNumId || evId))}#pane-kiosk`;
+      const fullUrl = resolvePortalAbsoluteUrl(relUrl);
+      const bannerBgHtml = hasBg
+        ? `<img src="${escapeHtml(ev.image)}" alt="${safeTitle}" class="portal-crud-banner-img" />`
+        : '';
+
+      return `
+        <article class="portal-crud-card is-event-venue-portal" data-venue-event-id="${escapeHtml(evId)}">
+          <div class="portal-crud-banner is-venue">
+            ${bannerBgHtml}
+            <div class="portal-crud-banner-scrim"></div>
+            <div class="portal-crud-banner-top">
+              <span class="portal-bg-chip is-venue">Event Venue</span>
+              ${stageBadgeHtml}
+            </div>
+            <div class="portal-crud-banner-bottom">
+              <span>${dateStr ? `${escapeHtml(dateStr)} · ` : ''}Call ${escapeHtml(callTime)}</span>
+              <span>${assignedCnt} Crew</span>
+            </div>
+          </div>
+
+          <div class="portal-crud-body">
+            <div class="portal-crud-title-row">
+              <div>
+                <h3 class="portal-crud-title">${safeTitle}</h3>
+                <div class="portal-crud-sub">${escapeHtml(subParts.join(' · '))}</div>
+              </div>
+              ${ev.terminal_pin ? `<span class="status-badge status-badge-purple-sm" style="white-space: nowrap;">PIN: ${escapeHtml(ev.terminal_pin)}</span>` : ''}
+            </div>
+
+            <div class="portal-url-row">
+              <input type="text" class="portal-url-input" readonly value="${escapeHtml(fullUrl)}" aria-label="${safeTitle} Gate Terminal URL" />
+              <button type="button" class="btn btn-secondary-32-sm js-sp-copy-btn" data-url="${escapeHtml(fullUrl)}" data-label="${safeTitle}">Copy</button>
+              <button type="button" class="btn btn-secondary-32-sm js-sp-open-venue-terminal" data-venue-id="${evNumId}" data-event-id="${escapeHtml(evId)}" style="white-space: nowrap;" ${!isActive ? 'disabled' : ''}>Open ↗</button>
+            </div>
+          </div>
+
+          <div class="portal-crud-footer">
+            <span style="font-size: 11px; color: var(--text-muted);">Venue ID: <code>${escapeHtml(evId)}</code></span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              ${canEditVenues && isActive ? `<button type="button" class="btn btn-secondary-32-sm js-sp-gen-venue-pin-btn" data-event-id="${escapeHtml(evId)}" data-venue-title="${safeTitle}" data-url="${escapeHtml(fullUrl)}" style="color: #059669; border-color: #a7f3d0;">Generate PIN</button>` : ''}
+              ${isScreenPermittedForCurrentUser('dispatch-flow') ? `<button type="button" class="btn btn-secondary-32-sm js-sp-open-venue-dispatch" data-event-id="${escapeHtml(evId)}">Dispatch Flow</button>` : ''}
+              ${canEditVenues ? `<button type="button" class="btn btn-secondary-32-sm js-sp-edit-venue-btn" data-event-id="${escapeHtml(evId)}">Customize / Edit</button>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    grid.innerHTML = portalsHtml + venuesHtml;
   }
 
   async function loadOnsiteShareIntoPortalsPage() {
@@ -24434,6 +24521,74 @@
     const portalsGrid = document.getElementById('standalone-portals-grid');
     if (portalsGrid) {
       portalsGrid.addEventListener('click', async (e) => {
+        const openVenueTermBtn = e.target.closest('.js-sp-open-venue-terminal');
+        if (openVenueTermBtn) {
+          const evId = String(openVenueTermBtn.getAttribute('data-event-id') || '');
+          const venueId = Number(openVenueTermBtn.getAttribute('data-venue-id') || 0);
+          const matched = getVisibleEventsList().find((ev) => String(ev.raw_id || ev.id) === evId || Number(ev.id) === venueId);
+          if (matched) {
+            state.checkpointType = 'event_venue';
+            state.checkpointId = Number(matched.id || venueId);
+            await fetchBootstrap(false, { force: true });
+          }
+          switchScreen('terminals', 'pane-kiosk');
+          return;
+        }
+
+        const openVenueDispBtn = e.target.closest('.js-sp-open-venue-dispatch');
+        if (openVenueDispBtn) {
+          const evId = String(openVenueDispBtn.getAttribute('data-event-id') || '');
+          if (evId) selectDispatchTarget(evId, 'tier1_command');
+          switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+          renderDispatchViews();
+          return;
+        }
+
+        const editVenueBtn = e.target.closest('.js-sp-edit-venue-btn');
+        if (editVenueBtn) {
+          const evId = String(editVenueBtn.getAttribute('data-event-id') || '');
+          const matched = getVisibleEventsList().find((ev) => String(ev.raw_id || ev.id) === evId);
+          if (matched) openVenueCrudModal(matched);
+          return;
+        }
+
+        const genVenuePinBtn = e.target.closest('.js-sp-gen-venue-pin-btn');
+        if (genVenuePinBtn) {
+          const evId = String(genVenuePinBtn.getAttribute('data-event-id') || '');
+          const vTitle = genVenuePinBtn.getAttribute('data-venue-title') || 'Event Venue';
+          const vUrl = genVenuePinBtn.getAttribute('data-url') || '';
+          if (!evId) return;
+          const newPin = generateRandomDigitsPin(6);
+          genVenuePinBtn.disabled = true;
+          genVenuePinBtn.textContent = 'Generating...';
+          try {
+            const res = await fetch('api.php?action=save_warehouse_pin', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                checkpoint_type: 'event_venue',
+                checkpoint_id: evId,
+                terminal_pin: newPin,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok && data && data.ok) {
+              await fetchBootstrap(true, { force: true });
+              renderStandalonePortalsPage();
+              showGeneratedPortalBanner(vTitle, vUrl, 'Venue Terminal PIN', newPin);
+              showToast(`New Venue Terminal PIN "${newPin}" saved for ${vTitle}.`, 'success');
+            } else {
+              showToast((data && data.error) || 'Failed to generate Venue PIN.', 'error');
+            }
+          } catch (_) {
+            showToast('Network error generating Venue PIN.', 'error');
+          } finally {
+            genVenuePinBtn.disabled = false;
+            genVenuePinBtn.textContent = 'Generate PIN';
+          }
+          return;
+        }
+
         const genPinBtn = e.target.closest('.js-sp-gen-pin-btn');
         if (genPinBtn) {
           const whId = Number(genPinBtn.getAttribute('data-wh-id') || 0);

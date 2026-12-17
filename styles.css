@@ -15988,6 +15988,16 @@ button, input, select, option, optgroup, textarea,
   border-color: var(--border-color);
 }
 
+.portal-crud-banner.is-venue {
+  background: linear-gradient(135deg, #500071 0%, #2d104a 100%);
+}
+
+.portal-bg-chip.is-venue {
+  background: rgba(80, 0, 113, 0.82);
+  color: #ffffff;
+  border-color: rgba(233, 213, 255, 0.35);
+}
+
 @media (max-width: 820px) {
   .od-kanban-board {
     grid-template-columns: 1fr;

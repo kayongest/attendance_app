@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v59" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v60" />
 </head>
 
 <body>
@@ -691,7 +691,7 @@
 
         <!-- Split Row: User Activity Timeline (2:3516) 1st + Hourly Venue vs Stock Traffic Chart (2:3454) 2nd -->
         <div class="split-row" data-node-id="2:3453">
-          <!-- 1st: User Activity Timeline Widget (Node 2:3516 — 5 items per page) -->
+          <!-- 1st: User Activity Timeline Widget (Node 2:3516 — 2 items per page) -->
           <div class="timeline-card-overview" data-node-id="2:3516">
             <div class="upcoming-heading" data-node-id="2:3517">
               <span class="upcoming-heading-title" style="font-size: 14px; font-weight: 700;" data-node-id="2:3518">
@@ -3664,19 +3664,19 @@
           <div class="metrics-grid">
             <div class="metric-card">
               <div class="metric-heading">
-                <span class="metric-label-reg">Total Standalone Portals</span>
+                <span class="metric-label-reg">Total Portals &amp; Venues</span>
                 <img src="assets/scan-line-13.svg" alt="" class="svg-icon" />
               </div>
               <span class="metric-value-30" id="page-sp-kpi-total">4</span>
-              <span class="metric-context">Gates &amp; Crew Directory</span>
+              <span class="metric-context">Gates, Event Venues &amp; Crew Directory</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
-                <span class="metric-label-reg">Facility Gate Terminals</span>
+                <span class="metric-label-reg">Gates &amp; Event Venues</span>
                 <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" />
               </div>
               <span class="metric-value-30" id="page-sp-kpi-gates">3</span>
-              <span class="metric-context">Ndera · BK Arena · KCC</span>
+              <span class="metric-context" id="page-sp-kpi-gates-ctx">Facility Gates &amp; Event Venues</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
@@ -3702,18 +3702,18 @@
           <div
             style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
             <div>
-              <h2 class="directory-title-18" style="margin: 0;">Standalone Gate Terminals &amp; Crew Portals</h2>
-              <p class="directory-desc" style="margin-top: 2px;">Click <strong>Customize / Edit</strong> on any portal
-                to upload or reset its background image, adjust overlay opacity, rename, or update its Gate PIN.</p>
+              <h2 class="directory-title-18" style="margin: 0;">Standalone Gate Terminals, Event Venues &amp; Crew Portals</h2>
+              <p class="directory-desc" style="margin-top: 2px;">Launch Facility Gates, Event Venue Terminals, or On-Site Portals—click <strong>Customize / Edit</strong> to update backdrops, venue details, or Gate/Venue PINs.</p>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <select id="page-sp-type-filter" class="form-input" style="height: 36px; font-size: 12px; width: auto;">
                 <option value="all">All Types</option>
                 <option value="facility_gate">Facility Gates Only</option>
+                <option value="event_venue">Event Venues Only</option>
                 <option value="onsite_portal">On-Site Portals Only</option>
               </select>
               <input type="text" id="page-sp-search-input" class="form-input"
-                placeholder="Search gate name, URL, or warehouse..."
+                placeholder="Search gate, venue, URL, or lead..."
                 style="height: 36px; min-width: 220px; font-size: 12px;" />
             </div>
           </div>
@@ -8191,7 +8191,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v59"></script>
+  <script src="app.js?v=20261217_v60"></script>
 </body>
 
 </html>
