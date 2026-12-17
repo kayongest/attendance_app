@@ -16498,6 +16498,14 @@ button, input, select, option, optgroup, textarea,
   flex-wrap: wrap;
 }
 
+/* Technician / Field Crew strict self-only My ID Badge privacy view */
+#screen-attendees.is-technician-self-badge .checkpoint-controls-bar,
+#screen-attendees.is-technician-self-badge .attendees-kiosk-split-row,
+#screen-attendees.is-technician-self-badge #my-assignments-inbox-card {
+  display: none !important;
+}
+
+
 
 
 

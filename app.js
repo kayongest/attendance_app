@@ -2217,8 +2217,8 @@
       'create-event': 'Create Event',
       'dispatch-flow': 'Dispatch Flow',
       users: 'Staff, Technicians & Role Management',
-      attendees: 'Staff ID Badges',
-      terminals: isCurrentUserTechnician() ? 'Technician Workspace' : 'Terminals (#pane-kiosk)',
+      attendees: isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges',
+      terminals: isCurrentUserTechnician() ? 'My Workspace' : 'Terminals (#pane-kiosk)',
       'shift-relief': 'Shift Relief & Swaps',
       calltime: 'Set Call Time',
       rollcall: 'On-Site Roll-Call',
@@ -5219,8 +5219,8 @@
     if (isStockMgr) {
       return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
-    // Field Crew / Technicians / Support Staff:
-    return ['dispatch-flow', 'attendees', 'terminals', 'rollcall'].includes(normalizedKey);
+    // Field Crew / Technicians / Support Staff: strict 2-screen self-service scope (My Workspace + My ID Badge)
+    return ['attendees', 'terminals'].includes(normalizedKey);
   }
 
   function getDefaultPermittedScreenForCurrentUser() {
@@ -6187,9 +6187,13 @@
     }
 
     if (isTechWorkspace) {
-      if (pageTitleEl) pageTitleEl.textContent = 'Technician Workspace';
-      if (pageSubEl) pageSubEl.textContent = 'Confirm scheduled event dispatch assignments and review your personal Check-In & Check-Out attendance logs.';
-      if (pageActionsEl) pageActionsEl.style.display = 'none';
+      if (pageTitleEl) pageTitleEl.textContent = 'My Workspace';
+      if (pageSubEl) pageSubEl.textContent = 'Your 30-second QR pass, scheduled event dispatches, roll-call alerts, and personal gate attendance logs.';
+      if (pageActionsEl) {
+        pageActionsEl.style.display = 'flex';
+        const btnSpan = pageActionsEl.querySelector('span');
+        if (btnSpan) btnSpan.textContent = 'My ID Badge';
+      }
       if (cpControlsBar) cpControlsBar.style.display = 'none';
       if (heroHeader) heroHeader.style.display = 'none';
       if (heroCard) heroCard.classList.remove('is-terminal-locked');
@@ -6210,7 +6214,11 @@
 
     if (pageTitleEl) pageTitleEl.textContent = 'Terminals';
     if (pageSubEl) pageSubEl.textContent = 'Live Gate Terminal Barcode & Badge Scanner (#pane-kiosk), active shift call-time controls, and checkpoint verification.';
-    if (pageActionsEl) pageActionsEl.style.display = '';
+    if (pageActionsEl) {
+      pageActionsEl.style.display = '';
+      const btnSpan = pageActionsEl.querySelector('span');
+      if (btnSpan) btnSpan.textContent = 'View ID Badges & Crew Roster';
+    }
     if (cpControlsBar) cpControlsBar.style.display = '';
     if (heroHeader) heroHeader.style.display = '';
     if (techLogsCard) techLogsCard.style.display = 'none';
@@ -6625,18 +6633,19 @@
     const timerTxt = tok ? `Anti-Shadowing QR · Rotates in ${secs}s` : 'Static Fallback Badge QR';
     const tokenTxt = tok ? `${tok.slice(0, 18)}… (30s Dynamic)` : fallbackCode;
 
-    const qrBox = document.getElementById('crew-pass-qr-box');
-    const timerEl = document.getElementById('crew-pass-rotate-label');
-    const tokenEl = document.getElementById('crew-pass-live-code');
-    if (qrBox) {
-      if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
-        qrBox.innerHTML = window.AbilityQRCode.toSvg(payloadStr, 140);
-      } else {
-        qrBox.innerHTML = buildBadgeQrSvg(payloadStr);
-      }
-      if (tokenEl) tokenEl.textContent = tokenTxt;
-      if (timerEl) timerEl.textContent = timerTxt;
-    }
+    const qrMarkup = (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function')
+      ? window.AbilityQRCode.toSvg(payloadStr, 140)
+      : buildBadgeQrSvg(payloadStr);
+
+    document.querySelectorAll('.js-crew-pass-qr-box, #crew-pass-qr-box').forEach((box) => {
+      box.innerHTML = qrMarkup;
+    });
+    document.querySelectorAll('.js-crew-pass-live-code, #crew-pass-live-code').forEach((el) => {
+      el.textContent = tokenTxt;
+    });
+    document.querySelectorAll('.js-crew-pass-rotate-label, #crew-pass-rotate-label').forEach((el) => {
+      el.textContent = timerTxt;
+    });
 
     const modalQrBox = document.getElementById('tech-pass-modal-qr-box');
     const modalTimerEl = document.getElementById('tech-pass-modal-rotate-label');
@@ -6812,10 +6821,29 @@
 
   function renderCrewDigitalPassCard() {
     const card = document.getElementById('crew-digital-pass-card');
-    if (!card) return;
+    const wsCard = document.getElementById('pane-kiosk-tech-pass-card');
+    const isTechSelf = isCurrentUserTechnician();
+
+    // Scope #screen-attendees strictly to personal My ID Badge for technicians (privacy + zero clutter)
+    const screenAttendees = document.getElementById('screen-attendees');
+    if (screenAttendees) {
+      screenAttendees.classList.toggle('is-technician-self-badge', isTechSelf);
+      const attTitle = screenAttendees.querySelector('.page-title');
+      const attSub = screenAttendees.querySelector('.page-subtitle');
+      const attBtnSpan = screenAttendees.querySelector('.page-actions button span');
+      if (attTitle) attTitle.textContent = isTechSelf ? 'My ID Badge' : 'Staff ID Badges';
+      if (attSub) {
+        attSub.textContent = isTechSelf
+          ? 'Your personal anti-shadowing 30-second QR pass, security clearance tier, and trusted device binding.'
+          : 'Dynamic Access Matrix verification and paired Check-In (In) & Check-Out (Out) gate attendance timestamps.';
+      }
+      if (attBtnSpan) attBtnSpan.textContent = isTechSelf ? '← Back to My Workspace' : 'Open Terminals (#pane-kiosk)';
+    }
+
+    if (!card && !wsCard) return;
     if (!state.currentUser) {
-      card.style.display = 'none';
-      card.innerHTML = '';
+      if (card) { card.style.display = 'none'; card.innerHTML = ''; }
+      if (wsCard) { wsCard.style.display = 'none'; wsCard.innerHTML = ''; }
       return;
     }
 
@@ -6835,14 +6863,13 @@
     const statusClass = dailyState === 'checked_in'
       ? 'status-in'
       : (dailyState === 'checked_out' ? 'status-out' : '');
-    const kicker = isCurrentUserTechnician() ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS';
+    const kicker = isTechSelf ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS';
     const avatarHtml = meCrew.photo_url || meCrew.profile_image_url
       ? `<img src="${escapeHtml(meCrew.photo_url || meCrew.profile_image_url)}" alt="${escapeHtml(fullName)}" />`
       : escapeHtml(initials);
     const devCount = Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0);
 
-    card.style.display = 'flex';
-    card.innerHTML = `
+    const passMarkup = `
       <div class="crew-pass-left">
         <div class="crew-pass-avatar">${avatarHtml}</div>
         <div class="crew-pass-meta">
@@ -6856,52 +6883,70 @@
             <span class="crew-pass-pill">${svgIconHtml('smartphone', 'width:12px;height:12px;')} ${devCount > 0 ? `${devCount} Bound Device` : 'Auto-binds on first QR scan'}</span>
           </div>
           <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary-32-sm" id="btn-refresh-dynamic-pass">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR Now</span></button>
-            <button type="button" class="btn btn-secondary-32-sm" id="btn-rebind-device-totp">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone via TOTP</span></button>
+            <button type="button" class="btn btn-secondary-32-sm js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR Now</span></button>
+            <button type="button" class="btn btn-secondary-32-sm js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone via TOTP</span></button>
           </div>
         </div>
       </div>
       <div class="crew-pass-qr-wrap">
-        <div class="crew-pass-qr-box" id="crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
+        <div class="crew-pass-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
         <div class="crew-pass-code-col">
-          <span id="crew-pass-rotate-label" style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #b45309;">Anti-Shadowing 30s QR</span>
+          <span class="js-crew-pass-rotate-label" style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #b45309;">Anti-Shadowing 30s QR</span>
           <span class="crew-pass-badge-code">${escapeHtml(badgeCode)}</span>
-          <span class="crew-pass-rfid" id="crew-pass-live-code">${escapeHtml(rfidUid)}</span>
+          <span class="crew-pass-rfid js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
         </div>
       </div>
     `;
 
+    const bindPassActions = (container) => {
+      if (!container) return;
+      container.querySelector('.js-refresh-dynamic-pass-btn')?.addEventListener('click', () => fetchLiveDynamicPassQr(true));
+      container.querySelector('.js-rebind-device-totp-btn')?.addEventListener('click', async () => {
+        const totpCode = window.prompt('Enter your 6-digit Authenticator (TOTP) code to bind this device as your sole check-in phone:');
+        if (!totpCode) return;
+        try {
+          const res = await fetch('api.php?action=rebind_trusted_device_totp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'rebind_trusted_device_totp',
+              device_token: getOrCreateClientDeviceToken(),
+              device_label: inferClientDeviceLabel(),
+              totp_code: totpCode.trim(),
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            showToast(data.error || 'Could not rebind device.');
+            return;
+          }
+          applyBootstrapPayload(data, true);
+          fetchLiveDynamicPassQr(true);
+          showToast(data.message || 'Trusted device updated.');
+        } catch (err) {
+          showToast('Network error rebinding device.');
+        }
+      });
+    };
+
+    if (card) {
+      card.style.display = 'flex';
+      card.innerHTML = passMarkup;
+      bindPassActions(card);
+    }
+    if (wsCard) {
+      if (isTechSelf) {
+        wsCard.style.display = 'flex';
+        wsCard.innerHTML = passMarkup;
+        bindPassActions(wsCard);
+      } else {
+        wsCard.style.display = 'none';
+        wsCard.innerHTML = '';
+      }
+    }
+
     renderCrewDigitalPassQrOnly();
     fetchLiveDynamicPassQr(false);
-
-    document.getElementById('btn-refresh-dynamic-pass')?.addEventListener('click', () => fetchLiveDynamicPassQr(true));
-    document.getElementById('btn-rebind-device-totp')?.addEventListener('click', async () => {
-      const totpCode = window.prompt('Enter your 6-digit Authenticator (TOTP) code to bind this device as your sole check-in phone:');
-      if (!totpCode) return;
-      try {
-        const res = await fetch('api.php?action=rebind_trusted_device_totp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'rebind_trusted_device_totp',
-            device_token: getOrCreateClientDeviceToken(),
-            device_label: inferClientDeviceLabel(),
-            totp_code: totpCode.trim(),
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          showToast(data.error || 'Could not rebind device.');
-          return;
-        }
-        applyBootstrapPayload(data, true);
-        fetchLiveDynamicPassQr(true);
-        showToast(data.message || 'Trusted device updated.');
-      } catch (err) {
-        showToast('Network error rebinding device.');
-      }
-    });
-
     ensurePassQrRotationTimer();
   }
 
@@ -12533,6 +12578,9 @@
     if (isCurrentUserPmCommandOnly() && (navTarget === 'terminals' || navTarget === 'users')) {
       return false; // PM / Event Coordinator has a clean 3-item Event Command sidebar: Dashboard, Events & Dispatch, Roll-Call
     }
+    if (isCurrentUserTechnician() && (navTarget === 'rollcall' || navTarget === 'dispatch-flow')) {
+      return false; // Field Crew / Technicians have a clean 2-item mobile sidebar: My Workspace + My ID Badge
+    }
     const allowedRaw = String(item.allowed_roles || 'all').trim().toLowerCase();
     if (!allowedRaw || allowedRaw === 'all') return true;
     const rawRole = String(state.currentUser?.role || '').trim().toLowerCase();
@@ -12592,9 +12640,9 @@
     const isTechWorkspaceNav = isCurrentUserTechnician() && target === 'terminals';
     const isBadgesOnlyUser = target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees');
     const visible = isTechWorkspaceNav ? true : isNavItemPermittedForCurrentUser(item);
-    let displayLabel = isTechWorkspaceNav ? 'Technician Workspace' : (item.label || target);
+    let displayLabel = isTechWorkspaceNav ? 'My Workspace' : (item.label || target);
     if (isBadgesOnlyUser) {
-      displayLabel = 'Staff ID Badges';
+      displayLabel = isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges';
     }
     if (target === 'settings' && displayLabel === 'Settings & Flow') {
       displayLabel = 'Settings';
