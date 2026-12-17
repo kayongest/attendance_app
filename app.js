@@ -237,7 +237,7 @@
     selectedDispatchTier: 'tier1_command',
     dispatchTierUserPinned: false,
     techConfirmUiMode: {},
-    overviewKanbanSlide: { completed: 0, pending: 0 },
+    overviewKanbanSlide: { completed: 0, pending: 0, list: 0 },
     pendingFaceMatchScan: null,
     vqrTimer: null,
     vqrSecondsLeft: 20,
@@ -2713,85 +2713,127 @@
         ? pendingEntries
         : (activeFilter === 'done' ? completedEntries : entries);
 
-      const rowsHtml = entries.length === 0
-        ? `
+      const renderListRowHtml = (item) => {
+        const { ev, evId, ctx, orig, pendingReqs } = item;
+        const metaParts = [
+          ev.location || '',
+          item.dateText || '',
+          `Call ${(ev.call_time || '08:00').slice(0, 5)}`,
+          `Requested by ${orig.name}${orig.roleLabel ? ` (${orig.roleLabel})` : ''}`,
+        ];
+        if (isSecMgrOnly && ctx.hasTechLead) {
+          metaParts.push(`Tech Lead: ${ctx.tlName}`);
+        } else if (!isSecMgrOnly && ctx.hasSecurityManager) {
+          metaParts.push(`Security Mgr: ${ctx.smName}`);
+        }
+        const briefLines = [];
+        if (item.supNotes) {
+          briefLines.push(`<span><strong>Support Brief:</strong> ${escapeHtml(item.supNotes)}</span>`);
+        }
+        if (!isSecMgrOnly && item.cmdNotes) {
+          briefLines.push(`<span><strong>Command Brief:</strong> ${escapeHtml(item.cmdNotes)}</span>`);
+        }
+        const adhocHtml = (pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly))
+          ? pendingReqs.map((sr) => {
+            const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ');
+            return `
+              <div class="overview-dispatch-adhoc">
+                <strong>Ad-hoc #${Number(sr.id)}:</strong> ${escapeHtml(rolesStr || 'Support Crew')}
+                <span>— by ${escapeHtml(sr.requested_by_name || 'Supervisor')}${sr.notes ? ` · ${escapeHtml(sr.notes)}` : ''}</span>
+              </div>
+            `;
+          }).join('')
+          : '';
+
+        const canFallbackModal = !canOpenDispatch && !item.isDisabled && (canCurrentUserApproveSecurityManager(ev) || canCurrentUserAssignEvents());
+        const approveBtnHtml = item.approveMode === 'security_manager'
+          ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+          : (item.approveMode === 'tech_lead'
+            ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
+            : '');
+        const openBtnHtml = (item.openLabel && (canOpenDispatch || canFallbackModal))
+          ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
+          : '';
+
+        return `
+          <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
+            <div class="overview-dispatch-row-main">
+              <div class="overview-dispatch-row-title">
+                <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
+                <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
+                ${item.secondaryBadgeHtml}
+              </div>
+              <div class="overview-dispatch-row-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
+              <div class="overview-dispatch-row-progress">
+                <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
+                <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
+              </div>
+              ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
+              ${adhocHtml}
+            </div>
+            <div class="overview-dispatch-row-actions">
+              ${approveBtnHtml}
+              ${openBtnHtml}
+            </div>
+          </div>
+        `;
+      };
+
+      let listBodyHtml = '';
+      if (entries.length === 0) {
+        listBodyHtml = `
           <div class="overview-dispatch-empty">
             <strong>No dispatch requests assigned yet</strong>
             <span>Event dispatch requests assigned to your role will appear here for review and action.</span>
           </div>
-        `
-        : (filtered.length === 0
+        `;
+      } else if (filtered.length === 0) {
+        listBodyHtml = `
+          <div class="overview-dispatch-empty">
+            <strong>No requests match this filter</strong>
+            <span>Switch back to All (${entries.length}) to review every assigned event dispatch request.</span>
+          </div>
+        `;
+      } else {
+        const listPageSize = 2;
+        const listPages = [];
+        for (let i = 0; i < filtered.length; i += listPageSize) {
+          listPages.push(filtered.slice(i, i + listPageSize));
+        }
+        const savedListIdx = Number((state.overviewKanbanSlide && state.overviewKanbanSlide.list) || 0);
+        const clampedListIdx = Math.max(0, Math.min(savedListIdx, listPages.length - 1));
+        if (state.overviewKanbanSlide) state.overviewKanbanSlide.list = clampedListIdx;
+
+        const listSlidesHtml = listPages.map((pageItems, pIdx) => `
+          <div class="od-kanban-slide od-list-slide" data-slide-idx="${pIdx}">
+            <div class="overview-dispatch-list">
+              ${pageItems.map(renderListRowHtml).join('')}
+            </div>
+          </div>
+        `).join('');
+
+        const listDotsHtml = listPages.length > 1
           ? `
-            <div class="overview-dispatch-empty">
-              <strong>No requests match this filter</strong>
-              <span>Switch back to All (${entries.length}) to review every assigned event dispatch request.</span>
+            <div class="od-kanban-dots-bar od-list-dots-bar" data-col-key="list">
+              <button type="button" class="od-kanban-nav-btn js-od-col-prev" data-col-key="list" aria-label="Previous page" ${clampedListIdx === 0 ? 'disabled' : ''}>‹</button>
+              <div class="od-kanban-dots" role="tablist" aria-label="Dispatch list pages">
+                ${listPages.map((_, pIdx) => `
+                  <button type="button" class="od-kanban-dot${pIdx === clampedListIdx ? ' is-active' : ''}" data-col-key="list" data-slide-idx="${pIdx}" aria-label="Page ${pIdx + 1} of ${listPages.length}" aria-selected="${pIdx === clampedListIdx ? 'true' : 'false'}"></button>
+                `).join('')}
+              </div>
+              <button type="button" class="od-kanban-nav-btn js-od-col-next" data-col-key="list" aria-label="Next page" ${clampedListIdx >= listPages.length - 1 ? 'disabled' : ''}>›</button>
+              <span class="od-kanban-slide-counter js-od-slide-counter" data-col-key="list">${clampedListIdx + 1} / ${listPages.length}</span>
             </div>
           `
-          : filtered.map((item) => {
-            const { ev, evId, ctx, orig, pendingReqs } = item;
-            const metaParts = [
-              ev.location || '',
-              item.dateText || '',
-              `Call ${(ev.call_time || '08:00').slice(0, 5)}`,
-              `Requested by ${orig.name}${orig.roleLabel ? ` (${orig.roleLabel})` : ''}`,
-            ];
-            if (isSecMgrOnly && ctx.hasTechLead) {
-              metaParts.push(`Tech Lead: ${ctx.tlName}`);
-            } else if (!isSecMgrOnly && ctx.hasSecurityManager) {
-              metaParts.push(`Security Mgr: ${ctx.smName}`);
-            }
-            const briefLines = [];
-            if (item.supNotes) {
-              briefLines.push(`<span><strong>Support Brief:</strong> ${escapeHtml(item.supNotes)}</span>`);
-            }
-            if (!isSecMgrOnly && item.cmdNotes) {
-              briefLines.push(`<span><strong>Command Brief:</strong> ${escapeHtml(item.cmdNotes)}</span>`);
-            }
-            const adhocHtml = (pendingReqs.length > 0 && (isSecMgrOnly || !isTechLeadOnly))
-              ? pendingReqs.map((sr) => {
-                const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ');
-                return `
-                  <div class="overview-dispatch-adhoc">
-                    <strong>Ad-hoc #${Number(sr.id)}:</strong> ${escapeHtml(rolesStr || 'Support Crew')}
-                    <span>— by ${escapeHtml(sr.requested_by_name || 'Supervisor')}${sr.notes ? ` · ${escapeHtml(sr.notes)}` : ''}</span>
-                  </div>
-                `;
-              }).join('')
-              : '';
+          : '';
 
-            const canFallbackModal = !canOpenDispatch && !item.isDisabled && (canCurrentUserApproveSecurityManager(ev) || canCurrentUserAssignEvents());
-            const approveBtnHtml = item.approveMode === 'security_manager'
-              ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="security_manager" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
-              : (item.approveMode === 'tech_lead'
-                ? `<button type="button" class="btn btn-primary-32 js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
-                : '');
-            const openBtnHtml = (item.openLabel && (canOpenDispatch || canFallbackModal))
-              ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
-              : '';
-
-            return `
-              <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
-                <div class="overview-dispatch-row-main">
-                  <div class="overview-dispatch-row-title">
-                    <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
-                    <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
-                    ${item.secondaryBadgeHtml}
-                  </div>
-                  <div class="overview-dispatch-row-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
-                  <div class="overview-dispatch-row-progress">
-                    <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
-                    <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
-                  </div>
-                  ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
-                  ${adhocHtml}
-                </div>
-                <div class="overview-dispatch-row-actions">
-                  ${approveBtnHtml}
-                  ${openBtnHtml}
-                </div>
-              </div>
-            `;
-          }).join(''));
+        listBodyHtml = `
+          <div class="od-kanban-carousel od-list-carousel" data-col-key="list" data-initial-idx="${clampedListIdx}">
+            ${listSlidesHtml}
+          </div>
+          ${listDotsHtml}
+        `;
+      }
 
       const filtersHtml = entries.length > 0
         ? `
@@ -2803,7 +2845,7 @@
         `
         : '';
 
-      bodyContentHtml = `${filtersHtml}<div class="overview-dispatch-list">${rowsHtml}</div>`;
+      bodyContentHtml = `${filtersHtml}${listBodyHtml}`;
     }
 
     card.style.display = '';
@@ -2838,6 +2880,7 @@
     card.querySelectorAll('[data-od-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.overviewDispatchFilter = btn.getAttribute('data-od-filter') || 'all';
+        if (state.overviewKanbanSlide) state.overviewKanbanSlide.list = 0;
         renderOverviewDispatchRequestsCard();
       });
     });

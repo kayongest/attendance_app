@@ -14790,6 +14790,19 @@ button, input, select, option, optgroup, textarea,
   background: #b99716;
 }
 
+.od-list-dots-bar {
+  padding-top: 8px;
+}
+
+.od-list-dots-bar .od-kanban-dot.is-active {
+  width: 22px;
+  background: var(--brand-primary);
+}
+
+.od-list-slide {
+  padding: 2px 1px;
+}
+
 .od-kanban-nav-btn {
   width: 24px;
   height: 24px;
