@@ -237,7 +237,7 @@
     selectedDispatchTier: 'tier1_command',
     dispatchTierUserPinned: false,
     techConfirmUiMode: {},
-    overviewKanbanSlide: { completed: 0, pending: 0, list: 0 },
+    overviewKanbanSlide: { confirmed: 0, ongoing: 0, pending: 0, ended: 0, list: 0 },
     pendingFaceMatchScan: null,
     vqrTimer: null,
     vqrSecondsLeft: 20,
@@ -2327,6 +2327,60 @@
       return `${Number(m[3])}/${Number(m[2])}/${m[1].slice(2)}`;
     };
 
+    const parseLocalEventDateTime = (isoDate, hhmm = '08:00', endOfDay = false) => {
+      const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return null;
+      const y = Number(m[1]);
+      const mo = Number(m[2]) - 1;
+      const d = Number(m[3]);
+      if (endOfDay) {
+        return new Date(y, mo, d, 23, 59, 59, 999).getTime();
+      }
+      const tm = String(hhmm || '08:00').match(/^(\d{1,2}):(\d{2})/);
+      const h = tm ? Math.max(0, Math.min(23, Number(tm[1]))) : 8;
+      const mi = tm ? Math.max(0, Math.min(59, Number(tm[2]))) : 0;
+      return new Date(y, mo, d, h, mi, 0, 0).getTime();
+    };
+
+    const formatDurationClock = (ms) => {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const days = Math.floor(totalSec / 86400);
+      const hrs = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad2 = (n) => String(n).padStart(2, '0');
+      if (days > 0) {
+        return `${days}d ${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`;
+      }
+      return `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`;
+    };
+
+    const nowMs = Date.now();
+    const computeEventLifecycle = (ev) => {
+      const sIso = ev.start_date || ev.date || '';
+      const eIso = ev.end_date || sIso;
+      const callTime = (ev.call_time || '08:00').slice(0, 5);
+      const startMs = parseLocalEventDateTime(sIso, callTime, false);
+      let endMs = parseLocalEventDateTime(eIso, '23:59', true);
+      if (startMs === null || endMs === null) {
+        return { stage: 'upcoming', startMs: 0, endMs: 0, pct: 0, elapsedMs: 0, remainingMs: 0, startsInMs: 0 };
+      }
+      if (endMs <= startMs) {
+        endMs = startMs + 10 * 3600 * 1000;
+      }
+      if (nowMs >= startMs && nowMs <= endMs) {
+        const total = Math.max(1, endMs - startMs);
+        const elapsedMs = Math.max(0, nowMs - startMs);
+        const remainingMs = Math.max(0, endMs - nowMs);
+        const pct = Math.max(1, Math.min(99, Math.round((elapsedMs / total) * 100)));
+        return { stage: 'ongoing', startMs, endMs, pct, elapsedMs, remainingMs, startsInMs: 0 };
+      }
+      if (nowMs > endMs) {
+        return { stage: 'ended', startMs, endMs, pct: 100, elapsedMs: endMs - startMs, remainingMs: 0, startsInMs: 0 };
+      }
+      return { stage: 'upcoming', startMs, endMs, pct: 0, elapsedMs: 0, remainingMs: endMs - startMs, startsInMs: Math.max(0, startMs - nowMs) };
+    };
+
     const entries = visibleEvents.map((ev) => {
       const evId = String(ev.raw_id || ev.id || '');
       const ctx = getDispatchContextData(evId);
@@ -2546,6 +2600,18 @@
           : `${ctx.confirmedCount || 0}/${cardCrewMembers.length}`);
       const cardNotesCount = evLogsCount + (supNotes ? 1 : 0) + (cmdNotes ? 1 : 0);
 
+      const lifecycle = computeEventLifecycle(ev);
+      let boardColumn = 'pending';
+      if (lifecycle.stage === 'ended') {
+        boardColumn = 'ended';
+      } else if (lifecycle.stage === 'ongoing') {
+        boardColumn = 'ongoing';
+      } else if (bucket === 'done' && !isDisabled) {
+        boardColumn = 'confirmed';
+      } else {
+        boardColumn = 'pending';
+      }
+
       const sortKey = `${sIso || '0000-00-00'}-${String(ev.id || 0).padStart(10, '0')}`;
       return {
         ev,
@@ -2561,6 +2627,8 @@
         supportTrackSummary,
         priority,
         bucket,
+        boardColumn,
+        lifecycle,
         badgeClass,
         badgeLabel,
         kanbanPillTone,
@@ -2582,28 +2650,35 @@
 
     entries.sort((a, b) => a.priority - b.priority || b.sortKey.localeCompare(a.sortKey));
 
+    const confirmedEntries = entries.filter((x) => x.boardColumn === 'confirmed');
+    const ongoingEntries = entries.filter((x) => x.boardColumn === 'ongoing');
+    const pendingEntries = entries.filter((x) => x.boardColumn === 'pending');
+    const endedEntries = entries.filter((x) => x.boardColumn === 'ended');
     const completedEntries = entries.filter((x) => x.bucket === 'done');
-    const pendingEntries = entries.filter((x) => x.bucket !== 'done');
     const actionCount = pendingEntries.length;
-    const doneCount = completedEntries.length;
+    const doneCount = confirmedEntries.length;
+    const ongoingCount = ongoingEntries.length;
+    const endedCount = endedEntries.length;
     const viewMode = state.overviewDispatchViewMode === 'list' ? 'list' : 'board';
 
     const rolePillLabel = isSecMgrOnly
       ? 'Security Manager · Tier 4'
       : (isTechLeadOnly ? 'Technical Lead · Tiers 2–3' : (isPmCommand ? 'Project Manager · Dispatch' : 'Dispatch Overview'));
 
-    const summaryPillHtml = actionCount > 0
-      ? `<span class="status-badge status-badge-amber-sm">${actionCount} Pending</span>`
-      : (entries.length > 0
-        ? `<span class="status-badge status-badge-green-sm">✓ All Completed</span>`
-        : `<span class="status-badge status-badge-neutral-sm">0 Assigned</span>`);
+    const summaryPillHtml = ongoingCount > 0
+      ? `<span class="status-badge status-badge-green-sm">● ${ongoingCount} Ongoing Live</span>`
+      : (actionCount > 0
+        ? `<span class="status-badge status-badge-amber-sm">${actionCount} Pending</span>`
+        : (entries.length > 0
+          ? `<span class="status-badge status-badge-green-sm">✓ ${doneCount} Confirmed</span>`
+          : `<span class="status-badge status-badge-neutral-sm">0 Assigned</span>`));
 
     const commentIconSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3.75A1.75 1.75 0 0 1 4.25 2h7.5a1.75 1.75 0 0 1 1.75 1.75v5.5A1.75 1.75 0 0 1 11.75 11H6.6L3.4 13.45a.45.45 0 0 1-.72-.36V11A1.75 1.75 0 0 1 2.5 9.25v-5.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>';
     const clipIconSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.8 4.4 5.95 9.25a1.65 1.65 0 1 0 2.33 2.33l5.15-5.15a3.1 3.1 0 0 0-4.38-4.38L3.7 7.4a4.5 4.5 0 0 0 6.36 6.36l4.1-4.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const eyeIconSvg = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.35"/><circle cx="8" cy="8" r="1.85" stroke="currentColor" stroke-width="1.35"/></svg>';
 
     const renderKanbanCard = (item) => {
-      const { ev, evId, cardCrewMembers, cardLeadObj, cardLeadName } = item;
+      const { ev, evId, cardCrewMembers, cardLeadObj, cardLeadName, lifecycle, boardColumn } = item;
       const visibleAvatars = cardCrewMembers.slice(0, 3);
       const extraCount = Math.max(0, cardCrewMembers.length - visibleAvatars.length);
       const avatarsStackHtml = visibleAvatars.length
@@ -2624,26 +2699,75 @@
           ? `<button type="button" class="btn btn-primary-32 od-kanban-approve-btn js-od-approve-btn" data-mode="tech_lead" data-event-id="${escapeHtml(evId)}">✓ Approve Request</button>`
           : '');
 
-      return `
-        <article class="od-kanban-card js-od-open-btn${item.isDisabled ? ' is-disabled' : ''}" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(ev.title || ev.name || 'Event')} in Dispatch Flow">
-          <div class="od-kanban-card-top">
-            <span class="od-kanban-date" title="${escapeHtml(item.dateText)} · Call ${(ev.call_time || '08:00').slice(0, 5)}">${escapeHtml(item.shortDate)}</span>
-            <span class="od-kanban-pill tone-${escapeHtml(item.kanbanPillTone)}" title="${escapeHtml(item.badgeLabel)}">${escapeHtml(item.kanbanPillLabel)}</span>
-          </div>
-          <h4 class="od-kanban-card-title">${escapeHtml(ev.title || ev.name || 'Event')}</h4>
-          <div class="od-kanban-card-sub">
-            ${renderMiniAvatarHtml(cardLeadObj, cardLeadName, 'od-avatar-sm')}
-            <span class="od-kanban-card-loc" title="${escapeHtml(locAndPerson)}">${escapeHtml(locAndPerson)}</span>
-          </div>
-          ${approveBtnHtml ? `<div class="od-kanban-card-cta">${approveBtnHtml}</div>` : ''}
-          <div class="od-kanban-card-footer">
-            <div class="od-kanban-metrics">
-              <span class="od-kanban-metric" title="${item.cardNotesCount} dispatch log(s) &amp; brief notes">${commentIconSvg}<span>${item.cardNotesCount}</span></span>
-              <span class="od-kanban-metric" title="Confirmed / assigned crew (${escapeHtml(item.cardStaffCountLabel)})">${clipIconSvg}<span>${escapeHtml(item.cardStaffCountLabel)}</span></span>
-              <span class="od-kanban-metric is-eye" title="Inspect in Dispatch Flow">${eyeIconSvg}</span>
+      const isOngoing = boardColumn === 'ongoing';
+      const isEnded = boardColumn === 'ended';
+      const isConfirmedUpcoming = boardColumn === 'confirmed' && lifecycle.startsInMs > 0;
+      const pillTone = isOngoing ? 'live' : (isEnded ? 'ended' : item.kanbanPillTone);
+      const pillLabel = isOngoing ? '● LIVE' : (isEnded ? 'Ended' : item.kanbanPillLabel);
+
+      // Circular SVG progress ring math (radius = 24, circumference = 150.796)
+      const ringCirc = 150.796;
+      const ringOffset = (ringCirc * (1 - (Number(lifecycle.pct || 0) / 100))).toFixed(2);
+      const ongoingBlurOverlayHtml = isOngoing
+        ? `
+          <div class="od-live-blur-overlay js-od-live-timer" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}">
+            <div class="od-live-blur-top">
+              <span class="od-live-dot-pill"><span class="od-live-pulse-dot"></span>ONGOING EVENT</span>
+              <span class="od-live-event-mini">${escapeHtml(ev.title || ev.name || 'Event')}</span>
             </div>
-            ${avatarsStackHtml}
+            <div class="od-live-blur-main">
+              <div class="od-live-ring-wrap">
+                <svg class="od-live-ring-svg" viewBox="0 0 60 60" aria-hidden="true">
+                  <circle class="od-live-ring-track" cx="30" cy="30" r="24" />
+                  <circle class="od-live-ring-progress js-od-ring-arc" cx="30" cy="30" r="24" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOffset}" />
+                </svg>
+                <span class="od-live-ring-pct js-od-live-pct">${lifecycle.pct}%</span>
+              </div>
+              <div class="od-live-timer-meta">
+                <div class="od-live-timer-clock js-od-live-elapsed">${formatDurationClock(lifecycle.elapsedMs)}</div>
+                <div class="od-live-timer-sub js-od-live-rem">Remaining: ${formatDurationClock(lifecycle.remainingMs)}</div>
+                <div class="od-live-progress-track">
+                  <div class="od-live-progress-fill js-od-live-bar" style="width:${lifecycle.pct}%;"></div>
+                </div>
+              </div>
+            </div>
           </div>
+        `
+        : '';
+
+      const upcomingCountdownHtml = isConfirmedUpcoming
+        ? `<div class="od-upcoming-countdown js-od-upcoming-timer" data-start-ms="${lifecycle.startMs}">Starts in <strong class="js-od-starts-in">${formatDurationClock(lifecycle.startsInMs)}</strong></div>`
+        : '';
+
+      const endedStripHtml = isEnded
+        ? `<div class="od-ended-strip"><span>Completed schedule · 100%</span><div class="od-ended-bar"><div class="od-ended-bar-fill"></div></div></div>`
+        : '';
+
+      return `
+        <article class="od-kanban-card js-od-open-btn${item.isDisabled ? ' is-disabled' : ''}${isOngoing ? ' is-ongoing' : ''}${isEnded ? ' is-ended' : ''}" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(ev.title || ev.name || 'Event')} in Dispatch Flow">
+          <div class="od-kanban-card-base${isOngoing ? ' is-blurred-bg' : ''}">
+            <div class="od-kanban-card-top">
+              <span class="od-kanban-date" title="${escapeHtml(item.dateText)} · Call ${(ev.call_time || '08:00').slice(0, 5)}">${escapeHtml(item.shortDate)}</span>
+              <span class="od-kanban-pill tone-${escapeHtml(pillTone)}" title="${escapeHtml(item.badgeLabel)}">${escapeHtml(pillLabel)}</span>
+            </div>
+            <h4 class="od-kanban-card-title">${escapeHtml(ev.title || ev.name || 'Event')}</h4>
+            <div class="od-kanban-card-sub">
+              ${renderMiniAvatarHtml(cardLeadObj, cardLeadName, 'od-avatar-sm')}
+              <span class="od-kanban-card-loc" title="${escapeHtml(locAndPerson)}">${escapeHtml(locAndPerson)}</span>
+            </div>
+            ${upcomingCountdownHtml}
+            ${endedStripHtml}
+            ${approveBtnHtml ? `<div class="od-kanban-card-cta">${approveBtnHtml}</div>` : ''}
+            <div class="od-kanban-card-footer">
+              <div class="od-kanban-metrics">
+                <span class="od-kanban-metric" title="${item.cardNotesCount} dispatch log(s) &amp; brief notes">${commentIconSvg}<span>${item.cardNotesCount}</span></span>
+                <span class="od-kanban-metric" title="Confirmed / assigned crew (${escapeHtml(item.cardStaffCountLabel)})">${clipIconSvg}<span>${escapeHtml(item.cardStaffCountLabel)}</span></span>
+                <span class="od-kanban-metric is-eye" title="Inspect in Dispatch Flow">${eyeIconSvg}</span>
+              </div>
+              ${avatarsStackHtml}
+            </div>
+          </div>
+          ${ongoingBlurOverlayHtml}
         </article>
       `;
     };
@@ -2684,17 +2808,26 @@
         `;
       };
 
-      const completedBodyHtml = renderKanbanColumnCarousel('completed', completedEntries, 'No completed events yet');
-      const pendingBodyHtml = renderKanbanColumnCarousel('pending', pendingEntries, 'All assigned events are completed');
+      const ongoingBodyHtml = renderKanbanColumnCarousel('ongoing', ongoingEntries, 'No events live right now');
+      const confirmedBodyHtml = renderKanbanColumnCarousel('confirmed', confirmedEntries, 'No upcoming confirmed events');
+      const pendingBodyHtml = renderKanbanColumnCarousel('pending', pendingEntries, 'No pending upcoming events');
+      const endedBodyHtml = renderKanbanColumnCarousel('ended', endedEntries, 'No ended events yet');
 
       bodyContentHtml = `
-        <div class="od-kanban-board">
+        <div class="od-kanban-board od-kanban-board-4">
+          <div class="od-kanban-col is-ongoing">
+            <div class="od-kanban-col-head">
+              <h3><span class="od-live-head-dot"></span>Ongoing</h3>
+              <span class="od-kanban-col-count">${ongoingCount}</span>
+            </div>
+            <div class="od-kanban-col-body">${ongoingBodyHtml}</div>
+          </div>
           <div class="od-kanban-col is-completed">
             <div class="od-kanban-col-head">
-              <h3>Completed</h3>
+              <h3>Confirmed</h3>
               <span class="od-kanban-col-count">${doneCount}</span>
             </div>
-            <div class="od-kanban-col-body">${completedBodyHtml}</div>
+            <div class="od-kanban-col-body">${confirmedBodyHtml}</div>
           </div>
           <div class="od-kanban-col is-pending">
             <div class="od-kanban-col-head">
@@ -2703,15 +2836,26 @@
             </div>
             <div class="od-kanban-col-body">${pendingBodyHtml}</div>
           </div>
+          <div class="od-kanban-col is-ended">
+            <div class="od-kanban-col-head">
+              <h3>Ended</h3>
+              <span class="od-kanban-col-count">${endedCount}</span>
+            </div>
+            <div class="od-kanban-col-body">${endedBodyHtml}</div>
+          </div>
         </div>
       `;
     } else {
-      const activeFilter = ['all', 'action', 'done'].includes(state.overviewDispatchFilter)
+      const activeFilter = ['all', 'ongoing', 'confirmed', 'action', 'ended'].includes(state.overviewDispatchFilter)
         ? state.overviewDispatchFilter
         : 'all';
-      const filtered = activeFilter === 'action'
-        ? pendingEntries
-        : (activeFilter === 'done' ? completedEntries : entries);
+      const filtered = activeFilter === 'ongoing'
+        ? ongoingEntries
+        : (activeFilter === 'confirmed'
+          ? confirmedEntries
+          : (activeFilter === 'action'
+            ? pendingEntries
+            : (activeFilter === 'ended' ? endedEntries : entries)));
 
       const renderListRowHtml = (item) => {
         const { ev, evId, ctx, orig, pendingReqs } = item;
@@ -2755,11 +2899,43 @@
           ? `<button type="button" class="btn ${item.openPrimary ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-od-open-btn" data-event-id="${escapeHtml(evId)}" data-tier-key="${escapeHtml(item.targetTier)}">${escapeHtml(item.openLabel)}</button>`
           : '';
 
+        const isRowOngoing = item.boardColumn === 'ongoing';
+        const isRowEnded = item.boardColumn === 'ended';
+        const rowRingCirc = 113.097;
+        const rowRingOffset = (rowRingCirc * (1 - (Number(item.lifecycle?.pct || 0) / 100))).toFixed(2);
+        const rowLiveStripHtml = isRowOngoing
+          ? `
+            <div class="od-row-live-glass js-od-live-timer" data-start-ms="${item.lifecycle.startMs}" data-end-ms="${item.lifecycle.endMs}" data-ring-circ="${rowRingCirc}">
+              <div class="od-live-ring-wrap is-mini">
+                <svg class="od-live-ring-svg" viewBox="0 0 44 44" aria-hidden="true">
+                  <circle class="od-live-ring-track" cx="22" cy="22" r="18" />
+                  <circle class="od-live-ring-progress js-od-ring-arc" cx="22" cy="22" r="18" stroke-dasharray="${rowRingCirc}" stroke-dashoffset="${rowRingOffset}" />
+                </svg>
+                <span class="od-live-ring-pct is-mini js-od-live-pct">${item.lifecycle.pct}%</span>
+              </div>
+              <div class="od-row-live-meta">
+                <div class="od-row-live-line">
+                  <span class="od-live-dot-pill"><span class="od-live-pulse-dot"></span>LIVE</span>
+                  <strong class="js-od-live-elapsed">${formatDurationClock(item.lifecycle.elapsedMs)}</strong>
+                  <span class="js-od-live-rem">· ${formatDurationClock(item.lifecycle.remainingMs)} left</span>
+                </div>
+                <div class="od-live-progress-track">
+                  <div class="od-live-progress-fill js-od-live-bar" style="width:${item.lifecycle.pct}%;"></div>
+                </div>
+              </div>
+            </div>
+          `
+          : '';
+        const rowStageBadgeHtml = isRowOngoing
+          ? '<span class="status-badge status-badge-green-sm">● Ongoing</span>'
+          : (isRowEnded ? '<span class="status-badge status-badge-neutral-sm">Ended</span>' : '');
+
         return `
-          <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${item.isDisabled ? ' is-disabled' : ''}">
+          <div class="overview-dispatch-row${item.bucket === 'action' ? ' is-action' : ''}${isRowOngoing ? ' is-ongoing-row' : ''}${isRowEnded ? ' is-ended-row' : ''}${item.isDisabled ? ' is-disabled' : ''}">
             <div class="overview-dispatch-row-main">
               <div class="overview-dispatch-row-title">
                 <strong>${escapeHtml(ev.title || ev.name || 'Event')}</strong>
+                ${rowStageBadgeHtml}
                 <span class="status-badge ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badgeLabel)}</span>
                 ${item.secondaryBadgeHtml}
               </div>
@@ -2768,6 +2944,7 @@
                 <span class="overview-dispatch-chip${ctx.tierStates?.tier4_support?.approved ? ' is-ok' : (ctx.tierStates?.metrics?.hasAnySupportScope ? ' is-warn' : '')}">${escapeHtml(item.supportTrackSummary)}</span>
                 <span class="overview-dispatch-chip${ctx.tierStates?.tier3_technicians?.approved ? ' is-ok' : ''}">${escapeHtml(item.techTrackSummary)}</span>
               </div>
+              ${rowLiveStripHtml}
               ${briefLines.length ? `<div class="overview-dispatch-brief">${briefLines.join('')}</div>` : ''}
               ${adhocHtml}
             </div>
@@ -2839,8 +3016,10 @@
         ? `
           <div class="overview-dispatch-filters" role="tablist" aria-label="Filter dispatch requests">
             <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-od-filter="all">All (${entries.length})</button>
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'ongoing' ? ' active' : ''}" data-od-filter="ongoing">Ongoing (${ongoingCount})</button>
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'confirmed' ? ' active' : ''}" data-od-filter="confirmed">Confirmed (${doneCount})</button>
             <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'action' ? ' active' : ''}" data-od-filter="action">Pending (${actionCount})</button>
-            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'done' ? ' active' : ''}" data-od-filter="done">Completed (${doneCount})</button>
+            <button type="button" class="overview-dispatch-filter-btn${activeFilter === 'ended' ? ' active' : ''}" data-od-filter="ended">Ended (${endedCount})</button>
           </div>
         `
         : '';
@@ -3016,12 +3195,95 @@
       }
     });
 
+    // Start lightweight 1-second ticker for ongoing blurred circular timers & upcoming countdowns
+    syncOverviewLiveEventTimerLoop();
+
     // Render top metric cards strip (Assigned Crew & Locations + configurable additional metric cards)
     renderOverviewRoleMetricsStrip(entries, completedEntries, pendingEntries, {
       isSecMgrOnly,
       isTechLeadOnly,
       isPmCommand,
     });
+  }
+
+  let overviewLiveEventTimerId = null;
+  function syncOverviewLiveEventTimerLoop() {
+    if (overviewLiveEventTimerId) {
+      clearInterval(overviewLiveEventTimerId);
+      overviewLiveEventTimerId = null;
+    }
+    const card = document.getElementById('overview-dispatch-requests-card');
+    if (!card || card.style.display === 'none') return;
+    const hasTimers = Boolean(card.querySelector('.js-od-live-timer, .js-od-upcoming-timer'));
+    if (!hasTimers) return;
+
+    const formatClock = (ms) => {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const days = Math.floor(totalSec / 86400);
+      const hrs = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad2 = (n) => String(n).padStart(2, '0');
+      return days > 0
+        ? `${days}d ${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`
+        : `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`;
+    };
+
+    overviewLiveEventTimerId = setInterval(() => {
+      const root = document.getElementById('overview-dispatch-requests-card');
+      if (!root || root.style.display === 'none') {
+        clearInterval(overviewLiveEventTimerId);
+        overviewLiveEventTimerId = null;
+        return;
+      }
+      const now = Date.now();
+      let needsStageRefresh = false;
+
+      root.querySelectorAll('.js-od-live-timer').forEach((el) => {
+        const startMs = Number(el.getAttribute('data-start-ms') || 0);
+        const endMs = Number(el.getAttribute('data-end-ms') || 0);
+        const circ = Number(el.getAttribute('data-ring-circ') || 150.796);
+        if (!startMs || !endMs || endMs <= startMs) return;
+        if (now > endMs) {
+          needsStageRefresh = true;
+          return;
+        }
+        const total = Math.max(1, endMs - startMs);
+        const elapsed = Math.max(0, now - startMs);
+        const remaining = Math.max(0, endMs - now);
+        const pct = Math.max(1, Math.min(99, Math.round((elapsed / total) * 100)));
+        const offset = (circ * (1 - (pct / 100))).toFixed(2);
+        const arc = el.querySelector('.js-od-ring-arc');
+        if (arc) arc.setAttribute('stroke-dashoffset', offset);
+        const pctEl = el.querySelector('.js-od-live-pct');
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        const elapsedEl = el.querySelector('.js-od-live-elapsed');
+        if (elapsedEl) elapsedEl.textContent = formatClock(elapsed);
+        const remEl = el.querySelector('.js-od-live-rem');
+        if (remEl) {
+          remEl.textContent = el.classList.contains('od-row-live-glass')
+            ? `· ${formatClock(remaining)} left`
+            : `Remaining: ${formatClock(remaining)}`;
+        }
+        const bar = el.querySelector('.js-od-live-bar');
+        if (bar) bar.style.width = `${pct}%`;
+      });
+
+      root.querySelectorAll('.js-od-upcoming-timer').forEach((el) => {
+        const startMs = Number(el.getAttribute('data-start-ms') || 0);
+        if (!startMs) return;
+        if (now >= startMs) {
+          needsStageRefresh = true;
+          return;
+        }
+        const span = el.querySelector('.js-od-starts-in');
+        if (span) span.textContent = formatClock(startMs - now);
+      });
+
+      if (needsStageRefresh) {
+        renderOverviewDispatchRequestsCard();
+      }
+    }, 1000);
   }
 
   function getRoleMetricsStorageKey() {
