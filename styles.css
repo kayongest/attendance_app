@@ -16395,6 +16395,110 @@ button, input, select, option, optgroup, textarea,
   filter: brightness(0) invert(1);
 }
 
+/* ========================================================================= */
+/* ROLE-SCOPED "NEEDS YOUR ACTION" DASHBOARD BANNER                          */
+/* ========================================================================= */
+.role-action-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(190, 108, 17, 0.32);
+  background: linear-gradient(90deg, rgba(190, 108, 17, 0.10) 0%, rgba(80, 0, 113, 0.05) 100%);
+}
+
+.role-action-banner.is-all-clear {
+  border-color: rgba(42, 131, 95, 0.32);
+  background: linear-gradient(90deg, rgba(42, 131, 95, 0.10) 0%, rgba(42, 131, 95, 0.03) 100%);
+}
+
+.role-action-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.role-action-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(190, 108, 17, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.role-action-banner.is-all-clear .role-action-icon {
+  background: rgba(42, 131, 95, 0.16);
+}
+
+.role-action-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+.role-action-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.role-action-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.role-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.role-action-chip.is-warn {
+  border-color: rgba(190, 108, 17, 0.4);
+  color: #b45309;
+  background: rgba(190, 108, 17, 0.10);
+}
+
+.role-action-chip.is-info {
+  border-color: rgba(80, 0, 113, 0.35);
+  color: #6b21a8;
+  background: rgba(80, 0, 113, 0.08);
+}
+
+[data-theme="dark"] .role-action-chip.is-warn {
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .role-action-chip.is-info {
+  color: #d8b4fe;
+}
+
+.role-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+
 
 
 

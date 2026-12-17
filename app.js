@@ -1914,12 +1914,16 @@
 
   function getParentHubTarget(screenKey) {
     const k = String(screenKey || 'overview');
+    if (isCurrentUserTechLeadOnly() && (k === 'calltime' || k === 'standalone-portals')) {
+      return 'dispatch-flow';
+    }
     return HUB_CHILD_PARENT_MAP[k] || k;
   }
 
   function renderUnifiedHubBars() {
     const active = state.activeScreen || 'overview';
     const isTech = isCurrentUserTechnician();
+    const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const canUsers = isScreenPermittedForCurrentUser('users');
     const canAttendees = isScreenPermittedForCurrentUser('attendees');
     const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
@@ -1934,7 +1938,8 @@
 
     const srCount = Number(state.pendingShiftRequestCount || 0);
     const activeCallTime = String(state.activeCheckpoint?.call_time || '08:00').slice(0, 5);
-    const portalCount = (state.standalonePortals || []).length + getVisibleEventsList().length;
+    const visibleVenueCount = getVisibleEventsList().length;
+    const portalCount = isTechLeadOnly ? visibleVenueCount : ((state.standalonePortals || []).length + visibleVenueCount);
 
     const buildBtn = (screen, label, opts = {}) => {
       const isAct = active === screen;
@@ -1949,14 +1954,25 @@
     };
 
     document.querySelectorAll('.js-hub-subnav-mount').forEach((mount) => {
-      const hub = mount.getAttribute('data-hub') || '';
+      let hub = mount.getAttribute('data-hub') || '';
+      if (isTechLeadOnly && hub === 'gates-terminals') {
+        hub = 'events-dispatch';
+      }
       let tabsHtml = '';
       let actionsHtml = '';
       let tabCount = 0;
 
       if (hub === 'events-dispatch') {
         if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow'); tabCount++; }
-        if (canEvents) { tabsHtml += buildBtn('events', 'Events & Venues'); tabCount++; }
+        if (canEvents) { tabsHtml += buildBtn('events', isTechLeadOnly ? 'My Event Venues' : 'Events & Venues'); tabCount++; }
+        if (isTechLeadOnly && canPortals) {
+          tabsHtml += buildBtn('standalone-portals', 'Venue Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
+          tabCount++;
+        }
+        if (isTechLeadOnly && canCalltime) {
+          actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
+          tabCount++;
+        }
         if (canCreateEvent) { actionsHtml += buildBtn('create-event', '+ Create Event', { isCta: true }); tabCount++; }
       } else if (hub === 'gates-terminals') {
         if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner'); tabCount++; }
@@ -1981,7 +1997,7 @@
           tabCount++;
         }
       } else if (hub === 'crew-badges') {
-        if (canUsers) { tabsHtml += buildBtn('users', 'Users & Roles'); tabCount++; }
+        if (canUsers) { tabsHtml += buildBtn('users', isTechLeadOnly ? 'Technical Crew' : 'Users & Roles'); tabCount++; }
         if (canAttendees) { tabsHtml += buildBtn('attendees', 'Staff ID Badges'); tabCount++; }
       }
 
@@ -2367,7 +2383,7 @@
 
     const resetAllBtn = document.getElementById('techlead-card-reset-all-btn');
     if (resetAllBtn) {
-      resetAllBtn.style.display = (rows.some((r) => r.count > 0) && (isCurrentUserTechLead() || isCurrentUserAdmin())) ? 'inline-flex' : 'none';
+      resetAllBtn.style.display = (rows.some((r) => r.count > 0) && isCurrentUserAdmin()) ? 'inline-flex' : 'none';
     }
 
     const breakdownEl = document.getElementById('techlead-roster-breakdown');
@@ -3502,6 +3518,69 @@
       bodyContentHtml = `${filtersHtml}${listBodyHtml}`;
     }
 
+    // Tech Lead "Needs Your Action" Banner (Tier 2 approvals + Tier 3 pending technician confirmations)
+    let roleActionBannerHtml = '';
+    if (isTechLeadOnly) {
+      const awaitingT2 = entries.filter((x) => !x.isDisabled && !x.ctx?.tierStates?.tier2_tech_lead?.approved);
+      const pendingCrewEvs = entries.filter((x) => {
+        if (x.isDisabled || !x.ctx?.tierStates?.tier2_tech_lead?.approved) return false;
+        const m = x.ctx?.tierStates?.metrics || {};
+        return Number(m.techTotal || 0) === 0 || Number(m.techConfirmedCount || 0) < Number(m.techTotal || 0);
+      });
+      const totalPendingTechSlots = pendingCrewEvs.reduce((sum, x) => {
+        const m = x.ctx?.tierStates?.metrics || {};
+        return sum + Math.max(0, Number(m.techTotal || 0) - Number(m.techConfirmedCount || 0));
+      }, 0);
+      const unstaffedEvs = pendingCrewEvs.filter((x) => Number(x.ctx?.tierStates?.metrics?.techTotal || 0) === 0);
+
+      if (awaitingT2.length > 0 || pendingCrewEvs.length > 0) {
+        const firstT2 = awaitingT2[0];
+        const firstT3 = pendingCrewEvs[0];
+        const chips = [];
+        if (awaitingT2.length > 0) {
+          chips.push(`<span class="role-action-chip is-warn"><strong>${awaitingT2.length}</strong> Event${awaitingT2.length === 1 ? '' : 's'} awaiting Tier 2 approval</span>`);
+        }
+        if (unstaffedEvs.length > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${unstaffedEvs.length}</strong> Event${unstaffedEvs.length === 1 ? '' : 's'} need crew assignment</span>`);
+        }
+        if (totalPendingTechSlots > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${totalPendingTechSlots}</strong> Technician${totalPendingTechSlots === 1 ? '' : 's'} pending confirmation</span>`);
+        }
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-tech-lead">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('zap')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">Needs Your Technical Action</div>
+                <div class="role-action-chips">${chips.join('')}</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              ${firstT2 ? `<button type="button" class="btn btn-primary-32 js-od-open-btn" data-event-id="${escapeHtml(firstT2.evId)}" data-tier-key="tier2_tech_lead">Review Tier 2 Approval →</button>` : ''}
+              ${firstT3 ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-btn" data-event-id="${escapeHtml(firstT3.evId)}" data-tier-key="tier3_technicians">${svgIconHtml('message-circle', 'width:12px;height:12px;')}<span>Confirm / WhatsApp Crew</span></button>` : ''}
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="calltime">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>Call Time</span></button>
+            </div>
+          </div>
+        `;
+      } else if (entries.length > 0) {
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-all-clear">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('circle-check-13')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">All Technical Tasks Caught Up</div>
+                <div class="role-action-sub">All ${entries.length} assigned event${entries.length === 1 ? '' : 's'} approved &amp; staffed. Monitor live timers or venue roll-call below.</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="calltime">${svgIconHtml('metric-clock-3', 'width:12px;height:12px;')}<span>Call Time</span></button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="standalone-portals">Venue Portals →</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
     card.style.display = '';
     card.innerHTML = `
       <div class="overview-dispatch-header">
@@ -3521,6 +3600,7 @@
           ${canOpenDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-all-btn">Open Dispatch Flow →</button>` : ''}
         </div>
       </div>
+      ${roleActionBannerHtml}
       ${bodyContentHtml}
     `;
 
@@ -4935,7 +5015,10 @@
         return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
       }
       if (normalizedKey === 'create-event') {
-        return isManager || isTech;
+        return isManager;
+      }
+      if (normalizedKey === 'terminals' && isTech) {
+        return false; // Tech Leads use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
       }
       if (normalizedKey === 'standalone-portals') {
         return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
@@ -4972,7 +5055,7 @@
       return ['events', 'dispatch-flow', 'terminals', 'attendees', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isTech) {
-      return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+      return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isSecMgr) {
       return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
@@ -5021,6 +5104,12 @@
 
   function canCurrentUserViewDispatchWorkbench() {
     return isCurrentUserAdmin();
+  }
+
+  function canCurrentUserCreateEvents() {
+    if (!state.currentUser) return false;
+    const rawRole = (state.currentUser.role || '').toLowerCase();
+    return isCurrentUserAdmin() || rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
   }
 
   function canCurrentUserAssignEvents() {
@@ -8789,16 +8878,23 @@
   }
 
   function switchEventsHubTab(tab = 'directory') {
+    const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const canSeeVenuesHub = isCurrentUserAdmin() || canCurrentUserAssignEvents() || isCurrentUserSecurityManager();
-    const canSeeWhHub = isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController();
-    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : 'directory';
+    const canSeeWhHub = !isTechLeadOnly && (isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController());
+    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isTechLeadOnly ? 'venues' : 'directory');
+    if (isTechLeadOnly && safeTab === 'directory' && !state.tlEventsTabExplicit) {
+      safeTab = 'venues';
+    }
     if (safeTab === 'venues' && !canSeeVenuesHub) safeTab = 'directory';
-    if (safeTab === 'warehouses' && !canSeeWhHub) safeTab = 'directory';
+    if (safeTab === 'warehouses' && !canSeeWhHub) safeTab = isTechLeadOnly ? 'venues' : 'directory';
 
     state.eventsHubTab = safeTab;
 
     document.querySelectorAll('.js-events-hub-tab').forEach((btn) => {
       const btnTab = btn.getAttribute('data-cp-hub-tab');
+      if (btnTab === 'warehouses') {
+        btn.style.display = canSeeWhHub ? 'inline-flex' : 'none';
+      }
       const isActive = btnTab === safeTab;
       btn.className = `btn ${isActive ? 'btn-primary-32' : 'btn-secondary-32'} js-events-hub-tab${isActive ? ' active-subtab' : ''}`;
       const icon = btn.querySelector('img');
@@ -8813,15 +8909,15 @@
     if (venPane) venPane.style.display = safeTab === 'venues' ? 'block' : 'none';
 
     const canManageWh = canCurrentUserManageWarehouses();
-    const canManageVenues = canCurrentUserAssignEvents();
+    const canCreateVenues = canCurrentUserCreateEvents();
     const topAddWhBtn = document.getElementById('open-add-warehouse-btn');
     const inlineAddWhBtn = document.getElementById('hub-add-wh-inline-btn');
     const topAddVenueBtn = document.getElementById('vs-add-venue-btn');
     const inlineAddVenueBtn = document.getElementById('hub-add-venue-inline-btn');
     if (topAddWhBtn) topAddWhBtn.style.display = (safeTab === 'warehouses' && canManageWh) ? 'inline-flex' : 'none';
     if (inlineAddWhBtn) inlineAddWhBtn.style.display = canManageWh ? 'inline-flex' : 'none';
-    if (topAddVenueBtn) topAddVenueBtn.style.display = (safeTab === 'venues' && canManageVenues) ? 'inline-flex' : 'none';
-    if (inlineAddVenueBtn) inlineAddVenueBtn.style.display = canManageVenues ? 'inline-flex' : 'none';
+    if (topAddVenueBtn) topAddVenueBtn.style.display = (safeTab === 'venues' && canCreateVenues) ? 'inline-flex' : 'none';
+    if (inlineAddVenueBtn) inlineAddVenueBtn.style.display = canCreateVenues ? 'inline-flex' : 'none';
 
     if (safeTab === 'warehouses') {
       renderWarehousesGrid();
@@ -12268,6 +12364,10 @@
 
   function isNavItemPermittedForCurrentUser(item) {
     if (!item || Number(item.is_enabled) !== 1) return false;
+    const navTarget = String(item.nav_target || '').trim();
+    if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
+      return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
+    }
     const allowedRaw = String(item.allowed_roles || 'all').trim().toLowerCase();
     if (!allowedRaw || allowedRaw === 'all') return true;
     const rawRole = String(state.currentUser?.role || '').trim().toLowerCase();
@@ -19235,6 +19335,12 @@
       pageSpUrlInp.value = resolvePortalAbsoluteUrl('onsite.php');
     }
 
+    if (isCurrentUserTechLeadOnly() && !state.tlPortalsDefaultApplied) {
+      state.tlPortalsDefaultApplied = true;
+      state.portalsTypeFilter = 'event_venue';
+      const pfSel = document.getElementById('page-sp-type-filter');
+      if (pfSel) pfSel.value = 'event_venue';
+    }
     const typeFilter = state.portalsTypeFilter || 'all';
     const q = (state.portalsSearch || '').trim().toLowerCase();
     const filteredPortals = list.filter((p) => {
@@ -19658,6 +19764,13 @@
     renderRolesScreen();
 
     const crew = Array.isArray(state.crew) ? state.crew : [];
+    if (isCurrentUserTechLeadOnly() && !state.tlUsersDefaultApplied) {
+      state.tlUsersDefaultApplied = true;
+      state.usersTab = 'technicians';
+      document.querySelectorAll('#users-status-tabs .status-tab').forEach((tabBtn) => {
+        tabBtn.classList.toggle('active', tabBtn.getAttribute('data-tab') === 'technicians');
+      });
+    }
 
     // Update sidebar count
     const sideUserCount = document.getElementById('sidebar-users-count');
@@ -23626,6 +23739,7 @@
     // Checkpoints & Venues Hub Top Sub-Tabs (Directory / Facility Gates CRUD / Event Venues CRUD)
     document.querySelectorAll('.js-events-hub-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
+        state.tlEventsTabExplicit = true;
         const nextTab = btn.getAttribute('data-cp-hub-tab') || 'directory';
         switchEventsHubTab(nextTab);
       });

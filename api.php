@@ -6656,6 +6656,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $callerDisplayName = trim((string) ($caller['full_name'] ?? $caller['username'] ?? ''));
         $isCallerAdmin = in_array($callerRoleLower, ['admin', 'administrator', 'manager'], true);
         $isCallerTlOnly = !$isCallerAdmin && in_array($callerRoleLower, ['tech_lead', 'technical_lead'], true);
+        if ($action === 'save_event' && $eventId === '' && $isCallerTlOnly) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'error' => 'Creating new events is reserved for Project Managers, Event Coordinators, and Administrators. Technical Leads manage Tier 2 approval, call times, and crew staffing on assigned events.',
+            ]);
+            exit;
+        }
         $eventPinRaw = trim((string) ($_POST['terminal_pin'] ?? $jsonBody['terminal_pin'] ?? ''));
         $assignedTechs = $_POST['assigned_technicians'] ?? $jsonBody['assigned_technicians'] ?? [];
         $hasRosterIn = array_key_exists('assigned_roster', $_POST) || array_key_exists('assigned_roster', $jsonBody);
