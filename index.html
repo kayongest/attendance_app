@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v60" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v61" />
 </head>
 
 <body>
@@ -3504,13 +3504,34 @@
             <p class="directory-desc" style="margin-bottom: 12px;">
               Inspect or rotate dedicated lock-screen and station-lock PINs for each checkpoint.
             </p>
+            <div id="page-warehouse-pin-filter-bar" class="warehouse-pin-filter-bar cp-type-toggle" role="tablist"
+              aria-label="Filter checkpoints by type">
+              <button type="button" class="cp-type-btn js-page-wh-pin-filter-btn active-all" data-pin-filter="all"
+                role="tab" aria-selected="true">
+                <span>All</span>
+                <span class="warehouse-pin-tab-count" data-pin-count="all">0</span>
+              </button>
+              <button type="button" class="cp-type-btn js-page-wh-pin-filter-btn" data-pin-filter="stock_warehouse"
+                role="tab" aria-selected="false">
+                <span class="cp-dot"></span>
+                <span>Facility Gates</span>
+                <span class="warehouse-pin-tab-count" data-pin-count="stock_warehouse">0</span>
+              </button>
+              <button type="button" class="cp-type-btn js-page-wh-pin-filter-btn" data-pin-filter="event_venue"
+                role="tab" aria-selected="false">
+                <span class="cp-dot"></span>
+                <span>Event Venues</span>
+                <span class="warehouse-pin-tab-count" data-pin-count="event_venue">0</span>
+              </button>
+            </div>
+
             <div id="page-warehouse-pin-list" class="warehouse-pin-list"
               style="max-height: 250px; overflow-y: auto; margin-bottom: 14px;"></div>
 
             <form id="page-warehouse-pin-form" style="padding-top: 14px; border-top: 1px solid var(--border-color);">
               <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; margin-bottom: 12px;">
                 <div class="form-field">
-                  <label class="form-label" for="page-wh-pin-select">Checkpoint Terminal</label>
+                  <label class="form-label" for="page-wh-pin-select" id="page-wh-pin-select-label">Checkpoint Terminal</label>
                   <select id="page-wh-pin-select" class="form-input" required></select>
                 </div>
                 <div class="form-field">
@@ -5680,6 +5701,27 @@
         terminal requires that active checkpoint’s PIN to unlock.
       </p>
 
+      <div id="warehouse-pin-filter-bar" class="warehouse-pin-filter-bar cp-type-toggle" role="tablist"
+        aria-label="Filter checkpoints by type">
+        <button type="button" class="cp-type-btn js-wh-pin-filter-btn active-all" data-pin-filter="all" role="tab"
+          aria-selected="true">
+          <span>All</span>
+          <span class="warehouse-pin-tab-count" data-pin-count="all">0</span>
+        </button>
+        <button type="button" class="cp-type-btn js-wh-pin-filter-btn" data-pin-filter="stock_warehouse" role="tab"
+          aria-selected="false">
+          <span class="cp-dot"></span>
+          <span>Facility Gates</span>
+          <span class="warehouse-pin-tab-count" data-pin-count="stock_warehouse">0</span>
+        </button>
+        <button type="button" class="cp-type-btn js-wh-pin-filter-btn" data-pin-filter="event_venue" role="tab"
+          aria-selected="false">
+          <span class="cp-dot"></span>
+          <span>Event Venues</span>
+          <span class="warehouse-pin-tab-count" data-pin-count="event_venue">0</span>
+        </button>
+      </div>
+
       <div id="warehouse-pin-list" class="warehouse-pin-list" style="max-height: 240px; overflow-y: auto;"></div>
 
       <form id="warehouse-pin-form"
@@ -5690,7 +5732,7 @@
         </div>
         <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; margin-bottom: 12px;">
           <div class="form-field">
-            <label class="form-label" for="wh-pin-select">Checkpoint Terminal</label>
+            <label class="form-label" for="wh-pin-select" id="wh-pin-select-label">Checkpoint Terminal</label>
             <select id="wh-pin-select" class="form-input" required></select>
           </div>
           <div class="form-field">
@@ -8191,7 +8233,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v60"></script>
+  <script src="app.js?v=20261217_v61"></script>
 </body>
 
 </html>
