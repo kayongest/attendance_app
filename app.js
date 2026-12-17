@@ -237,6 +237,7 @@
     selectedDispatchTier: 'tier1_command',
     dispatchTierUserPinned: false,
     techConfirmUiMode: {},
+    overviewKanbanSlide: { completed: 0, pending: 0 },
     pendingFaceMatchScan: null,
     vqrTimer: null,
     vqrSecondsLeft: 20,
@@ -2133,9 +2134,14 @@
 
   function renderTechLeadRosterCard() {
     const cardEl = document.getElementById('tech-lead-roster-overview-card');
-    const hasOwConfig = Array.isArray(state.overviewWidgetsConfig?.items) && state.overviewWidgetsConfig.items.some((it) => it.widget_key === 'overview_techlead_card');
+    const owItems = Array.isArray(state.overviewWidgetsConfig?.items) ? state.overviewWidgetsConfig.items : [];
+    const hasOwConfig = owItems.some((it) => it.widget_key === 'overview_techlead_card');
     const tlPermitted = hasOwConfig ? isOverviewWidgetPermitted('overview_techlead_card') : isCurrentUserTechLead();
-    if (!cardEl || (!isCurrentUserTechLead() && !tlPermitted) || (hasOwConfig && !tlPermitted)) return;
+    const hasDispatchOw = owItems.some((it) => it.widget_key === 'overview_dispatch_requests');
+    const dispatchPermitted = hasDispatchOw
+      ? isOverviewWidgetPermitted('overview_dispatch_requests')
+      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand());
+    if (!cardEl || (!tlPermitted && !dispatchPermitted)) return;
 
     const allFacilities = getAllFacilitiesList();
     const allCrew = state.crew || [];
@@ -2217,7 +2223,7 @@
 
     const resetAllBtn = document.getElementById('techlead-card-reset-all-btn');
     if (resetAllBtn) {
-      resetAllBtn.style.display = rows.some((r) => r.count > 0) ? 'inline-flex' : 'none';
+      resetAllBtn.style.display = (rows.some((r) => r.count > 0) && (isCurrentUserTechLead() || isCurrentUserAdmin())) ? 'inline-flex' : 'none';
     }
 
     const breakdownEl = document.getElementById('techlead-roster-breakdown');
@@ -2268,6 +2274,11 @@
     if (!permitted) {
       card.style.display = 'none';
       card.innerHTML = '';
+      const roleMetricsSec = document.getElementById('overview-role-metrics-section');
+      if (roleMetricsSec) {
+        const tlOnlyCard = isOverviewWidgetPermitted('overview_techlead_card') && !isCurrentUserAdmin();
+        roleMetricsSec.style.display = tlOnlyCard ? '' : 'none';
+      }
       return;
     }
 
@@ -2639,12 +2650,42 @@
 
     let bodyContentHtml = '';
     if (viewMode === 'board') {
-      const completedBodyHtml = completedEntries.length
-        ? completedEntries.map(renderKanbanCard).join('')
-        : `<div class="od-kanban-empty">No completed events yet</div>`;
-      const pendingBodyHtml = pendingEntries.length
-        ? pendingEntries.map(renderKanbanCard).join('')
-        : `<div class="od-kanban-empty">All assigned events are completed</div>`;
+      const renderKanbanColumnCarousel = (colKey, colItems, emptyMsg) => {
+        if (!colItems.length) {
+          return `<div class="od-kanban-empty">${escapeHtml(emptyMsg)}</div>`;
+        }
+        const savedRaw = Number((state.overviewKanbanSlide && state.overviewKanbanSlide[colKey]) || 0);
+        const clampedIdx = Math.max(0, Math.min(savedRaw, colItems.length - 1));
+        if (state.overviewKanbanSlide) state.overviewKanbanSlide[colKey] = clampedIdx;
+        const slidesHtml = colItems.map((it, i) => `
+          <div class="od-kanban-slide" data-slide-idx="${i}">
+            ${renderKanbanCard(it)}
+          </div>
+        `).join('');
+        const dotsHtml = colItems.length > 1
+          ? `
+            <div class="od-kanban-dots-bar" data-col-key="${escapeHtml(colKey)}">
+              <button type="button" class="od-kanban-nav-btn js-od-col-prev" data-col-key="${escapeHtml(colKey)}" aria-label="Previous ${escapeHtml(colKey)} item" ${clampedIdx === 0 ? 'disabled' : ''}>‹</button>
+              <div class="od-kanban-dots" role="tablist" aria-label="${escapeHtml(colKey)} items">
+                ${colItems.map((it, i) => `
+                  <button type="button" class="od-kanban-dot${i === clampedIdx ? ' is-active' : ''}" data-col-key="${escapeHtml(colKey)}" data-slide-idx="${i}" aria-label="Item ${i + 1} of ${colItems.length}: ${escapeHtml(it.ev.title || it.ev.name || 'Event')}" aria-selected="${i === clampedIdx ? 'true' : 'false'}"></button>
+                `).join('')}
+              </div>
+              <button type="button" class="od-kanban-nav-btn js-od-col-next" data-col-key="${escapeHtml(colKey)}" aria-label="Next ${escapeHtml(colKey)} item" ${clampedIdx >= colItems.length - 1 ? 'disabled' : ''}>›</button>
+              <span class="od-kanban-slide-counter js-od-slide-counter" data-col-key="${escapeHtml(colKey)}">${clampedIdx + 1} / ${colItems.length}</span>
+            </div>
+          `
+          : '';
+        return `
+          <div class="od-kanban-carousel" data-col-key="${escapeHtml(colKey)}" data-initial-idx="${clampedIdx}">
+            ${slidesHtml}
+          </div>
+          ${dotsHtml}
+        `;
+      };
+
+      const completedBodyHtml = renderKanbanColumnCarousel('completed', completedEntries, 'No completed events yet');
+      const pendingBodyHtml = renderKanbanColumnCarousel('pending', pendingEntries, 'All assigned events are completed');
 
       bodyContentHtml = `
         <div class="od-kanban-board">
@@ -2863,6 +2904,387 @@
         }
       });
     });
+
+    // Bind 1-item-per-view scroll-snap carousels + dot pagination for Completed & Pending columns
+    card.querySelectorAll('.od-kanban-carousel').forEach((carousel) => {
+      const colKey = String(carousel.getAttribute('data-col-key') || 'completed');
+      const totalSlides = carousel.querySelectorAll('.od-kanban-slide').length;
+      if (totalSlides <= 1) return;
+
+      const syncColDots = (activeIdx) => {
+        const clamped = Math.max(0, Math.min(activeIdx, totalSlides - 1));
+        state.overviewKanbanSlide = state.overviewKanbanSlide || { completed: 0, pending: 0 };
+        state.overviewKanbanSlide[colKey] = clamped;
+        const bar = card.querySelector(`.od-kanban-dots-bar[data-col-key="${colKey}"]`);
+        if (!bar) return;
+        bar.querySelectorAll('.od-kanban-dot').forEach((dot, i) => {
+          const isAct = i === clamped;
+          dot.classList.toggle('is-active', isAct);
+          dot.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
+        const prevBtn = bar.querySelector('.js-od-col-prev');
+        const nextBtn = bar.querySelector('.js-od-col-next');
+        if (prevBtn) prevBtn.disabled = clamped <= 0;
+        if (nextBtn) nextBtn.disabled = clamped >= totalSlides - 1;
+        const counter = bar.querySelector('.js-od-slide-counter');
+        if (counter) counter.textContent = `${clamped + 1} / ${totalSlides}`;
+      };
+
+      const goToSlide = (targetIdx, smooth = true) => {
+        const clamped = Math.max(0, Math.min(targetIdx, totalSlides - 1));
+        const slideWidth = carousel.clientWidth || 1;
+        carousel.scrollTo({ left: clamped * slideWidth, behavior: smooth ? 'smooth' : 'auto' });
+        syncColDots(clamped);
+      };
+
+      const initIdx = Number(carousel.getAttribute('data-initial-idx') || 0);
+      if (initIdx > 0) {
+        requestAnimationFrame(() => {
+          const w = carousel.clientWidth;
+          if (w > 0) carousel.scrollLeft = initIdx * w;
+        });
+      }
+
+      let scrollRaf = 0;
+      carousel.addEventListener('scroll', () => {
+        if (scrollRaf) cancelAnimationFrame(scrollRaf);
+        scrollRaf = requestAnimationFrame(() => {
+          const w = carousel.clientWidth || 1;
+          const idx = Math.round(carousel.scrollLeft / w);
+          syncColDots(idx);
+        });
+      }, { passive: true });
+
+      const bar = card.querySelector(`.od-kanban-dots-bar[data-col-key="${colKey}"]`);
+      if (bar) {
+        bar.querySelectorAll('.od-kanban-dot').forEach((dot) => {
+          dot.addEventListener('click', () => {
+            goToSlide(Number(dot.getAttribute('data-slide-idx') || 0), true);
+          });
+        });
+        bar.querySelector('.js-od-col-prev')?.addEventListener('click', () => {
+          const cur = Number((state.overviewKanbanSlide && state.overviewKanbanSlide[colKey]) || 0);
+          goToSlide(cur - 1, true);
+        });
+        bar.querySelector('.js-od-col-next')?.addEventListener('click', () => {
+          const cur = Number((state.overviewKanbanSlide && state.overviewKanbanSlide[colKey]) || 0);
+          goToSlide(cur + 1, true);
+        });
+      }
+    });
+
+    // Render top metric cards strip (Assigned Crew & Locations + configurable additional metric cards)
+    renderOverviewRoleMetricsStrip(entries, completedEntries, pendingEntries, {
+      isSecMgrOnly,
+      isTechLeadOnly,
+      isPmCommand,
+    });
+  }
+
+  function getRoleMetricsStorageKey() {
+    const role = String(state.currentUser?.role || 'user').toLowerCase();
+    const uid = Number(state.currentUser?.id || 0);
+    return `ability_role_metrics_v1_${uid}_${role}`;
+  }
+
+  function getDefaultRoleMetricCardKeys(roleFlags = {}) {
+    if (roleFlags.isSecMgrOnly) {
+      return ['assigned_crew', 'dispatch_events', 'support_readiness', 'onsite_now'];
+    }
+    if (roleFlags.isTechLeadOnly) {
+      return ['assigned_crew', 'dispatch_events', 'crew_confirmations', 'onsite_now'];
+    }
+    return ['assigned_crew', 'dispatch_events', 'crew_confirmations', 'onsite_now'];
+  }
+
+  function loadEnabledRoleMetricCards(roleFlags = {}) {
+    const defaults = getDefaultRoleMetricCardKeys(roleFlags);
+    try {
+      const raw = localStorage.getItem(getRoleMetricsStorageKey());
+      if (!raw) return new Set(defaults);
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return new Set(parsed.map(String));
+      }
+    } catch (_) {}
+    return new Set(defaults);
+  }
+
+  function saveEnabledRoleMetricCards(keySet) {
+    try {
+      localStorage.setItem(getRoleMetricsStorageKey(), JSON.stringify(Array.from(keySet)));
+    } catch (_) {}
+  }
+
+  function renderOverviewRoleMetricsStrip(entries = [], completedEntries = [], pendingEntries = [], roleFlags = {}) {
+    const section = document.getElementById('overview-role-metrics-section');
+    const grid = document.getElementById('overview-role-metrics-grid');
+    const rosterCard = document.getElementById('tech-lead-roster-overview-card');
+    const optionsBtn = document.getElementById('overview-role-metrics-options-btn');
+    const popover = document.getElementById('overview-role-metrics-popover');
+    if (!section || !grid) return;
+
+    section.style.display = '';
+    const enabledKeys = loadEnabledRoleMetricCards(roleFlags);
+
+    // Aggregate metrics from visible events & live state
+    const totalEvents = entries.length;
+    const completedCount = completedEntries.length;
+    const pendingCount = pendingEntries.length;
+
+    let totalCrewSlots = 0;
+    let totalConfirmedSlots = 0;
+    let totalDeclinedSlots = 0;
+    let supTargetTotal = 0;
+    let supConfirmedTotal = 0;
+    let pendingAdhocTotal = 0;
+    entries.forEach((item) => {
+      const m = item.ctx?.tierStates?.metrics || {};
+      if (roleFlags.isSecMgrOnly) {
+        totalCrewSlots += Number(m.supportReqNeed || m.supportTotal || 0);
+        totalConfirmedSlots += Number(m.supportConfirmedCount || 0);
+        totalDeclinedSlots += Number(m.supportDeclinedCount || 0);
+      } else if (roleFlags.isTechLeadOnly) {
+        totalCrewSlots += Number(m.techTotal || 0);
+        totalConfirmedSlots += Number(m.techConfirmedCount || 0);
+        totalDeclinedSlots += Number(m.techDeclinedCount || 0);
+      } else {
+        totalCrewSlots += Number(m.techTotal || 0) + Number(m.supportTotal || 0);
+        totalConfirmedSlots += Number(m.techConfirmedCount || 0) + Number(m.supportConfirmedCount || 0);
+        totalDeclinedSlots += Number(m.techDeclinedCount || 0) + Number(m.supportDeclinedCount || 0);
+      }
+      supTargetTotal += Number(m.supportReqNeed || 0);
+      supConfirmedTotal += Number(m.supportConfirmedCount || 0);
+      pendingAdhocTotal += Number((item.pendingReqs || []).length);
+    });
+    const confirmPct = totalCrewSlots > 0 ? Math.min(100, Math.round((totalConfirmedSlots / totalCrewSlots) * 100)) : (completedCount > 0 ? 100 : 0);
+    const onsiteNow = (state.crew || []).filter((c) => c.daily_state === 'checked_in').length;
+    const lateCount = Number(state.kpis?.late_count ?? 0);
+    const deniedCount = Number(state.kpis?.denied_count ?? 0);
+    const exceptionsTotal = lateCount + deniedCount;
+
+    const buildSparklineHtml = (values = [], primary = false) => {
+      const vals = values.length ? values : [4, 7, 5, 9, 8, 12, 10, 14, 11, 15];
+      const maxV = Math.max(1, ...vals);
+      return `<div class="sparkline-bars">${vals.slice(0, 10).map((v) => {
+        const h = v > 0 ? Math.max(7, Math.round((v / maxV) * 30)) : 6;
+        return `<div class="sparkline-bar ${primary ? 'sparkline-bar-primary' : 'sparkline-bar-soft'}" style="height: ${h}px;"></div>`;
+      }).join('')}</div>`;
+    };
+
+    const metricCatalog = [
+      {
+        key: 'assigned_crew',
+        label: 'Assigned Crew & Locations',
+        desc: 'Staffing count, on-site vs standby, and location breakdown',
+        isNativeRoster: true,
+      },
+      {
+        key: 'dispatch_events',
+        label: 'Active Dispatch Events',
+        desc: 'Completed vs pending assigned event count',
+        value: String(totalEvents),
+        trendText: `${completedCount} Completed · ${pendingCount} Pending`,
+        trendTone: pendingCount > 0 ? 'warn' : 'ok',
+        contextText: roleFlags.isSecMgrOnly ? 'Tier 4 Support Track' : (roleFlags.isTechLeadOnly ? 'Tiers 2–3 Technical Track' : 'Across assigned events'),
+        sparkline: buildSparklineHtml([completedCount, pendingCount, totalEvents, completedCount + 1, pendingCount + 1, totalEvents, completedCount, pendingCount, totalEvents, Math.max(1, completedCount)], false),
+        action: 'dispatch',
+      },
+      {
+        key: 'crew_confirmations',
+        label: 'Crew Confirmations',
+        desc: 'Confirmed vs pending crew across active events',
+        value: `${confirmPct}%`,
+        trendText: totalDeclinedSlots > 0
+          ? `${totalConfirmedSlots}/${totalCrewSlots} Confirmed · ${totalDeclinedSlots} Declined`
+          : `${totalConfirmedSlots}/${totalCrewSlots} Confirmed`,
+        trendTone: totalDeclinedSlots > 0 ? 'danger' : (confirmPct >= 100 && totalCrewSlots > 0 ? 'ok' : 'neutral'),
+        contextText: totalCrewSlots > 0 ? `${Math.max(0, totalCrewSlots - totalConfirmedSlots)} awaiting confirmation` : 'No crew allocated yet',
+        sparkline: buildSparklineHtml([2, 4, 3, 6, 5, 8, 7, 9, Math.max(1, totalConfirmedSlots), Math.max(1, totalCrewSlots)], true),
+        action: 'dispatch',
+      },
+      {
+        key: 'onsite_now',
+        label: 'Currently On-Site',
+        desc: 'Live checked-in personnel count with roll-call shortcut',
+        value: String(onsiteNow),
+        trendText: 'Click for Live Roll-Call ↗',
+        trendTone: 'ok',
+        contextText: 'Checked in without check-out',
+        sparkline: buildSparklineHtml([4, 6, 5, 8, 7, 9, 8, 10, Math.max(1, onsiteNow), Math.max(2, onsiteNow)], true),
+        action: 'rollcall',
+      },
+      {
+        key: 'support_readiness',
+        label: 'Support Staff Readiness',
+        desc: 'Tier 4 deployed support staff vs requested targets',
+        value: `${supConfirmedTotal}${supTargetTotal > 0 ? `/${supTargetTotal}` : ''}`,
+        trendText: pendingAdhocTotal > 0 ? `${pendingAdhocTotal} Ad-Hoc Request${pendingAdhocTotal === 1 ? '' : 's'} Pending` : 'All Ad-Hoc Requests Clear',
+        trendTone: pendingAdhocTotal > 0 ? 'warn' : 'ok',
+        contextText: 'Tier 4 Support deployments',
+        sparkline: buildSparklineHtml([1, 2, 2, 3, 3, 4, 3, 5, Math.max(1, supConfirmedTotal), Math.max(1, supTargetTotal)], false),
+        action: 'dispatch_t4',
+      },
+      {
+        key: 'late_denied',
+        label: 'Late & Denied Scans',
+        desc: 'Today’s gate exceptions and late arrivals',
+        value: String(exceptionsTotal),
+        trendText: `${lateCount} Late · ${deniedCount} Denied`,
+        trendTone: exceptionsTotal > 0 ? 'danger' : 'ok',
+        contextText: 'Today’s gate exceptions',
+        sparkline: buildSparklineHtml([2, 3, 1, 4, 2, 5, 3, 4, Math.max(1, lateCount), Math.max(1, exceptionsTotal)], false),
+        action: '',
+      },
+    ];
+
+    // Toggle native #tech-lead-roster-overview-card visibility
+    if (rosterCard) {
+      if (enabledKeys.has('assigned_crew')) {
+        rosterCard.removeAttribute('data-widget-hidden');
+        rosterCard.style.display = 'flex';
+      } else {
+        rosterCard.style.display = 'none';
+      }
+    }
+
+    // Remove previously rendered dynamic metric cards before inserting fresh ones
+    grid.querySelectorAll('.js-orm-dynamic-card').forEach((el) => el.remove());
+
+    metricCatalog.forEach((def) => {
+      if (def.isNativeRoster || !enabledKeys.has(def.key)) return;
+      const cardEl = document.createElement('div');
+      cardEl.className = `metric-card metric-card-overview orm-extra-card js-orm-dynamic-card${def.action ? ' is-clickable' : ''}`;
+      cardEl.setAttribute('data-metric-key', def.key);
+      if (def.action) {
+        cardEl.setAttribute('role', 'button');
+        cardEl.setAttribute('tabindex', '0');
+      }
+      const trendColorStyle = def.trendTone === 'danger'
+        ? 'color:#dc2626;'
+        : (def.trendTone === 'warn' ? 'color:#b45309;' : '');
+      cardEl.innerHTML = `
+        <div class="metric-heading">
+          <span class="metric-label-md">${escapeHtml(def.label)}</span>
+          <img src="assets/info.svg" alt="" class="svg-icon" title="${escapeHtml(def.desc)}" />
+        </div>
+        <div class="metric-value-trend">
+          <span class="metric-value-31">${escapeHtml(def.value)}</span>
+          ${def.sparkline}
+        </div>
+        <div class="metric-comparison">
+          <span class="metric-change-up" style="${trendColorStyle}">${escapeHtml(def.trendText)}</span>
+          <span class="metric-context">${escapeHtml(def.contextText)}</span>
+        </div>
+      `;
+      if (def.action) {
+        const handleMetricClick = () => {
+          if (def.action === 'rollcall') {
+            if (typeof openLiveRollCallModal === 'function') {
+              openLiveRollCallModal();
+            } else if (isScreenPermittedForCurrentUser('rollcall')) {
+              switchScreen('rollcall');
+            }
+          } else if (def.action === 'dispatch' || def.action === 'dispatch_t4') {
+            const targetEv = pendingEntries[0] || entries[0];
+            if (targetEv) {
+              selectDispatchTarget(targetEv.evId, def.action === 'dispatch_t4' ? 'tier4_support' : targetEv.targetTier);
+            }
+            if (isScreenPermittedForCurrentUser('dispatch-flow')) {
+              switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+              renderDispatchViews();
+            }
+          }
+        };
+        cardEl.addEventListener('click', handleMetricClick);
+        cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleMetricClick();
+          }
+        });
+      }
+      grid.appendChild(cardEl);
+    });
+
+    // Update subtitle & options trigger count
+    const subEl = document.getElementById('overview-role-metrics-sub');
+    if (subEl) {
+      subEl.textContent = `${enabledKeys.size} of ${metricCatalog.length} metric cards active`;
+    }
+    if (optionsBtn) {
+      optionsBtn.innerHTML = `<span>⚙ Metric Cards (${enabledKeys.size}/${metricCatalog.length})</span>`;
+    }
+
+    // Build Metric Cards options popover
+    if (popover) {
+      popover.innerHTML = `
+        <div class="orm-popover-head">
+          <strong>Choose Dashboard Metric Cards</strong>
+          <button type="button" class="btn-link-inline js-orm-reset-defaults">Reset</button>
+        </div>
+        <div class="orm-popover-list">
+          ${metricCatalog.map((def) => {
+            const isChecked = enabledKeys.has(def.key);
+            return `
+              <label class="orm-popover-item">
+                <input type="checkbox" class="js-orm-card-toggle" value="${escapeHtml(def.key)}" ${isChecked ? 'checked' : ''} />
+                <span class="orm-popover-item-meta">
+                  <strong>${escapeHtml(def.label)}</strong>
+                  <small>${escapeHtml(def.desc)}</small>
+                </span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      popover.querySelectorAll('.js-orm-card-toggle').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const nextSet = new Set(enabledKeys);
+          const k = String(cb.value);
+          if (cb.checked) {
+            nextSet.add(k);
+          } else {
+            if (nextSet.size <= 1) {
+              cb.checked = true;
+              showToast('Keep at least one metric card enabled.', 'warning');
+              return;
+            }
+            nextSet.delete(k);
+          }
+          saveEnabledRoleMetricCards(nextSet);
+          renderOverviewRoleMetricsStrip(entries, completedEntries, pendingEntries, roleFlags);
+        });
+      });
+
+      popover.querySelector('.js-orm-reset-defaults')?.addEventListener('click', () => {
+        const defSet = new Set(getDefaultRoleMetricCardKeys(roleFlags));
+        saveEnabledRoleMetricCards(defSet);
+        renderOverviewRoleMetricsStrip(entries, completedEntries, pendingEntries, roleFlags);
+        showToast('Restored default dashboard metric cards.', 'success');
+      });
+    }
+
+    if (optionsBtn && !optionsBtn.dataset.ormBound) {
+      optionsBtn.dataset.ormBound = '1';
+      optionsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pop = document.getElementById('overview-role-metrics-popover');
+        if (!pop) return;
+        const isOpen = pop.style.display === 'block';
+        pop.style.display = isOpen ? 'none' : 'block';
+        optionsBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+      });
+      document.addEventListener('click', (e) => {
+        const pop = document.getElementById('overview-role-metrics-popover');
+        if (!pop || pop.style.display !== 'block') return;
+        if (!pop.contains(e.target) && !optionsBtn.contains(e.target)) {
+          pop.style.display = 'none';
+          optionsBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
   }
 
   function renderAll() {
@@ -11214,7 +11636,14 @@
     }
     if (items.length === 0) return;
 
+    const dispatchBoardPermitted = isOverviewWidgetPermitted('overview_dispatch_requests');
     items.forEach((item) => {
+      if (item.widget_key === 'overview_techlead_card' && dispatchBoardPermitted) {
+        // Visibility of #tech-lead-roster-overview-card is managed by the top Metric Cards strip when the Dispatch Board is active
+        const rc = document.getElementById('tech-lead-roster-overview-card');
+        if (rc) rc.removeAttribute('data-widget-hidden');
+        return;
+      }
       const permitted = isOverviewWidgetPermitted(item.widget_key);
       const els = resolveOverviewWidgetElements(item);
       els.forEach((el) => {
@@ -11296,10 +11725,9 @@
     const splitRow = overviewScreen.querySelector('.split-row');
     if (splitRow) {
       const timelineVisible = isOverviewWidgetPermitted('overview_timeline_card');
-      const techLeadVisible = isOverviewWidgetPermitted('overview_techlead_card');
       const allocVisible = isOverviewWidgetPermitted('overview_allocation_card');
       const rightStack = splitRow.querySelector('.overview-right-stack');
-      const rightVisible = techLeadVisible || allocVisible;
+      const rightVisible = allocVisible;
       if (rightStack) {
         if (rightVisible) {
           rightStack.removeAttribute('data-widget-hidden');

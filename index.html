@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v54" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v55" />
 </head>
 
 <body>
@@ -624,6 +624,68 @@
           </div>
         </div>
 
+        <!-- Top Metric Cards Strip (Assigned Crew & Locations + configurable additional metric cards for PM, Tech Lead & Security Manager) -->
+        <section class="overview-role-metrics-section" id="overview-role-metrics-section" style="display: none;">
+          <div class="overview-role-metrics-toolbar">
+            <div class="overview-role-metrics-heading">
+              <span class="overview-role-metrics-title">Dashboard Metrics</span>
+              <span class="overview-role-metrics-sub" id="overview-role-metrics-sub">Live staffing, dispatch &amp; gate readiness</span>
+            </div>
+            <div class="overview-role-metrics-options-wrap">
+              <button type="button" class="btn btn-secondary-32-sm orm-options-trigger" id="overview-role-metrics-options-btn" aria-expanded="false" aria-haspopup="true">
+                <span>⚙ Metric Cards</span>
+              </button>
+              <div class="orm-options-popover" id="overview-role-metrics-popover" style="display: none;"></div>
+            </div>
+          </div>
+          <div class="overview-role-metrics-grid" id="overview-role-metrics-grid">
+            <div class="metric-card metric-card-overview tech-lead-roster-card" id="tech-lead-roster-overview-card">
+              <div class="metric-heading">
+                <span class="metric-label-md">Assigned Crew &amp; Locations</span>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <button type="button" class="btn-link-inline btn-link-danger" id="techlead-card-reset-all-btn"
+                    title="Reset all assigned crew back to Standby" style="display: none;">↺ Reset All</button>
+                  <button type="button" class="btn-link-inline" id="techlead-card-open-roster-btn"
+                    title="Open Schedule Event Roster">Schedule Roster ↗</button>
+                  <img src="assets/info.svg" alt="" class="svg-icon" />
+                </div>
+              </div>
+              <div class="metric-value-trend">
+                <span class="metric-value-31" id="techlead-roster-total-count">0</span>
+                <div class="sparkline-bars" id="techlead-roster-sparkline">
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 10px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 14px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 12px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 18px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 20px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 16px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 22px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 24px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 20px;"></div>
+                  <div class="sparkline-bar sparkline-bar-soft" style="height: 26px;"></div>
+                </div>
+              </div>
+              <div class="metric-comparison">
+                <span class="metric-change-up" id="techlead-roster-status-summary">0 On-Site · 0 Standby</span>
+                <span class="metric-context" id="techlead-roster-location-summary">Across 0 locations</span>
+              </div>
+
+              <!-- Latest Scan / Active Checkpoint Context -->
+              <div class="metric-coordinates">
+                <span class="coordinate-label">Last located</span>
+                <span class="coordinate-value" id="techlead-roster-last-location">—</span>
+                <span class="coordinate-context" id="techlead-roster-last-context">—</span>
+              </div>
+
+              <!-- Location & Assigned Crew Breakdown -->
+              <div class="metric-region-breakdown" id="techlead-roster-breakdown">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+            <!-- Additional configurable metric cards populated dynamically -->
+          </div>
+        </section>
+
         <!-- Dispatch Requests Card (Role-scoped via overview_widget_controls) -->
         <section class="overview-dispatch-card" id="overview-dispatch-requests-card" style="display: none;"></section>
 
@@ -703,52 +765,8 @@
             </div>
           </div>
 
-          <!-- 2nd Right Column: Tech Lead Assigned Roster Card (Tech Lead Only) + Allocation Map / Traffic Chart -->
+          <!-- 2nd Right Column: Allocation Map / Traffic Chart -->
           <div class="overview-right-stack">
-            <div class="metric-card metric-card-overview tech-lead-roster-card" id="tech-lead-roster-overview-card">
-              <div class="metric-heading">
-                <span class="metric-label-md">Assigned Crew &amp; Locations</span>
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <button type="button" class="btn-link-inline btn-link-danger" id="techlead-card-reset-all-btn"
-                    title="Reset all assigned crew back to Standby" style="display: none;">↺ Reset All</button>
-                  <button type="button" class="btn-link-inline" id="techlead-card-open-roster-btn"
-                    title="Open Schedule Event Roster">Schedule Roster ↗</button>
-                  <img src="assets/info.svg" alt="" class="svg-icon" />
-                </div>
-              </div>
-              <div class="metric-value-trend">
-                <span class="metric-value-31" id="techlead-roster-total-count">0</span>
-                <div class="sparkline-bars" id="techlead-roster-sparkline">
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 10px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 14px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 12px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 18px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 20px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 16px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 22px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 24px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 20px;"></div>
-                  <div class="sparkline-bar sparkline-bar-soft" style="height: 26px;"></div>
-                </div>
-              </div>
-              <div class="metric-comparison">
-                <span class="metric-change-up" id="techlead-roster-status-summary">0 On-Site · 0 Standby</span>
-                <span class="metric-context" id="techlead-roster-location-summary">Across 0 locations</span>
-              </div>
-
-              <!-- Latest Scan / Active Checkpoint Context -->
-              <div class="metric-coordinates">
-                <span class="coordinate-label">Last located</span>
-                <span class="coordinate-value" id="techlead-roster-last-location">—</span>
-                <span class="coordinate-context" id="techlead-roster-last-context">—</span>
-              </div>
-
-              <!-- Location & Assigned Crew Breakdown -->
-              <div class="metric-region-breakdown" id="techlead-roster-breakdown">
-                <!-- Populated dynamically for Tech Leads only -->
-              </div>
-            </div>
-
             <!-- 2nd: Real-Time Personnel & Facility Allocation Map (Next to User Activity Timeline) -->
             <div class="insights-card map-insights-card" id="overview-allocation-card" data-node-id="2:3454">
               <!-- Header with Title, Live Radar Badge, View Switcher [Map | Traffic], and Facility Filter -->
@@ -8089,7 +8107,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v54"></script>
+  <script src="app.js?v=20261217_v55"></script>
 </body>
 
 </html>
