@@ -16113,6 +16113,250 @@ button, input, select, option, optgroup, textarea,
   }
 }
 
+/* ========================================================================= */
+/* UNIFIED 6-HUB SUBNAV BAR & COLLAPSIBLE ADMIN DASHBOARD SECTIONS           */
+/* ========================================================================= */
+.js-hub-subnav-mount {
+  margin-bottom: 14px;
+}
+
+.hub-subnav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.hub-subnav-tabs,
+.hub-subnav-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hub-subnav-tab,
+.hub-subnav-quick,
+.hub-subnav-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.hub-subnav-tab:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.hub-subnav-tab.is-active {
+  background: var(--brand-primary, #4f46e5);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+}
+
+.hub-subnav-quick {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-color: var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.hub-subnav-quick:hover {
+  border-color: var(--brand-primary, #4f46e5);
+  color: var(--text-primary);
+}
+
+.hub-subnav-quick.is-active {
+  background: rgba(79, 70, 229, 0.12);
+  border-color: var(--brand-primary, #4f46e5);
+  color: var(--brand-primary, #4f46e5);
+}
+
+.hub-subnav-cta {
+  background: #2A835F;
+  color: #ffffff;
+  border-color: #2A835F;
+}
+
+.hub-subnav-cta:hover {
+  filter: brightness(1.06);
+}
+
+.hub-subnav-cta.is-active {
+  box-shadow: 0 0 0 2px rgba(42, 131, 95, 0.35);
+}
+
+.hub-subnav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.hub-subnav-tab.is-active .hub-subnav-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.hub-subnav-badge.is-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.overview-collapsible-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overview-collapsible-section[data-widget-hidden="true"] {
+  display: none !important;
+}
+
+.overview-collapse-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.overview-collapse-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text-primary);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.overview-collapse-toggle:hover {
+  border-color: var(--brand-primary, #4f46e5);
+  background: var(--bg-subtle);
+}
+
+.overview-collapse-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 12px;
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.overview-collapsible-section.is-collapsed .overview-collapse-chevron {
+  transform: rotate(-90deg);
+}
+
+.overview-collapsible-section.is-collapsed .overview-collapse-body {
+  display: none;
+}
+
+.overview-collapse-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.overview-collapse-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+@media (max-width: 680px) {
+  .overview-collapse-meta {
+    display: none;
+  }
+}
+
+/* ========================================================================= */
+/* WHATSAPP 1-CLICK DISPATCH CONTROLS                                        */
+/* ========================================================================= */
+.wa-dispatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 211, 102, 0.45);
+  background: rgba(37, 211, 102, 0.12);
+  color: #15803d;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.wa-dispatch-btn:hover {
+  background: #25d366;
+  border-color: #25d366;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .wa-dispatch-btn {
+  background: rgba(37, 211, 102, 0.18);
+  color: #4ade80;
+}
+
+[data-theme="dark"] .wa-dispatch-btn:hover {
+  background: #25d366;
+  color: #052e16;
+}
+
+.wa-broadcast-btn {
+  border-color: rgba(37, 211, 102, 0.45) !important;
+  color: #15803d !important;
+  background: rgba(37, 211, 102, 0.10) !important;
+}
+
+.wa-broadcast-btn:hover {
+  background: #25d366 !important;
+  border-color: #25d366 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .wa-broadcast-btn {
+  color: #4ade80 !important;
+  background: rgba(37, 211, 102, 0.16) !important;
+}
+
+
 
 
 

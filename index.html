@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v61" />
+  <link rel="stylesheet" href="styles.css?v=20261217_v62" />
 </head>
 
 <body>
@@ -689,6 +689,16 @@
         <!-- Dispatch Requests Card (Role-scoped via overview_widget_controls) -->
         <section class="overview-dispatch-card" id="overview-dispatch-requests-card" style="display: none;"></section>
 
+        <!-- Collapsible Section 1: Live Activity Timeline & Traffic / Allocation Insights -->
+        <div class="overview-collapsible-section" id="overview-section-activity" data-collapse-key="activity">
+          <div class="overview-collapse-bar">
+            <button type="button" class="overview-collapse-toggle js-overview-collapse-toggle" data-collapse-key="activity" aria-expanded="true">
+              <span class="overview-collapse-chevron" aria-hidden="true">▾</span>
+              <span class="overview-collapse-title">Live Activity &amp; Traffic Insights</span>
+              <span class="overview-collapse-meta">Timeline · Hourly Traffic · Currently On-Site</span>
+            </button>
+          </div>
+          <div class="overview-collapse-body">
         <!-- Split Row: User Activity Timeline (2:3516) 1st + Hourly Venue vs Stock Traffic Chart (2:3454) 2nd -->
         <div class="split-row" data-node-id="2:3453">
           <!-- 1st: User Activity Timeline Widget (Node 2:3516 — 2 items per page) -->
@@ -1077,7 +1087,20 @@
             </div>
           </div>
         </div>
+          </div>
+        </div>
 
+        <!-- Collapsible Section 2: Production Crew & Staff Roster -->
+        <div class="overview-collapsible-section" id="overview-section-roster" data-collapse-key="roster">
+          <div class="overview-collapse-bar">
+            <button type="button" class="overview-collapse-toggle js-overview-collapse-toggle" data-collapse-key="roster" aria-expanded="true">
+              <span class="overview-collapse-chevron" aria-hidden="true">▾</span>
+              <span class="overview-collapse-title">Production Crew &amp; Staff Roster</span>
+              <span class="status-badge status-badge-purple-sm js-stat-total-people">14</span>
+              <span class="overview-collapse-meta">Full directory · Paired gate check-in / check-out</span>
+            </button>
+          </div>
+          <div class="overview-collapse-body">
         <!-- Production Crew & Staff Roster Section (Overview Node 2:3533) -->
         <section class="directory-card" data-node-id="2:3533">
           <div class="directory-header" data-node-id="2:3534">
@@ -1187,6 +1210,8 @@
             </div>
           </div>
         </section>
+          </div>
+        </div>
       </main>
 
       <!-- ================================================================== -->
@@ -1194,6 +1219,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-events" data-node-id="2:8115">
         <div class="overview-top-block" data-node-id="2:8116">
+          <div class="js-hub-subnav-mount" data-hub="events-dispatch"></div>
           <!-- Page Introduction -->
           <div class="page-intro" data-node-id="2:8117">
             <div class="page-intro-heading" data-node-id="2:8118">
@@ -1479,6 +1505,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-attendees" data-node-id="2:8554">
         <div class="overview-top-block" data-node-id="2:8555">
+          <div class="js-hub-subnav-mount" data-hub="crew-badges"></div>
           <!-- Page Introduction -->
           <div class="page-intro" data-node-id="2:8556">
             <div class="page-intro-heading" data-node-id="2:8557">
@@ -1732,6 +1759,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-terminals">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title" id="terminals-page-title">Terminals</h1>
@@ -2109,6 +2137,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-users">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="crew-badges"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Staff, Technicians &amp; Role Management</h1>
@@ -2959,6 +2988,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-shift-relief">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Shift Relief &amp; Swaps</h1>
@@ -3136,6 +3166,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-calltime">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Set Call Time</h1>
@@ -3445,6 +3476,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-station-lock">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Station Lock &amp; Terminal PINs</h1>
@@ -3554,6 +3586,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-reset-scans">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Reset Today’s Scans</h1>
@@ -3662,6 +3695,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-standalone-portals">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <h1 class="page-title">Gates &amp; On-Site Portals</h1>
@@ -3897,51 +3931,31 @@
               <label for="settings-section-select" class="sr-only">Settings Section</label>
               <select id="settings-section-select" class="form-input settings-breadcrumb-select"
                 aria-label="Settings Section">
-                <option value="flow">Flow (Interactive System Explorer)</option>
-                <option value="relief">1. Temporary Relief — Geo-Fenced QR &amp; Authenticator (TOTP)</option>
-                <option value="dispatch">2. Flow — Operational Hierarchy (PM → Tech Lead → 6 Depts)</option>
-                <option value="links">3. Shared Links — Best For &amp; Permissions / Limitations</option>
-                <option value="branding">4. Branding — Colours, Fonts, Alignment &amp; Dark/Light</option>
-                <option value="accounts">5. Accounts &amp; Accessibility — Offline vs Online-Only</option>
-                <option value="pwa">6. PWA — Android &amp; iOS Mobile App</option>
-                <option value="controls">System Configuration &amp; Shortcuts</option>
+                <option value="controls">1. Navigation &amp; Widgets</option>
+                <option value="branding">2. Branding &amp; Theme</option>
+                <option value="flow">3. Security &amp; Roles / Clearance</option>
+                <option value="accounts">4. System &amp; Offline / PWA</option>
               </select>
               <span class="settings-crumb-sep settings-flow-subsep" id="settings-flow-subsep">&rsaquo;</span>
               <select id="settings-flow-subselect" class="form-input settings-breadcrumb-select settings-flow-subselect"
                 aria-label="System Flow Category"></select>
             </div>
             <div class="user-subnav-pills settings-pill-strip" style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" class="btn btn-primary-32 js-settings-tab-btn" id="settings-tab-flow"
-                data-settings-tab="flow">
-                <span>Flow</span>
-              </button>
-              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-relief"
-                data-settings-tab="relief">
-                <span>Relief Geo-QR</span>
-              </button>
-              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-dispatch"
-                data-settings-tab="dispatch">
-                <span>Hierarchy</span>
-              </button>
-              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-links"
-                data-settings-tab="links">
-                <span>Shared Links</span>
+              <button type="button" class="btn btn-primary-32 js-settings-tab-btn" id="settings-tab-controls"
+                data-settings-tab="controls">
+                <span>Navigation &amp; Widgets</span>
               </button>
               <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-branding"
                 data-settings-tab="branding">
-                <span>Branding</span>
+                <span>Branding &amp; Theme</span>
+              </button>
+              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-flow"
+                data-settings-tab="flow">
+                <span>Security &amp; Clearance</span>
               </button>
               <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-accounts"
                 data-settings-tab="accounts">
-                <span>Accounts &amp; Offline</span>
-              </button>
-              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-pwa"
-                data-settings-tab="pwa">
-                <span>PWA</span>
-              </button>
-              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-controls"
-                data-settings-tab="controls">
-                <span>Shortcuts</span>
+                <span>System &amp; Offline/PWA</span>
               </button>
             </div>
           </div>
@@ -4598,11 +4612,9 @@
               </div>
             </section>
           </div>
-        </div>
 
-        <!-- TAB 8 (ITEM 6): PWA — ANDROID & IOS APP INSTALL -->
-        <div id="settings-pane-pwa" style="display: none; margin-top: 14px;">
-          <section class="directory-card" style="padding:20px;">
+          <!-- Merged PWA (Android & iOS) Install Card inside System & Offline/PWA tab -->
+          <section class="directory-card" id="settings-pane-pwa" style="padding:20px;margin-top:16px;">
             <div
               style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
@@ -4666,6 +4678,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-create-event">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="events-dispatch"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <div class="page-title-with-badge">
@@ -4882,6 +4895,7 @@
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-dispatch-flow">
         <div class="overview-top-block">
+          <div class="js-hub-subnav-mount" data-hub="events-dispatch"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
               <div class="page-title-with-badge">
@@ -7722,6 +7736,8 @@
 
         <div class="modal-actions" style="justify-content: space-between; width: 100%; flex-wrap: wrap;">
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary-38 wa-broadcast-btn" id="venue-crud-wa-broadcast-btn"
+              style="display: none;" title="Copy formatted WhatsApp Crew Dispatch Call Sheet to clipboard">💬 WhatsApp Broadcast</button>
             <button type="button" class="btn btn-secondary-38" id="venue-crud-disable-btn"
               style="color: #b45309; border-color: #fde68a; display: none;">Disable Event</button>
             <button type="button" class="btn btn-secondary-38" id="venue-crud-enable-btn"
@@ -8233,7 +8249,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v61"></script>
+  <script src="app.js?v=20261217_v62"></script>
 </body>
 
 </html>

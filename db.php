@@ -2339,3 +2339,140 @@ function recalculateEventDispatchStatus(PDO $pdo, string $eventId): string
         return 'draft';
     }
 }
+
+/**
+ * URL-safe Base64 encode/decode helpers for signed WhatsApp 1-tap dispatch tokens.
+ */
+function base64UrlEncode(string $data): string
+{
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+function base64UrlDecode(string $data): string
+{
+    $pad = strlen($data) % 4;
+    if ($pad > 0) {
+        $data .= str_repeat('=', 4 - $pad);
+    }
+    $decoded = base64_decode(strtr($data, '-_', '+/'), true);
+    return $decoded === false ? '' : $decoded;
+}
+
+/**
+ * Returns or auto-generates the server-side HMAC-SHA256 secret stored in app_settings.
+ */
+function getDispatchConfirmSecret(PDO $pdo): string
+{
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `app_settings` (
+                `setting_key` VARCHAR(64) PRIMARY KEY,
+                `setting_value` TEXT DEFAULT NULL,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $st = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'dispatch_confirm_hmac_secret' LIMIT 1");
+        $st->execute();
+        $secret = trim((string) ($st->fetchColumn() ?: ''));
+        if (strlen($secret) >= 32) {
+            return $secret;
+        }
+        $secret = bin2hex(random_bytes(32));
+        $ins = $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('dispatch_confirm_hmac_secret', ?) ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)");
+        $ins->execute([$secret]);
+        return $secret;
+    } catch (Throwable $e) {
+        return hash('sha256', __FILE__ . '|ability_dispatch_fallback_secret');
+    }
+}
+
+/**
+ * Normalizes Rwanda & international phone numbers for WhatsApp wa.me links (digits only, no leading +).
+ * Examples: "0788 123 456" -> "250788123456", "+250 790 111 222" -> "250790111222".
+ */
+function normalizeRwandaWhatsAppPhone(string $rawPhone): string
+{
+    $digits = preg_replace('/\D+/', '', trim($rawPhone));
+    if ($digits === '' || $digits === null) {
+        return '';
+    }
+    if (str_starts_with($digits, '00')) {
+        $digits = substr($digits, 2);
+    }
+    if (strlen($digits) === 10 && str_starts_with($digits, '07')) {
+        $digits = '250' . substr($digits, 1);
+    } elseif (strlen($digits) === 9 && str_starts_with($digits, '7')) {
+        $digits = '250' . $digits;
+    }
+    if (strlen($digits) < 10 || strlen($digits) > 15) {
+        return '';
+    }
+    return $digits;
+}
+
+/**
+ * Builds the public base URL of this attendance_app installation (without trailing slash).
+ */
+function buildAppPublicBaseUrl(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
+    $scheme = $https ? 'https' : 'http';
+    $host = trim((string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? '127.0.0.1'));
+    $scriptDir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/attendance_app/api.php'))), '/');
+    return "{$scheme}://{$host}{$scriptDir}";
+}
+
+/**
+ * Generates an HMAC-SHA256 signed URL-safe token for 1-tap mobile deployment confirmation.
+ */
+function createDispatchConfirmToken(PDO $pdo, string $eventId, int $userId, int $expiresTs): string
+{
+    $payload = json_encode([
+        'v' => 1,
+        'e' => $eventId,
+        'u' => $userId,
+        'x' => $expiresTs,
+    ], JSON_UNESCAPED_SLASHES);
+    $payloadB64 = base64UrlEncode((string) $payload);
+    $secret = getDispatchConfirmSecret($pdo);
+    $sig = hash_hmac('sha256', $payloadB64, $secret, true);
+    return $payloadB64 . '.' . base64UrlEncode($sig);
+}
+
+/**
+ * Verifies a signed 1-tap confirmation token and checks expiry.
+ */
+function verifyDispatchConfirmToken(PDO $pdo, string $token): array
+{
+    $token = trim($token);
+    if ($token === '' || !str_contains($token, '.')) {
+        return ['ok' => false, 'reason' => 'invalid', 'error' => 'Invalid or malformed confirmation link.'];
+    }
+    $parts = explode('.', $token, 2);
+    if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+        return ['ok' => false, 'reason' => 'invalid', 'error' => 'Invalid confirmation link format.'];
+    }
+    [$payloadB64, $sigB64] = $parts;
+    $secret = getDispatchConfirmSecret($pdo);
+    $expectedSigB64 = base64UrlEncode(hash_hmac('sha256', $payloadB64, $secret, true));
+    if (!hash_equals($expectedSigB64, $sigB64)) {
+        return ['ok' => false, 'reason' => 'invalid', 'error' => 'This confirmation link failed security verification.'];
+    }
+    $rawJson = base64UrlDecode($payloadB64);
+    $data = json_decode($rawJson, true);
+    if (!is_array($data) || empty($data['e']) || empty($data['u']) || empty($data['x'])) {
+        return ['ok' => false, 'reason' => 'invalid', 'error' => 'Corrupted confirmation payload.'];
+    }
+    $exp = (int) $data['x'];
+    if ($exp < time()) {
+        return ['ok' => false, 'reason' => 'expired', 'error' => 'This confirmation link has expired. Please contact your Technical Lead or Security Manager.'];
+    }
+    return [
+        'ok' => true,
+        'event_id' => (string) $data['e'],
+        'user_id' => (int) $data['u'],
+        'exp' => $exp,
+    ];
+}

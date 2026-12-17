@@ -628,10 +628,11 @@ function getDepartmentsList(PDO $pdo, array $crew = []): array
 function getDefaultNavigationItems(): array
 {
     return [
+        // ── 6 Core Unified Sidebar Hubs (Active by Default) ──
         [
             'nav_group' => 'main',
             'nav_key' => 'overview',
-            'label' => 'Gate Dashboard',
+            'label' => 'Dashboard',
             'nav_target' => 'overview',
             'dom_id' => '',
             'node_id' => '2:3285',
@@ -647,60 +648,27 @@ function getDefaultNavigationItems(): array
             'is_system' => 1,
         ],
         [
-            'nav_key' => 'events',
-            'label' => 'Checkpoints & Venues',
-            'nav_target' => 'events',
-            'dom_id' => '',
-            'node_id' => '2:3288',
-            'icon' => 'assets/nav-events-inactive.svg',
+            'nav_group' => 'main',
+            'nav_key' => 'dispatch_flow',
+            'label' => 'Events & Dispatch',
+            'nav_target' => 'dispatch-flow',
+            'dom_id' => 'nav-dispatch-flow-btn',
+            'node_id' => '',
+            'icon' => 'assets/send-15.svg',
             'active_icon' => 'assets/nav-events-active.svg',
-            'icon_id' => 'nav-icon-events',
+            'icon_id' => 'nav-icon-dispatch-flow',
             'badge_type' => 'events',
             'badge_id' => 'sidebar-events-count',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
+            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
             'sort_order' => 2,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_key' => 'users',
-            'label' => 'Users & Roles',
-            'nav_target' => 'users',
-            'dom_id' => 'nav-users-btn',
-            'node_id' => '',
-            'icon' => 'assets/nav-team-members.svg',
-            'active_icon' => '',
-            'icon_id' => 'nav-icon-users',
-            'badge_type' => 'users',
-            'badge_id' => 'sidebar-users-count',
-            'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator',
-            'sort_order' => 3,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_key' => 'attendees',
-            'label' => 'Staff ID Badges',
-            'nav_target' => 'attendees',
-            'dom_id' => '',
-            'node_id' => '2:3292',
-            'icon' => 'assets/nav-attendees-inactive.svg',
-            'active_icon' => 'assets/nav-attendees-active.svg',
-            'icon_id' => 'nav-icon-attendees',
-            'badge_type' => 'none',
-            'badge_id' => '',
-            'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,security_manager,stock_manager,stock_controller,technician,sound_engineer,lighting_tech,video_director,electrical_tech,interpretation_tech,stage_manager,rigging_lead,support_staff,user,security,driver',
-            'sort_order' => 4,
             'is_enabled' => 1,
             'is_system' => 1,
         ],
         [
             'nav_group' => 'main',
             'nav_key' => 'terminals',
-            'label' => 'Terminals',
+            'label' => 'Gates & Terminals',
             'nav_target' => 'terminals',
             'dom_id' => 'nav-terminals-btn',
             'node_id' => '',
@@ -711,8 +679,82 @@ function getDefaultNavigationItems(): array
             'badge_id' => '',
             'badge_text' => '',
             'allowed_roles' => 'all',
-            'sort_order' => 5,
+            'sort_order' => 3,
             'is_enabled' => 1,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'main',
+            'nav_key' => 'users',
+            'label' => 'Crew & Badges',
+            'nav_target' => 'users',
+            'dom_id' => 'nav-users-btn',
+            'node_id' => '',
+            'icon' => 'assets/nav-team-members.svg',
+            'active_icon' => '',
+            'icon_id' => 'nav-icon-users',
+            'badge_type' => 'users',
+            'badge_id' => 'sidebar-users-count',
+            'badge_text' => '',
+            'allowed_roles' => 'all',
+            'sort_order' => 4,
+            'is_enabled' => 1,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'onsite_rollcall',
+            'label' => 'Roll-Call',
+            'nav_target' => 'rollcall',
+            'dom_id' => 'sidebar-rollcall-btn',
+            'node_id' => '2:3307',
+            'icon' => 'assets/nav-team-members.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'onsite',
+            'badge_id' => '',
+            'badge_text' => '',
+            'allowed_roles' => 'all',
+            'sort_order' => 1,
+            'is_enabled' => 1,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'system_settings',
+            'label' => 'Settings',
+            'nav_target' => 'settings',
+            'dom_id' => 'sidebar-settings-btn',
+            'node_id' => '',
+            'icon' => 'assets/sliders-horizontal-13.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'none',
+            'badge_id' => '',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager',
+            'sort_order' => 2,
+            'is_enabled' => 1,
+            'is_system' => 1,
+        ],
+
+        // ── Legacy Absorbed Routes (Disabled in sidebar; accessible via Hub tabs & quick actions) ──
+        [
+            'nav_group' => 'main',
+            'nav_key' => 'events',
+            'label' => 'Checkpoints & Venues',
+            'nav_target' => 'events',
+            'dom_id' => '',
+            'node_id' => '2:3288',
+            'icon' => 'assets/nav-events-inactive.svg',
+            'active_icon' => 'assets/nav-events-active.svg',
+            'icon_id' => 'nav-icon-events',
+            'badge_type' => 'events',
+            'badge_id' => 'sidebar-events-legacy-count',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
+            'sort_order' => 20,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -729,80 +771,26 @@ function getDefaultNavigationItems(): array
             'badge_id' => 'sidebar-create-event-count',
             'badge_text' => '',
             'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead',
-            'sort_order' => 6,
-            'is_enabled' => 1,
+            'sort_order' => 21,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
             'nav_group' => 'main',
-            'nav_key' => 'dispatch_flow',
-            'label' => 'Dispatch Flow',
-            'nav_target' => 'dispatch-flow',
-            'dom_id' => 'nav-dispatch-flow-btn',
-            'node_id' => '',
-            'icon' => 'assets/send-15.svg',
-            'active_icon' => 'assets/nav-analytics-active.svg',
-            'icon_id' => 'nav-icon-dispatch-flow',
+            'nav_key' => 'attendees',
+            'label' => 'Staff ID Badges',
+            'nav_target' => 'attendees',
+            'dom_id' => '',
+            'node_id' => '2:3292',
+            'icon' => 'assets/nav-attendees-inactive.svg',
+            'active_icon' => 'assets/nav-attendees-active.svg',
+            'icon_id' => 'nav-icon-attendees',
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
             'allowed_roles' => 'all',
-            'sort_order' => 7,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'shift_relief',
-            'label' => 'Shift Relief & Swaps',
-            'nav_target' => 'shift-relief',
-            'dom_id' => 'sidebar-shift-relief-btn',
-            'node_id' => '',
-            'icon' => 'assets/refresh-cw.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'shift_relief',
-            'badge_id' => 'sidebar-shift-relief-badge',
-            'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,stock_manager,stock_controller',
-            'sort_order' => 1,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'set_calltime',
-            'label' => 'Set Call Time',
-            'nav_target' => 'calltime',
-            'dom_id' => 'sidebar-calltime-btn',
-            'node_id' => '',
-            'icon' => 'assets/metric-calendar-clock.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'calltime',
-            'badge_id' => 'sidebar-active-calltime-pill',
-            'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
-            'sort_order' => 2,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'onsite_rollcall',
-            'label' => 'On-Site Roll-Call',
-            'nav_target' => 'rollcall',
-            'dom_id' => 'sidebar-rollcall-btn',
-            'node_id' => '2:3307',
-            'icon' => 'assets/nav-team-members.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'onsite',
-            'badge_id' => '',
-            'badge_text' => '',
-            'allowed_roles' => 'all',
-            'sort_order' => 3,
-            'is_enabled' => 1,
+            'sort_order' => 22,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -819,8 +807,44 @@ function getDefaultNavigationItems(): array
             'badge_id' => 'sidebar-portals-count',
             'badge_text' => '04',
             'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,stock_manager,tech_lead,technical_lead,security_manager,stock_controller',
-            'sort_order' => 4,
-            'is_enabled' => 1,
+            'sort_order' => 23,
+            'is_enabled' => 0,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'shift_relief',
+            'label' => 'Shift Relief & Swaps',
+            'nav_target' => 'shift-relief',
+            'dom_id' => 'sidebar-shift-relief-btn',
+            'node_id' => '',
+            'icon' => 'assets/refresh-cw.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'shift_relief',
+            'badge_id' => 'sidebar-shift-relief-badge',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,stock_manager,stock_controller',
+            'sort_order' => 24,
+            'is_enabled' => 0,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'set_calltime',
+            'label' => 'Set Call Time',
+            'nav_target' => 'calltime',
+            'dom_id' => 'sidebar-calltime-btn',
+            'node_id' => '',
+            'icon' => 'assets/metric-calendar-clock.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'calltime',
+            'badge_id' => 'sidebar-active-calltime-pill',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
+            'sort_order' => 25,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -837,8 +861,8 @@ function getDefaultNavigationItems(): array
             'badge_id' => '',
             'badge_text' => '',
             'allowed_roles' => 'admin,administrator',
-            'sort_order' => 5,
-            'is_enabled' => 1,
+            'sort_order' => 26,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -855,32 +879,50 @@ function getDefaultNavigationItems(): array
             'badge_id' => '',
             'badge_text' => '',
             'allowed_roles' => 'admin,administrator',
-            'sort_order' => 6,
-            'is_enabled' => 1,
+            'sort_order' => 27,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
             'nav_group' => 'workspace',
-            'nav_key' => 'system_settings',
-            'label' => 'Settings & Flow',
-            'nav_target' => 'settings',
-            'dom_id' => 'sidebar-settings-btn',
+            'nav_key' => 'settings_controls',
+            'label' => 'Navigation & Widgets',
+            'nav_target' => 'settings:controls',
+            'dom_id' => 'sidebar-settings-sub-controls',
             'node_id' => '',
-            'icon' => 'assets/sliders-horizontal-13.svg',
+            'icon' => 'assets/nav-settings.svg',
             'active_icon' => '',
             'icon_id' => '',
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
-            'sort_order' => 7,
-            'is_enabled' => 1,
+            'allowed_roles' => 'admin,administrator,manager',
+            'sort_order' => 28,
+            'is_enabled' => 0,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'settings_branding',
+            'label' => 'Branding & Theme',
+            'nav_target' => 'settings:branding',
+            'dom_id' => 'sidebar-settings-sub-branding',
+            'node_id' => '',
+            'icon' => 'assets/sparkles.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'none',
+            'badge_id' => '',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager',
+            'sort_order' => 29,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
             'nav_group' => 'workspace',
             'nav_key' => 'settings_flow',
-            'label' => 'Flow',
+            'label' => 'Security & Clearance',
             'nav_target' => 'settings:flow',
             'dom_id' => 'sidebar-settings-sub-flow',
             'node_id' => '',
@@ -890,9 +932,27 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
-            'sort_order' => 8,
-            'is_enabled' => 1,
+            'allowed_roles' => 'admin,administrator,manager',
+            'sort_order' => 30,
+            'is_enabled' => 0,
+            'is_system' => 1,
+        ],
+        [
+            'nav_group' => 'workspace',
+            'nav_key' => 'settings_accounts',
+            'label' => 'System & Offline/PWA',
+            'nav_target' => 'settings:accounts',
+            'dom_id' => 'sidebar-settings-sub-accounts',
+            'node_id' => '',
+            'icon' => 'assets/shield-lock.svg',
+            'active_icon' => '',
+            'icon_id' => '',
+            'badge_type' => 'none',
+            'badge_id' => '',
+            'badge_text' => '',
+            'allowed_roles' => 'admin,administrator,manager',
+            'sort_order' => 31,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -908,9 +968,9 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
-            'sort_order' => 9,
-            'is_enabled' => 1,
+            'allowed_roles' => 'admin,administrator',
+            'sort_order' => 32,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -926,9 +986,9 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager',
-            'sort_order' => 10,
-            'is_enabled' => 1,
+            'allowed_roles' => 'admin,administrator',
+            'sort_order' => 33,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -944,45 +1004,9 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,stock_manager',
-            'sort_order' => 11,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'settings_branding',
-            'label' => 'Branding & Mode',
-            'nav_target' => 'settings:branding',
-            'dom_id' => 'sidebar-settings-sub-branding',
-            'node_id' => '',
-            'icon' => 'assets/sparkles.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'none',
-            'badge_id' => '',
-            'badge_text' => '',
             'allowed_roles' => 'admin,administrator',
-            'sort_order' => 12,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'settings_accounts',
-            'label' => 'Accounts & Offline',
-            'nav_target' => 'settings:accounts',
-            'dom_id' => 'sidebar-settings-sub-accounts',
-            'node_id' => '',
-            'icon' => 'assets/shield-lock.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'none',
-            'badge_id' => '',
-            'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,stock_manager',
-            'sort_order' => 13,
-            'is_enabled' => 1,
+            'sort_order' => 34,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
         [
@@ -998,27 +1022,9 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager,stock_controller',
-            'sort_order' => 14,
-            'is_enabled' => 1,
-            'is_system' => 1,
-        ],
-        [
-            'nav_group' => 'workspace',
-            'nav_key' => 'settings_controls',
-            'label' => 'Config Shortcuts',
-            'nav_target' => 'settings:controls',
-            'dom_id' => 'sidebar-settings-sub-controls',
-            'node_id' => '',
-            'icon' => 'assets/nav-settings.svg',
-            'active_icon' => '',
-            'icon_id' => '',
-            'badge_type' => 'none',
-            'badge_id' => '',
-            'badge_text' => '',
             'allowed_roles' => 'admin,administrator',
-            'sort_order' => 15,
-            'is_enabled' => 1,
+            'sort_order' => 35,
+            'is_enabled' => 0,
             'is_system' => 1,
         ],
     ];
@@ -1036,7 +1042,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261215_v32') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v33') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1430,7 +1436,38 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_security_manager_dispatch_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261215_v32') ON DUPLICATE KEY UPDATE `setting_value` = '20261215_v32'")->execute();
+        // One-time migration: consolidate 22-item sidebar into 6 streamlined core hubs
+        $migCompact6 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_compact_6item_v1' LIMIT 1");
+        $migCompact6->execute();
+        if (!$migCompact6->fetchColumn()) {
+            $coreUpdates = [
+                'overview'        => ['label' => 'Dashboard',         'nav_group' => 'main',      'sort_order' => 1, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
+                'dispatch_flow'   => ['label' => 'Events & Dispatch', 'nav_group' => 'main',      'sort_order' => 2, 'is_enabled' => 1, 'badge_type' => 'events', 'badge_id' => 'sidebar-events-count', 'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
+                'terminals'       => ['label' => 'Gates & Terminals', 'nav_group' => 'main',      'sort_order' => 3, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'all'],
+                'users'           => ['label' => 'Crew & Badges',     'nav_group' => 'main',      'sort_order' => 4, 'is_enabled' => 1, 'badge_type' => 'users',  'badge_id' => 'sidebar-users-count', 'allowed_roles' => 'all'],
+                'onsite_rollcall' => ['label' => 'Roll-Call',         'nav_group' => 'workspace', 'sort_order' => 1, 'is_enabled' => 1, 'badge_type' => 'onsite', 'badge_id' => '', 'allowed_roles' => 'all'],
+                'system_settings' => ['label' => 'Settings',          'nav_group' => 'workspace', 'sort_order' => 2, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'admin,administrator,manager'],
+            ];
+            $updCore = $pdo->prepare("
+                UPDATE `navigation_items`
+                SET `label` = ?, `nav_group` = ?, `sort_order` = ?, `is_enabled` = ?, `badge_type` = ?, `badge_id` = ?, `allowed_roles` = ?
+                WHERE `nav_key` = ?
+            ");
+            foreach ($coreUpdates as $k => $cfg) {
+                $updCore->execute([$cfg['label'], $cfg['nav_group'], $cfg['sort_order'], $cfg['is_enabled'], $cfg['badge_type'], $cfg['badge_id'], $cfg['allowed_roles'], $k]);
+            }
+            $absorbedKeys = [
+                'events', 'create_event', 'attendees', 'standalone_portals', 'shift_relief',
+                'set_calltime', 'station_lock', 'reset_today_scans',
+                'settings_flow', 'settings_relief', 'settings_dispatch', 'settings_links',
+                'settings_branding', 'settings_accounts', 'settings_pwa', 'settings_controls',
+            ];
+            $inAbs = implode(',', array_fill(0, count($absorbedKeys), '?'));
+            $pdo->prepare("UPDATE `navigation_items` SET `is_enabled` = 0 WHERE `nav_key` IN ({$inAbs})")->execute($absorbedKeys);
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_compact_6item_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261217_v33') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v33'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2706,6 +2743,12 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
         case 'tech_lead_confirm_crew':
             if (!in_array($role, ['admin', 'administrator', 'manager', 'tech_lead', 'technical_lead'], true)) {
                 return ['ok' => false, 'error' => 'Permission denied: Technical Lead confirmation actions require Technical Lead or Administrator privileges.'];
+            }
+            break;
+
+        case 'get_whatsapp_dispatch_links':
+            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
+                return ['ok' => false, 'error' => 'Permission denied: Generating WhatsApp dispatch links requires Command, Technical Lead, Security Manager, or Administrator privileges.'];
             }
             break;
 
@@ -13499,6 +13542,169 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'message' => "Request approved by {$approverName} — Tier 2 · Tech Lead is now unlocked.",
             ]
         ));
+        exit;
+    }
+
+    if ($action === 'get_whatsapp_dispatch_links') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('get_whatsapp_dispatch_links', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $evIdIn = trim((string) ($_REQUEST['event_id'] ?? $jsonBody['event_id'] ?? ''));
+        $trackIn = strtolower(trim((string) ($_REQUEST['track'] ?? $jsonBody['track'] ?? 'all')));
+        if (!in_array($trackIn, ['all', 'tech', 'support'], true)) {
+            $trackIn = 'all';
+        }
+        if ($evIdIn === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'event_id is required.']);
+            exit;
+        }
+        $evRow = fetchAuthorizedEventOrFail(
+            $pdo,
+            $evIdIn,
+            $caller,
+            'Event not found.',
+            'Permission denied: You can only generate WhatsApp dispatch links for events assigned to you.'
+        );
+        $realEvId = (string) $evRow['id'];
+        $evTitle = trim((string) ($evRow['title'] ?? 'Production Event'));
+        $evLocation = trim((string) ($evRow['location'] ?? 'Kigali Venue'));
+        $startDate = trim((string) ($evRow['start_date'] ?: $evRow['date'] ?: date('Y-m-d')));
+        $endDate = trim((string) ($evRow['end_date'] ?: $startDate));
+        $callTime = substr(trim((string) ($evRow['call_time'] ?? '08:00')), 0, 5);
+        $techLeadName = trim((string) ($evRow['tech_lead'] ?? ''));
+        $secMgrName = trim((string) ($evRow['security_manager'] ?? ''));
+
+        $reqArr = [];
+        if (!empty($evRow['requirements_json'])) {
+            $decReq = json_decode((string) $evRow['requirements_json'], true);
+            if (is_array($decReq)) {
+                $reqArr = $decReq;
+            }
+        }
+        $techNotes = trim((string) ($reqArr['notes'] ?? ''));
+        $supportNotes = trim((string) ($reqArr['support_notes'] ?? ''));
+
+        $endTs = strtotime($endDate . ' 23:59:59') ?: time();
+        $expiresTs = max(time() + (86400 * 3), $endTs + (86400 * 2));
+        $dateLabel = ($endDate && $endDate !== $startDate) ? "{$startDate} to {$endDate}" : $startDate;
+        $baseUrl = buildAppPublicBaseUrl();
+
+        $stAsg = $pdo->prepare("
+            SELECT eca.user_id, eca.branch_dept, eca.role_slot, eca.confirmation_status,
+                   u.full_name, u.username, u.phone, u.role, u.department
+            FROM `event_crew_assignments` eca
+            INNER JOIN `users` u ON u.id = eca.user_id
+            WHERE eca.event_id = ?
+            ORDER BY eca.branch_dept ASC, u.full_name ASC
+        ");
+        $stAsg->execute([$realEvId]);
+        $asgRows = $stAsg->fetchAll(PDO::FETCH_ASSOC);
+
+        $members = [];
+        $groupedForBroadcast = [];
+        foreach ($asgRows as $row) {
+            $branch = trim((string) ($row['branch_dept'] ?? 'Technical'));
+            $isSupport = (strcasecmp($branch, 'Support Staff') === 0);
+            if ($trackIn === 'tech' && $isSupport) {
+                continue;
+            }
+            if ($trackIn === 'support' && !$isSupport) {
+                continue;
+            }
+            $uid = (int) $row['user_id'];
+            $fullName = trim((string) ($row['full_name'] ?: $row['username'] ?: "Crew #{$uid}"));
+            $rawPhone = trim((string) ($row['phone'] ?? ''));
+            $waPhone = normalizeRwandaWhatsAppPhone($rawPhone);
+            $status = strtolower(trim((string) ($row['confirmation_status'] ?? 'pending')));
+            $leadDisplay = $isSupport ? ($secMgrName ?: 'Security Manager') : ($techLeadName ?: 'Technical Lead');
+            $briefNote = $isSupport ? $supportNotes : $techNotes;
+
+            $token = createDispatchConfirmToken($pdo, $realEvId, $uid, $expiresTs);
+            $confirmUrl = "{$baseUrl}/confirm.php?t=" . rawurlencode($token);
+
+            $lines = [
+                "Hi {$fullName},",
+                "You are dispatched for *{$evTitle}*",
+                "📍 Venue: {$evLocation}",
+                "📅 Date: {$dateLabel}",
+                "⏰ Call Time: {$callTime}",
+                "🔧 Dept / Track: {$branch}",
+                "👤 Lead: {$leadDisplay}",
+            ];
+            if ($briefNote !== '') {
+                $lines[] = "📝 Brief: {$briefNote}";
+            }
+            $lines[] = "";
+            $lines[] = "Tap here to confirm your deployment (1 tap, no login):";
+            $lines[] = $confirmUrl;
+            $messageText = implode("\n", $lines);
+            $waUrl = $waPhone !== '' ? ('https://wa.me/' . $waPhone . '?text=' . rawurlencode($messageText)) : '';
+
+            $members[] = [
+                'user_id' => $uid,
+                'full_name' => $fullName,
+                'phone' => $rawPhone,
+                'wa_phone' => $waPhone,
+                'branch_dept' => $branch,
+                'is_support' => $isSupport,
+                'confirmation_status' => $status,
+                'confirm_url' => $confirmUrl,
+                'message_text' => $messageText,
+                'wa_url' => $waUrl,
+            ];
+
+            $stIcon = $status === 'confirmed' ? '✅' : ($status === 'declined' ? '❌' : '⏳');
+            $groupedForBroadcast[$branch][] = "• {$fullName} ({$stIcon})";
+        }
+
+        $trackHeading = $trackIn === 'tech' ? 'TECHNICAL CREW CALL SHEET' : ($trackIn === 'support' ? 'SUPPORT STAFF DEPLOYMENT SHEET' : 'EVENT CREW DISPATCH CALL SHEET');
+        $bcLines = [
+            "📋 *{$trackHeading}*",
+            "*{$evTitle}*",
+            "📍 Venue: {$evLocation}",
+            "📅 Date: {$dateLabel}",
+            "⏰ Call Time: {$callTime}",
+        ];
+        if ($trackIn !== 'support' && $techLeadName !== '') {
+            $bcLines[] = "🎛️ Tech Lead: {$techLeadName}";
+        }
+        if ($trackIn !== 'tech' && $secMgrName !== '') {
+            $bcLines[] = "🛡️ Security Mgr: {$secMgrName}";
+        }
+        $bcNote = $trackIn === 'support' ? $supportNotes : ($techNotes ?: $supportNotes);
+        if ($bcNote !== '') {
+            $bcLines[] = "📝 Brief: {$bcNote}";
+        }
+        if (!empty($groupedForBroadcast)) {
+            $bcLines[] = "";
+            $bcLines[] = "*Assigned Crew (" . count($members) . "):*";
+            foreach ($groupedForBroadcast as $dept => $names) {
+                $bcLines[] = "*{$dept}:*";
+                foreach ($names as $n) {
+                    $bcLines[] = $n;
+                }
+            }
+        }
+        $bcLines[] = "";
+        $bcLines[] = "Please confirm your individual WhatsApp link before call time.";
+        $groupBroadcastText = implode("\n", $bcLines);
+
+        echo json_encode([
+            'ok' => true,
+            'event_id' => $realEvId,
+            'event_title' => $evTitle,
+            'track' => $trackIn,
+            'expires_at' => date('Y-m-d H:i:s', $expiresTs),
+            'member_count' => count($members),
+            'members' => $members,
+            'group_broadcast_text' => $groupBroadcastText,
+            'group_whatsapp_url' => 'https://wa.me/?text=' . rawurlencode($groupBroadcastText),
+        ]);
         exit;
     }
 

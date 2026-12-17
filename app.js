@@ -184,7 +184,7 @@
     portalsSearch: '',
 
     // System Settings & Interactive Flow Explorer
-    settingsTab: 'flow',
+    settingsTab: 'controls',
     settingsFlowIdx: 0,
     settingsNodeIdx: 0,
     totpEnabled: false,
@@ -1894,29 +1894,165 @@
     }
   }
 
+  const HUB_CHILD_PARENT_MAP = {
+    'dispatch-flow': 'dispatch-flow',
+    events: 'dispatch-flow',
+    'create-event': 'dispatch-flow',
+    terminals: 'terminals',
+    'standalone-portals': 'terminals',
+    'shift-relief': 'terminals',
+    calltime: 'terminals',
+    'station-lock': 'terminals',
+    'reset-scans': 'terminals',
+    users: 'users',
+    attendees: 'users',
+  };
+
+  function getParentHubTarget(screenKey) {
+    const k = String(screenKey || 'overview');
+    return HUB_CHILD_PARENT_MAP[k] || k;
+  }
+
+  function renderUnifiedHubBars() {
+    const active = state.activeScreen || 'overview';
+    const isTech = isCurrentUserTechnician();
+    const canUsers = isScreenPermittedForCurrentUser('users');
+    const canAttendees = isScreenPermittedForCurrentUser('attendees');
+    const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
+    const canEvents = isScreenPermittedForCurrentUser('events');
+    const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
+    const canTerminals = isScreenPermittedForCurrentUser('terminals');
+    const canPortals = isScreenPermittedForCurrentUser('standalone-portals');
+    const canRelief = isScreenPermittedForCurrentUser('shift-relief');
+    const canCalltime = isScreenPermittedForCurrentUser('calltime');
+    const canStationLock = isScreenPermittedForCurrentUser('station-lock');
+    const canResetScans = isScreenPermittedForCurrentUser('reset-scans');
+
+    const srCount = Number(state.pendingShiftRequestCount || 0);
+    const activeCallTime = String(state.activeCheckpoint?.call_time || '08:00').slice(0, 5);
+    const portalCount = (state.standalonePortals || []).length + getVisibleEventsList().length;
+
+    const buildBtn = (screen, label, opts = {}) => {
+      const isAct = active === screen;
+      const cls = opts.isCta
+        ? `hub-subnav-cta js-hub-nav-btn${isAct ? ' is-active' : ''}`
+        : opts.isQuick
+          ? `hub-subnav-quick js-hub-nav-btn${isAct ? ' is-active' : ''}`
+          : `hub-subnav-tab js-hub-nav-btn${isAct ? ' is-active' : ''}`;
+      const badgeHtml = opts.badge ? `<span class="hub-subnav-badge${opts.badgeTone ? ` is-${opts.badgeTone}` : ''}">${escapeHtml(opts.badge)}</span>` : '';
+      return `<button type="button" class="${cls}" data-hub-screen="${escapeHtml(screen)}" aria-current="${isAct ? 'page' : 'false'}"><span>${escapeHtml(label)}</span>${badgeHtml}</button>`;
+    };
+
+    document.querySelectorAll('.js-hub-subnav-mount').forEach((mount) => {
+      const hub = mount.getAttribute('data-hub') || '';
+      let tabsHtml = '';
+      let actionsHtml = '';
+      let tabCount = 0;
+
+      if (hub === 'events-dispatch') {
+        if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow'); tabCount++; }
+        if (canEvents) { tabsHtml += buildBtn('events', 'Events & Venues'); tabCount++; }
+        if (canCreateEvent) { actionsHtml += buildBtn('create-event', '+ Create Event', { isCta: true }); tabCount++; }
+      } else if (hub === 'gates-terminals') {
+        if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner'); tabCount++; }
+        if (canPortals && !isTech) {
+          tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
+          tabCount++;
+        }
+        if (canRelief && !isTech) {
+          tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' });
+          tabCount++;
+        }
+        if (canCalltime && !isTech) {
+          actionsHtml += buildBtn('calltime', '⏱ Call Time', { isQuick: true, badge: activeCallTime });
+          tabCount++;
+        }
+        if (canStationLock && !isTech) {
+          actionsHtml += buildBtn('station-lock', '🔐 Site PINs', { isQuick: true });
+          tabCount++;
+        }
+        if (canResetScans && !isTech) {
+          actionsHtml += buildBtn('reset-scans', '↺ Reset Scans', { isQuick: true });
+          tabCount++;
+        }
+      } else if (hub === 'crew-badges') {
+        if (canUsers) { tabsHtml += buildBtn('users', 'Users & Roles'); tabCount++; }
+        if (canAttendees) { tabsHtml += buildBtn('attendees', 'Staff ID Badges'); tabCount++; }
+      }
+
+      if (tabCount <= 1) {
+        mount.innerHTML = '';
+        mount.style.display = 'none';
+        return;
+      }
+      mount.style.display = 'block';
+      mount.innerHTML = `
+        <nav class="hub-subnav-bar" aria-label="Section navigation">
+          <div class="hub-subnav-tabs">${tabsHtml}</div>
+          ${actionsHtml ? `<div class="hub-subnav-actions">${actionsHtml}</div>` : ''}
+        </nav>
+      `;
+    });
+  }
+
+  function getOverviewCollapsedMap() {
+    try {
+      const raw = localStorage.getItem('ability_overview_collapsed_sections');
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function applyOverviewCollapsibleState() {
+    const map = getOverviewCollapsedMap();
+    document.querySelectorAll('.overview-collapsible-section[data-collapse-key]').forEach((sec) => {
+      const key = sec.getAttribute('data-collapse-key') || '';
+      const isCollapsed = Boolean(map[key]);
+      sec.classList.toggle('is-collapsed', isCollapsed);
+      const btn = sec.querySelector('.js-overview-collapse-toggle');
+      if (btn) btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    });
+  }
+
   function switchScreen(screenKey, scrollToId = null, opts = {}) {
     const isSilentRedirect = Boolean(opts && opts.silent);
     if (screenKey !== 'terminals') {
       stopCameraScanner();
     }
 
-    // Redirect merged routes cleanly into consolidated hubs before permission checks
+    // Redirect legacy / consolidated settings routes cleanly before permission checks
     if (String(screenKey || '').startsWith('settings:')) {
-      const reqSection = String(screenKey).slice('settings:'.length) || 'flow';
-      if (!isSettingsSectionPermittedForCurrentUser(reqSection)) {
-        showToast('Access Restricted: This Settings section is disabled or restricted for your role.');
-        const fallbackSec = getFirstPermittedSettingsSection();
-        if (fallbackSec) {
-          state.settingsTab = fallbackSec;
-          screenKey = 'settings';
-        } else {
-          screenKey = (isCurrentUserStockController() || isCurrentUserTechnician()) ? 'terminals' : 'overview';
-          if (screenKey === 'terminals') scrollToId = 'pane-kiosk';
-        }
+      const rawReq = String(screenKey).slice('settings:'.length) || 'controls';
+      if (rawReq === 'dispatch') {
+        screenKey = 'dispatch-flow';
+      } else if (rawReq === 'relief') {
+        screenKey = 'shift-relief';
+      } else if (rawReq === 'links') {
+        screenKey = 'standalone-portals';
       } else {
-        state.settingsTab = reqSection;
-        screenKey = 'settings';
+        const reqSection = rawReq === 'pwa' ? 'accounts' : rawReq;
+        if (!isSettingsSectionPermittedForCurrentUser(reqSection)) {
+          showToast('Access Restricted: This Settings section is disabled or restricted for your role.');
+          const fallbackSec = getFirstPermittedSettingsSection();
+          if (fallbackSec) {
+            state.settingsTab = fallbackSec;
+            screenKey = 'settings';
+          } else {
+            screenKey = (isCurrentUserStockController() || isCurrentUserTechnician()) ? 'terminals' : 'overview';
+            if (screenKey === 'terminals') scrollToId = 'pane-kiosk';
+          }
+        } else {
+          state.settingsTab = reqSection;
+          screenKey = 'settings';
+        }
       }
+    }
+
+    // Crew & Badges hub: roles without Users & Roles access land seamlessly on Staff ID Badges
+    if (screenKey === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees')) {
+      screenKey = 'attendees';
     }
 
     if (screenKey === 'analytics' || screenKey === 'access-matrix') {
@@ -2011,9 +2147,10 @@
     });
 
     // Update sidebar active state & icons across both Main Nav and Checkpoint Controls
+    const parentHubTarget = getParentHubTarget(resolvedKey);
     document.querySelectorAll('.sidebar .nav-item').forEach((btn) => {
       const target = btn.getAttribute('data-nav-target') || btn.getAttribute('data-nav-action');
-      const isMatch = target === screenKey || target === resolvedKey;
+      const isMatch = target === screenKey || target === resolvedKey || target === parentHubTarget;
       btn.classList.toggle('active', isMatch);
       const img = btn.querySelector('img[data-inactive-icon]');
       if (img) {
@@ -2022,6 +2159,8 @@
         img.src = (isMatch && activeIc) ? activeIc : inactiveIc;
       }
     });
+
+    renderUnifiedHubBars();
 
     const settingsGroup = document.getElementById('sidebar-settings-group');
     const settingsSubmenu = document.getElementById('sidebar-settings-submenu');
@@ -4178,6 +4317,8 @@
     renderDedicatedNavPages();
     renderStockManager();
     renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
     if (state.activeScreen === 'events') {
       switchEventsHubTab(state.eventsHubTab || 'directory');
     }
@@ -4769,13 +4910,6 @@
     if (normalizedKey === 'terminals' && isCurrentUserTechnician()) {
       return true;
     }
-    const navItems = state.navigationConfig?.items || [];
-    if (Array.isArray(navItems) && navItems.length > 0) {
-      const navMatch = navItems.find((it) => String(it.nav_target) === String(normalizedKey));
-      if (navMatch) {
-        return isNavItemPermittedForCurrentUser(navMatch);
-      }
-    }
     const rawRole = (state.currentUser?.role || '').toLowerCase();
     const isAdmin = isCurrentUserAdmin();
     const isManager = (rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator') && !isAdmin;
@@ -4784,20 +4918,62 @@
     const isStockMgr = (rawRole === 'stock_manager') && !isAdmin;
     const isStockCtrl = (rawRole === 'stock_controller');
 
+    // Absorbed hub child routes use direct role permissions (their legacy sidebar rows are disabled in 6-item nav)
+    const hubChildRoleCheck = () => {
+      if (normalizedKey === 'users') {
+        return isManager || isTech;
+      }
+      if (normalizedKey === 'attendees') {
+        return true;
+      }
+      if (normalizedKey === 'events') {
+        return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
+      }
+      if (normalizedKey === 'create-event') {
+        return isManager || isTech;
+      }
+      if (normalizedKey === 'standalone-portals') {
+        return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
+      }
+      if (normalizedKey === 'shift-relief') {
+        return isManager || isStockMgr || isStockCtrl;
+      }
+      if (normalizedKey === 'calltime') {
+        return isManager || isTech || isSecMgr || isStockMgr;
+      }
+      if (normalizedKey === 'station-lock' || normalizedKey === 'reset-scans') {
+        return false; // Admin-only
+      }
+      return null;
+    };
+
+    const childPerm = hubChildRoleCheck();
+    if (childPerm !== null) {
+      return childPerm;
+    }
+
+    const navItems = state.navigationConfig?.items || [];
+    if (Array.isArray(navItems) && navItems.length > 0) {
+      const navMatch = navItems.find((it) => String(it.nav_target) === String(normalizedKey));
+      if (navMatch) {
+        return isNavItemPermittedForCurrentUser(navMatch);
+      }
+    }
+
     if (isManager) {
       return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
     }
     if (isStockCtrl) {
-      return ['events', 'dispatch-flow', 'terminals', 'attendees', 'shift-relief', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
+      return ['events', 'dispatch-flow', 'terminals', 'attendees', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isTech) {
-      return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
+      return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isSecMgr) {
-      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
+      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isStockMgr) {
-      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
+      return ['overview', 'events', 'dispatch-flow', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     // Field Crew / Technicians / Support Staff:
     return ['dispatch-flow', 'attendees', 'terminals', 'rollcall'].includes(normalizedKey);
@@ -8646,6 +8822,8 @@
       renderWarehousesGrid();
     } else if (safeTab === 'venues') {
       renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
     } else {
       renderCheckpointsDirectory();
     }
@@ -12101,46 +12279,29 @@
   }
 
   const DEFAULT_SETTINGS_SUBSECTIONS = [
-    { key: 'flow', label: 'Flow' },
-    { key: 'relief', label: 'Relief & Geo-QR' },
-    { key: 'dispatch', label: 'Dispatch Hierarchy' },
-    { key: 'links', label: 'Shared Links' },
-    { key: 'branding', label: 'Branding & Mode' },
-    { key: 'accounts', label: 'Accounts & Offline' },
-    { key: 'pwa', label: 'PWA (Android & iOS)' },
-    { key: 'controls', label: 'Config Shortcuts' },
+    { key: 'controls', label: 'Navigation & Widgets' },
+    { key: 'branding', label: 'Branding & Theme' },
+    { key: 'flow', label: 'Security & Clearance' },
+    { key: 'accounts', label: 'System & Offline/PWA' },
   ];
 
   function getConfiguredSettingsSubItems() {
     const allItems = Array.isArray(state.navigationConfig?.items) ? state.navigationConfig.items : [];
     const sortByOrder = (a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Number(a.id || 0) - Number(b.id || 0);
-    return allItems.filter((it) => String(it.nav_target || '').startsWith('settings:')).sort(sortByOrder);
+    return allItems.filter((it) => String(it.nav_target || '').startsWith('settings:') && Number(it.is_enabled) === 1).sort(sortByOrder);
   }
 
   function isSettingsSectionPermittedForCurrentUser(sectionKey) {
-    const key = String(sectionKey || 'flow').trim();
-    if (key === 'dispatch' && !canCurrentUserViewDispatchWorkbench()) {
-      return false;
-    }
-    const subItems = getConfiguredSettingsSubItems();
-    if (subItems.length === 0) return true;
-    const match = subItems.find((it) => String(it.nav_target || '') === `settings:${key}`);
-    if (!match) return true;
-    return isNavItemPermittedForCurrentUser(match);
+    const key = String(sectionKey || 'controls').trim();
+    const rawRole = String(state.currentUser?.role || '').toLowerCase();
+    const isSettingsAdmin = isCurrentUserAdmin() || rawRole === 'manager';
+    if (!isSettingsAdmin) return false;
+    return SETTINGS_SECTIONS.includes(key);
   }
 
   function getFirstPermittedSettingsSection(preferredKey = '') {
     if (preferredKey && isSettingsSectionPermittedForCurrentUser(preferredKey)) {
       return preferredKey;
-    }
-    const subItems = getConfiguredSettingsSubItems();
-    if (subItems.length > 0) {
-      for (const item of subItems) {
-        if (isNavItemPermittedForCurrentUser(item)) {
-          return String(item.nav_target || '').slice('settings:'.length) || 'flow';
-        }
-      }
-      return null;
     }
     const firstDef = DEFAULT_SETTINGS_SUBSECTIONS.find((s) => isSettingsSectionPermittedForCurrentUser(s.key));
     return firstDef ? firstDef.key : null;
@@ -12153,20 +12314,29 @@
     }
     const isShortcut = target.startsWith('action:');
     const isCustomUrl = target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#') || target.endsWith('.html') || target.endsWith('.php');
+    const activeParent = getParentHubTarget(state.activeScreen);
     const isActive = !isShortcut && !isCustomUrl && (
       state.activeScreen === target ||
+      activeParent === target ||
       (state.activeScreen === 'events' && (target === 'stock-manager' || target === 'venue-security')) ||
       (state.activeScreen === 'users' && state.usersViewMode === 'matrix' && (target === 'access-matrix' || target === 'analytics'))
     );
     const isTechWorkspaceNav = isCurrentUserTechnician() && target === 'terminals';
+    const isBadgesOnlyUser = target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees');
     const visible = isTechWorkspaceNav ? true : isNavItemPermittedForCurrentUser(item);
-    const displayLabel = isTechWorkspaceNav ? 'Technician Workspace' : (item.label || target);
+    let displayLabel = isTechWorkspaceNav ? 'Technician Workspace' : (item.label || target);
+    if (isBadgesOnlyUser) {
+      displayLabel = 'Staff ID Badges';
+    }
+    if (target === 'settings' && displayLabel === 'Settings & Flow') {
+      displayLabel = 'Settings';
+    }
     const idAttr = item.dom_id ? `id="${escapeHtml(item.dom_id)}"` : '';
     const nodeAttr = item.node_id ? `data-node-id="${escapeHtml(item.node_id)}"` : '';
     const targetAttr = (!isShortcut && !isCustomUrl)
       ? `data-nav-target="${escapeHtml(target)}"`
       : `data-nav-action="${escapeHtml(target)}"`;
-    let badge = getNavBadgeValueAndId(item);
+    let badge = isBadgesOnlyUser ? null : getNavBadgeValueAndId(item);
     if (isTechWorkspaceNav) {
       const pendingAsgCount = (state.myPendingAssignments || []).filter((a) => String(a.confirmation_status || 'pending').toLowerCase() === 'pending').length;
       if (pendingAsgCount > 0) {
@@ -12180,45 +12350,6 @@
     const badgeHtml = badge
       ? `<span class="nav-item-count${badge.className ? ` ${escapeHtml(badge.className)}` : ''}"${badge.id ? ` id="${escapeHtml(badge.id)}"` : ''}${badge.style ? ` style="${escapeHtml(badge.style)}"` : ''}>${escapeHtml(badge.text)}</span>`
       : '';
-
-    if (target === 'settings') {
-      const settingsOpen = state.activeScreen === 'settings';
-      const sec = state.settingsTab || 'flow';
-      const configuredSubs = getConfiguredSettingsSubItems();
-      const subItems = configuredSubs.length > 0
-        ? configuredSubs
-        : DEFAULT_SETTINGS_SUBSECTIONS.map((s, idx) => ({
-          id: 0,
-          nav_key: `settings_${s.key}`,
-          label: s.label,
-          nav_target: `settings:${s.key}`,
-          allowed_roles: 'all',
-          is_enabled: 1,
-          sort_order: idx + 8,
-        }));
-      const parentLabel = item.label === 'Settings & Flow' ? 'Settings' : (item.label || 'Settings');
-      return `
-        <div class="sidebar-settings-group${settingsOpen ? ' is-open' : ''}" id="sidebar-settings-group" style="display: ${visible ? 'flex' : 'none'};">
-          <button type="button" class="nav-item sidebar-settings-toggle${isActive ? ' active' : ''}" ${idAttr} ${targetAttr} data-nav-group="${escapeHtml(item.nav_group || 'workspace')}" data-nav-key="${escapeHtml(item.nav_key)}" data-nav-id="${Number(item.id)}" ${nodeAttr} aria-expanded="${settingsOpen ? 'true' : 'false'}" title="Settings > Flow &amp; Platform Configuration" style="display: ${visible ? 'flex' : 'none'}; opacity: 1; filter: none; cursor: pointer;" ${visible ? '' : 'data-restricted="true" tabindex="-1"'}>
-            ${renderNavItemIconHtml(item, isActive)}
-            <span class="nav-item-label">${escapeHtml(parentLabel)}</span>
-            <span class="sidebar-settings-chevron" id="sidebar-settings-chevron" aria-hidden="true">▾</span>
-          </button>
-          <div class="sidebar-settings-submenu" id="sidebar-settings-submenu" style="display: ${settingsOpen ? 'flex' : 'none'};">
-            ${subItems.map((sub) => {
-        const subKey = String(sub.nav_target || '').slice('settings:'.length) || 'flow';
-        const subPermitted = Number(sub.id || 0) > 0 ? isNavItemPermittedForCurrentUser(sub) : true;
-        const subActive = sec === subKey;
-        return `
-                <button type="button" class="nav-subitem${subActive ? ' active' : ''}" data-settings-section="${escapeHtml(subKey)}" data-nav-key="${escapeHtml(sub.nav_key || '')}" data-nav-id="${Number(sub.id || 0)}" style="display: ${subPermitted ? 'flex' : 'none'};" ${subPermitted ? '' : 'data-restricted="true" tabindex="-1"'}>
-                  <span>${escapeHtml(sub.label || subKey)}</span>
-                </button>
-              `;
-      }).join('')}
-          </div>
-        </div>
-      `;
-    }
 
     return `
       <button type="button" class="nav-item${isActive ? ' active' : ''}" ${idAttr} ${targetAttr} data-nav-group="${escapeHtml(item.nav_group || 'main')}" data-nav-key="${escapeHtml(item.nav_key)}" data-nav-id="${Number(item.id)}" ${nodeAttr} title="${escapeHtml(displayLabel)}" style="display: ${visible ? 'flex' : 'none'}; opacity: 1; filter: none; cursor: pointer;" ${visible ? '' : 'data-restricted="true" tabindex="-1"'}>
@@ -12808,6 +12939,24 @@
         splitRow.removeAttribute('data-widget-hidden');
         splitRow.classList.toggle('is-single-col', timelineVisible !== rightVisible);
       }
+      const actSec = document.getElementById('overview-section-activity');
+      if (actSec) {
+        if (!timelineVisible && !rightVisible) {
+          actSec.setAttribute('data-widget-hidden', 'true');
+        } else {
+          actSec.removeAttribute('data-widget-hidden');
+        }
+      }
+    }
+    const rosterSec = document.getElementById('overview-section-roster');
+    if (rosterSec) {
+      if (!isOverviewWidgetPermitted('overview_crew_roster')) {
+        rosterSec.setAttribute('data-widget-hidden', 'true');
+      } else {
+        rosterSec.removeAttribute('data-widget-hidden');
+      }
+    }
+    applyOverviewCollapsibleState();
     }
   }
 
@@ -13251,6 +13400,8 @@
       onPageChange: (p) => {
         state.vsPage = p;
         renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
       },
     });
 
@@ -14189,6 +14340,8 @@
       state.selectedDispatchTier = 'tier2_tech_lead';
       state.dispatchTierUserPinned = true;
       renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
       renderDispatchViews();
       showToast(data.message || 'Dispatch request approved by Technical Lead.', 'success');
       return data;
@@ -14219,6 +14372,8 @@
       state.selectedDispatchTier = 'tier4_support';
       state.dispatchTierUserPinned = true;
       renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
       renderDispatchViews();
       showToast(data.message || 'Tier 4 support request approved by Security Manager.', 'success');
       return data;
@@ -14306,6 +14461,90 @@
       return data;
     } finally {
       isDispatchSaveInFlight = false;
+    }
+  }
+
+  async function fetchWhatsAppDispatchLinks(eventId, track = 'all') {
+    const res = await fetch(`api.php?action=get_whatsapp_dispatch_links&event_id=${encodeURIComponent(String(eventId))}&track=${encodeURIComponent(String(track || 'all'))}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+    });
+    const data = await res.json();
+    if (!res.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || 'Failed to generate WhatsApp dispatch link.');
+    }
+    return data;
+  }
+
+  async function copyTextToClipboardSafe(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  async function handleWhatsAppMemberDispatchClick(eventId, userId, track = 'all', triggerBtn = null) {
+    if (!eventId || !userId) return;
+    const prevHtml = triggerBtn ? triggerBtn.innerHTML : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = '…';
+    }
+    try {
+      const data = await fetchWhatsAppDispatchLinks(eventId, track);
+      const member = (data.members || []).find((m) => Number(m.user_id) === Number(userId));
+      if (!member) {
+        showToast('Save this crew assignment first so a signed WhatsApp confirmation link can be generated.', 'warning');
+        return;
+      }
+      if (member.wa_url) {
+        window.open(member.wa_url, '_blank', 'noopener');
+        showToast(`Opened WhatsApp dispatch for ${member.full_name} (1-tap confirm link included).`, 'success');
+      } else {
+        await copyTextToClipboardSafe(member.message_text || member.confirm_url || '');
+        showToast(`No phone saved for ${member.full_name} — copied their 1-tap WhatsApp message to clipboard.`, 'warning');
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to generate WhatsApp link.', 'error');
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  async function handleWhatsAppBroadcastCopyClick(eventId, track = 'all', triggerBtn = null) {
+    if (!eventId) return;
+    const prevHtml = triggerBtn ? triggerBtn.innerHTML : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Generating…';
+    }
+    try {
+      const data = await fetchWhatsAppDispatchLinks(eventId, track);
+      if (!data.group_broadcast_text) {
+        showToast('No assigned crew found for this track yet.', 'warning');
+        return;
+      }
+      await copyTextToClipboardSafe(data.group_broadcast_text);
+      showToast(`Copied WhatsApp Group Broadcast (${data.member_count || 0} crew) — paste into your WhatsApp group!`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to generate WhatsApp broadcast.', 'error');
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = prevHtml;
+      }
     }
   }
 
@@ -14526,6 +14765,7 @@
     resetDropzone('venue');
     const rmImgEl = document.getElementById('venue-crud-remove-image');
     const delModalBtn = document.getElementById('venue-crud-delete-btn');
+    const waBroadcastBtn = document.getElementById('venue-crud-wa-broadcast-btn');
     const disableModalBtn = document.getElementById('venue-crud-disable-btn');
     const enableModalBtn = document.getElementById('venue-crud-enable-btn');
     const disabledBannerEl = document.getElementById('venue-crud-disabled-banner');
@@ -14572,6 +14812,7 @@
       if (disableModalBtn) disableModalBtn.style.display = (!isVenueDisabled && !isSecMgrOnly && canCurrentUserDisableEvents()) ? 'inline-flex' : 'none';
       if (enableModalBtn) enableModalBtn.style.display = (isVenueDisabled && canCurrentUserDeleteEvents()) ? 'inline-flex' : 'none';
       if (delModalBtn) delModalBtn.style.display = canCurrentUserDeleteEvents() ? 'inline-flex' : 'none';
+      if (waBroadcastBtn) waBroadcastBtn.style.display = (!isVenueDisabled && (isAdmin || canCurrentUserAssignEvents() || isSecMgrOnly)) ? 'inline-flex' : 'none';
       populateLeadershipSelect(tlEl, techLeadValInit || venue.tech_lead || venue.lead_name || '', 'techlead');
       populateLeadershipSelect(pmEl, pmValInit, 'pm');
       populateLeadershipSelect(smEl, securityManagerValInit, 'securitymanager');
@@ -14597,6 +14838,7 @@
       if (disableModalBtn) disableModalBtn.style.display = 'none';
       if (enableModalBtn) enableModalBtn.style.display = 'none';
       if (delModalBtn) delModalBtn.style.display = 'none';
+      if (waBroadcastBtn) waBroadcastBtn.style.display = 'none';
       populateLeadershipSelect(tlEl, techLeadValInit, 'techlead');
       populateLeadershipSelect(pmEl, pmValInit, 'pm');
       populateLeadershipSelect(smEl, '', 'securitymanager');
@@ -15715,7 +15957,7 @@
     },
   ];
 
-  const SETTINGS_SECTIONS = ['flow', 'relief', 'dispatch', 'links', 'branding', 'accounts', 'pwa', 'controls'];
+  const SETTINGS_SECTIONS = ['controls', 'branding', 'flow', 'accounts'];
 
   function renderSvgQrInto(el, text) {
     if (!el) return;
@@ -15726,8 +15968,12 @@
     }
   }
 
-  function switchSettingsTab(tab = 'flow', silent = false) {
-    let nextTab = SETTINGS_SECTIONS.includes(tab) ? tab : 'flow';
+  function switchSettingsTab(tab = 'controls', silent = false) {
+    if (tab === 'pwa') tab = 'accounts';
+    if (tab === 'dispatch') { switchScreen('dispatch-flow'); return; }
+    if (tab === 'relief') { switchScreen('shift-relief'); return; }
+    if (tab === 'links') { switchScreen('standalone-portals'); return; }
+    let nextTab = SETTINGS_SECTIONS.includes(tab) ? tab : 'controls';
     if (!isSettingsSectionPermittedForCurrentUser(nextTab)) {
       const fallback = getFirstPermittedSettingsSection();
       if (!fallback) {
@@ -16728,12 +16974,20 @@
             const st = String(ctx.asgMap[String(m.id)]?.confirmation_status || '').toLowerCase();
             return st === 'confirmed' && onBehalfIdSet.has(Number(m.id));
           }).length;
+          const canSendWaTech = Boolean(canManageTechConfirmHere || isCurrentUserAdmin() || isCurrentUserEventCommand());
           const badgesHtml = techMembersList.length
             ? techMembersList.map((m) => {
-              const viaTl = onBehalfIdSet.has(Number(m.id)) && String(ctx.asgMap[String(m.id)]?.confirmation_status || '').toLowerCase() === 'confirmed';
-              return `<span class="df-crew-pill"${viaTl ? ' title="Confirmed by Technical Lead on technician\'s behalf"' : ''}>${ctx.formatMemberBadge(m)}${viaTl ? '<span class="df-via-tl-tag">TL</span>' : ''}</span>`;
+              const uid = Number(m.id);
+              const viaTl = onBehalfIdSet.has(uid) && String(ctx.asgMap[String(uid)]?.confirmation_status || '').toLowerCase() === 'confirmed';
+              const waBtnHtml = canSendWaTech
+                ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(m.full_name || m.username || 'technician')}">💬</button>`
+                : '';
+              return `<span class="df-crew-pill"${viaTl ? ' title="Confirmed by Technical Lead on technician\'s behalf"' : ''}>${ctx.formatMemberBadge(m)}${viaTl ? '<span class="df-via-tl-tag">TL</span>' : ''}${waBtnHtml}</span>`;
             }).join('')
             : '<span style="color:var(--text-muted);font-size:11.5px;">Confirmed via Department Lead readiness note.</span>';
+          const waTechBroadcastBtnHtml = (canSendWaTech && techMembersList.length > 0)
+            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="tech" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Technical Crew call sheet for WhatsApp group">📋 Copy WhatsApp Broadcast</button>`
+            : '';
 
           if (canManageTechConfirmHere) {
             const onBehalfByName = String(rosterMeta.tech_confirmed_on_behalf_by_name || ctx.tlName || 'Technical Lead').trim();
@@ -16782,6 +17036,7 @@
                             <small>${escapeHtml(deptLbl)}${isConf ? (onBehalfIdSet.has(uid) ? ' · Confirmed by TL' : ' · Self-confirmed') : (isDec ? ' · Declined' : ' · Pending')}</small>
                           </span>
                           ${statusPill}
+                          <button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="tech" title="Send 1-tap WhatsApp link to ${escapeHtml(m.full_name || 'technician')}">💬</button>
                         </label>
                       `;
                     }).join('')}
@@ -16814,8 +17069,11 @@
             workspaceBodyHtml = `
               <div class="df-command-extras">
                 ${activeEvDisabledBanner}
-                <div style="font-size:11.5px;color:var(--text-secondary);">
-                  Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}${confirmedOnBehalfCount > 0 ? ` · <span>${confirmedOnBehalfCount} via Tech Lead</span>` : ''}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div style="font-size:11.5px;color:var(--text-secondary);">
+                    Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}${confirmedOnBehalfCount > 0 ? ` · <span>${confirmedOnBehalfCount} via Tech Lead</span>` : ''}
+                  </div>
+                  ${waTechBroadcastBtnHtml}
                 </div>
                 <div class="df-tech-confirm-box" data-event-id="${escapeHtml(evId)}" data-persisted-mode="${escapeHtml(persistedTechMode)}">
                   <div class="df-tech-mode-bar" role="tablist" aria-label="Technician confirmation mode">
@@ -16836,8 +17094,11 @@
             workspaceBodyHtml = `
               <div class="df-command-extras">
                 ${activeEvDisabledBanner}
-                <div style="font-size:11.5px;color:var(--text-secondary);">
-                  Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div style="font-size:11.5px;color:var(--text-secondary);">
+                    Technical Confirmations: <strong>${tsMetrics.techConfirmedCount || 0}/${tsMetrics.techTotal || 0}</strong>${tsMetrics.techDeclinedCount > 0 ? ` · <span style="color:#dc2626;font-weight:700;">${tsMetrics.techDeclinedCount} Declined</span>` : ''}
+                  </div>
+                  ${waTechBroadcastBtnHtml}
                 </div>
                 <div class="df-crew-pill-wrap">${badgesHtml}</div>
               </div>
@@ -16891,11 +17152,17 @@
             ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Only <strong>${supportPool.length}</strong> eligible Support Staff exist in Users &amp; Roles (requested target: <strong>${supReqNeed}</strong>). Select the staff to deploy and click <strong>Confirm Deployed Support Staff</strong> to confirm Tier 4.</div>`
             : '';
           const confirmBtnDefaultLabel = isTier4Confirmed ? '✓ Update Deployed Support Staff' : '✓ Confirm Deployed Support Staff';
+          const waSupBroadcastBtnHtml = deployedSupportIdSet.size > 0
+            ? `<button type="button" class="btn btn-secondary-32-sm wa-broadcast-btn js-wa-broadcast-btn" data-event-id="${escapeHtml(evId)}" data-track="support" style="height:26px;font-size:11px;padding:0 9px;" title="Copy Support Staff deployment sheet for WhatsApp group">📋 Copy WhatsApp Broadcast</button>`
+            : '';
           workspaceBodyHtml = `
             <div class="df-command-extras">
               ${activeEvDisabledBanner}
-              <div style="font-size:11.5px;color:var(--text-secondary);">
-                Requested by <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Security Manager: <strong>${escapeHtml(ctx.smName)}</strong> · Confirmed: <strong>${tsMetrics.supportConfirmedCount || 0}${supReqNeed > 0 ? `/${supReqNeed}` : `/${tsMetrics.supportTotal || 0}`}</strong>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="font-size:11.5px;color:var(--text-secondary);">
+                  Requested by <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Security Manager: <strong>${escapeHtml(ctx.smName)}</strong> · Confirmed: <strong>${tsMetrics.supportConfirmedCount || 0}${supReqNeed > 0 ? `/${supReqNeed}` : `/${tsMetrics.supportTotal || 0}`}</strong>
+                </div>
+                ${waSupBroadcastBtnHtml}
               </div>
               ${supNotes ? `<div class="df-brief-callout"><strong>Support / Security Brief:</strong> ${escapeHtml(supNotes)}</div>` : ''}
               ${confirmedBannerHtml}
@@ -16922,6 +17189,7 @@
                           <small>${escapeHtml(sp.role_display || sp.role || 'Support Staff')}${sp.department ? ` · ${escapeHtml(sp.department)}` : ''}</small>
                         </span>
                         ${asgSt === 'confirmed' ? '<span class="assign-status-pill confirmed">✓</span>' : ''}
+                        ${isChecked ? `<button type="button" class="wa-dispatch-btn js-wa-member-btn" data-event-id="${escapeHtml(evId)}" data-user-id="${uid}" data-track="support" title="Send 1-tap WhatsApp confirmation link to ${escapeHtml(sp.full_name)}">💬</button>` : ''}
                       </label>
                     `;
           }).join('') : '<div style="font-size:11.5px;color:var(--text-muted);padding:6px 2px;">No eligible Support Staff / Security / Driver users found. Add staff in Users &amp; Roles first.</div>'}
@@ -18631,12 +18899,17 @@
   }
 
   function renderSettingsScreen() {
-    let activeTab = SETTINGS_SECTIONS.includes(state.settingsTab) ? state.settingsTab : 'flow';
+    let activeTab = SETTINGS_SECTIONS.includes(state.settingsTab) ? state.settingsTab : 'controls';
     if (!isSettingsSectionPermittedForCurrentUser(activeTab)) {
       activeTab = getFirstPermittedSettingsSection() || activeTab;
       state.settingsTab = activeTab;
     }
     const anyPermitted = SETTINGS_SECTIONS.some((k) => isSettingsSectionPermittedForCurrentUser(k));
+    // Keep legacy hidden panes closed
+    ['relief', 'dispatch', 'links'].forEach((legacyKey) => {
+      const lp = document.getElementById(`settings-pane-${legacyKey}`);
+      if (lp) lp.style.display = 'none';
+    });
     SETTINGS_SECTIONS.forEach((key) => {
       const permitted = isSettingsSectionPermittedForCurrentUser(key);
       const isAct = anyPermitted && permitted && activeTab === key;
@@ -18669,12 +18942,11 @@
       subEl.classList.toggle('active', subEl.getAttribute('data-settings-section') === activeTab);
     });
 
-    if (activeTab === 'relief') renderSettingsReliefSection();
-    if (activeTab === 'dispatch') renderSettingsDispatchSection();
-    if (activeTab === 'links') renderSettingsLinksSection();
     if (activeTab === 'branding') renderSettingsBrandingSection();
-    if (activeTab === 'accounts') renderSettingsAccountsOfflineSection();
-    if (activeTab === 'pwa') renderSettingsPwaSection();
+    if (activeTab === 'accounts') {
+      renderSettingsAccountsOfflineSection();
+      renderSettingsPwaSection();
+    }
 
     const kpiDb = document.getElementById('settings-kpi-db');
     const kpiRole = document.getElementById('settings-kpi-role');
@@ -18778,10 +19050,17 @@
       const cards = [
         {
           title: 'Navigation Menu CRUD',
-          desc: 'Enable, disable, reorder, or create Main Navigation and Checkpoint Controls sidebar items.',
+          desc: 'Enable, disable, reorder, or create sidebar hub items and role visibility.',
           actionLabel: 'Manage Navigation',
           screen: 'users',
           subTab: 'navigation',
+          visible: isAdmin,
+        },
+        {
+          title: 'Dashboard Widgets Manager',
+          desc: 'Configure which Overview KPI cards, Dispatch Board, Timeline, and Roster widgets appear per role.',
+          actionLabel: 'Customize Widgets',
+          actionType: 'open-overview-widgets',
           visible: isAdmin,
         },
         {
@@ -21937,6 +22216,7 @@
             applyBootstrapPayload(data, true);
             renderAll();
             showToast(data.message || `Event "${titleVal}" saved (${durCheck.label}).`, 'success');
+            switchScreen('dispatch-flow');
           } else {
             showToast((data && data.error) || 'Failed to save event.', 'error');
           }
@@ -22405,6 +22685,11 @@
           renderSettingsScreen();
           return;
         }
+        if (act === 'open-overview-widgets') {
+          state.usersViewMode = 'overview-widgets';
+          switchScreen('users');
+          return;
+        }
         const scr = btn.getAttribute('data-shortcut-screen');
         const subTab = btn.getAttribute('data-shortcut-subtab');
         if (scr === 'users' && subTab) {
@@ -22413,6 +22698,48 @@
         if (scr) switchScreen(scr);
       });
     }
+
+    // Unified Hub Subnav, Admin Dashboard Collapsible Sections & 1-Click WhatsApp Dispatch (Delegated)
+    document.addEventListener('click', (e) => {
+      const waMemberBtn = e.target.closest('.js-wa-member-btn[data-event-id][data-user-id]');
+      if (waMemberBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const evId = waMemberBtn.getAttribute('data-event-id') || '';
+        const uid = Number(waMemberBtn.getAttribute('data-user-id') || 0);
+        const track = waMemberBtn.getAttribute('data-track') || 'all';
+        handleWhatsAppMemberDispatchClick(evId, uid, track, waMemberBtn);
+        return;
+      }
+      const waBroadcastBtn = e.target.closest('.js-wa-broadcast-btn[data-event-id]');
+      if (waBroadcastBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const evId = waBroadcastBtn.getAttribute('data-event-id') || '';
+        const track = waBroadcastBtn.getAttribute('data-track') || 'all';
+        handleWhatsAppBroadcastCopyClick(evId, track, waBroadcastBtn);
+        return;
+      }
+      const hubBtn = e.target.closest('.js-hub-nav-btn[data-hub-screen]');
+      if (hubBtn) {
+        const targetScreen = hubBtn.getAttribute('data-hub-screen');
+        if (targetScreen) {
+          switchScreen(targetScreen);
+        }
+        return;
+      }
+      const collapseBtn = e.target.closest('.js-overview-collapse-toggle[data-collapse-key]');
+      if (collapseBtn) {
+        const key = collapseBtn.getAttribute('data-collapse-key') || '';
+        if (!key) return;
+        const map = getOverviewCollapsedMap();
+        map[key] = !map[key];
+        try {
+          localStorage.setItem('ability_overview_collapsed_sections', JSON.stringify(map));
+        } catch (_) {}
+        applyOverviewCollapsibleState();
+      }
+    });
 
     // Notifications Button & Activity Alerts Dropdown
     const notifBtn = document.getElementById('topbar-notif-btn');
@@ -24017,6 +24344,8 @@
         state.vsSearch = e.target.value;
         state.vsPage = 1;
         renderVenueSecurityPage();
+    renderUnifiedHubBars();
+    applyOverviewCollapsibleState();
       });
     }
 
@@ -24213,6 +24542,12 @@
       if (rmEl) rmEl.value = '1';
       resetDropzone('venue');
       showToast('Event cover image marked for removal when you save.', 'warning');
+    });
+    document.getElementById('venue-crud-wa-broadcast-btn')?.addEventListener('click', async (e) => {
+      const evId = document.getElementById('venue-crud-id')?.value.trim() || '';
+      if (!evId) return;
+      const track = isCurrentUserSecurityManager() && !isCurrentUserAdmin() ? 'support' : 'all';
+      await handleWhatsAppBroadcastCopyClick(evId, track, e.currentTarget);
     });
     document.getElementById('venue-crud-disable-btn')?.addEventListener('click', async () => {
       const evId = document.getElementById('venue-crud-id')?.value.trim() || '';
