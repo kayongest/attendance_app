@@ -8822,8 +8822,6 @@
       renderWarehousesGrid();
     } else if (safeTab === 'venues') {
       renderVenueSecurityPage();
-    renderUnifiedHubBars();
-    applyOverviewCollapsibleState();
     } else {
       renderCheckpointsDirectory();
     }
@@ -12957,7 +12955,6 @@
       }
     }
     applyOverviewCollapsibleState();
-    }
   }
 
   function renderOverviewWidgetsManagerScreen() {
@@ -13400,8 +13397,6 @@
       onPageChange: (p) => {
         state.vsPage = p;
         renderVenueSecurityPage();
-    renderUnifiedHubBars();
-    applyOverviewCollapsibleState();
       },
     });
 
@@ -14340,8 +14335,6 @@
       state.selectedDispatchTier = 'tier2_tech_lead';
       state.dispatchTierUserPinned = true;
       renderVenueSecurityPage();
-    renderUnifiedHubBars();
-    applyOverviewCollapsibleState();
       renderDispatchViews();
       showToast(data.message || 'Dispatch request approved by Technical Lead.', 'success');
       return data;
@@ -14372,8 +14365,6 @@
       state.selectedDispatchTier = 'tier4_support';
       state.dispatchTierUserPinned = true;
       renderVenueSecurityPage();
-    renderUnifiedHubBars();
-    applyOverviewCollapsibleState();
       renderDispatchViews();
       showToast(data.message || 'Tier 4 support request approved by Security Manager.', 'success');
       return data;
@@ -24344,8 +24335,6 @@
         state.vsSearch = e.target.value;
         state.vsPage = 1;
         renderVenueSecurityPage();
-    renderUnifiedHubBars();
-    applyOverviewCollapsibleState();
       });
     }
 
