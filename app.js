@@ -1914,7 +1914,7 @@
 
   function getParentHubTarget(screenKey) {
     const k = String(screenKey || 'overview');
-    if (isCurrentUserTechLeadOnly() && (k === 'calltime' || k === 'standalone-portals')) {
+    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly()) && (k === 'calltime' || k === 'standalone-portals')) {
       return 'dispatch-flow';
     }
     return HUB_CHILD_PARENT_MAP[k] || k;
@@ -1924,6 +1924,8 @@
     const active = state.activeScreen || 'overview';
     const isTech = isCurrentUserTechnician();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
+    const isPmOnly = isCurrentUserPmCommandOnly();
+    const isEventScopedHubRole = isTechLeadOnly || isPmOnly;
     const canUsers = isScreenPermittedForCurrentUser('users');
     const canAttendees = isScreenPermittedForCurrentUser('attendees');
     const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
@@ -1939,7 +1941,7 @@
     const srCount = Number(state.pendingShiftRequestCount || 0);
     const activeCallTime = String(state.activeCheckpoint?.call_time || '08:00').slice(0, 5);
     const visibleVenueCount = getVisibleEventsList().length;
-    const portalCount = isTechLeadOnly ? visibleVenueCount : ((state.standalonePortals || []).length + visibleVenueCount);
+    const portalCount = isEventScopedHubRole ? visibleVenueCount : ((state.standalonePortals || []).length + visibleVenueCount);
 
     const buildBtn = (screen, label, opts = {}) => {
       const isAct = active === screen;
@@ -1955,7 +1957,7 @@
 
     document.querySelectorAll('.js-hub-subnav-mount').forEach((mount) => {
       let hub = mount.getAttribute('data-hub') || '';
-      if (isTechLeadOnly && hub === 'gates-terminals') {
+      if (isEventScopedHubRole && hub === 'gates-terminals') {
         hub = 'events-dispatch';
       }
       let tabsHtml = '';
@@ -1964,12 +1966,12 @@
 
       if (hub === 'events-dispatch') {
         if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow'); tabCount++; }
-        if (canEvents) { tabsHtml += buildBtn('events', isTechLeadOnly ? 'My Event Venues' : 'Events & Venues'); tabCount++; }
-        if (isTechLeadOnly && canPortals) {
+        if (canEvents) { tabsHtml += buildBtn('events', isEventScopedHubRole ? 'My Event Venues' : 'Events & Venues'); tabCount++; }
+        if (isEventScopedHubRole && canPortals) {
           tabsHtml += buildBtn('standalone-portals', 'Venue Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
           tabCount++;
         }
-        if (isTechLeadOnly && canCalltime) {
+        if (isEventScopedHubRole && canCalltime) {
           actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
           tabCount++;
         }
@@ -3579,6 +3581,83 @@
           </div>
         `;
       }
+    } else if (isPmCommand) {
+      const needsReqs = entries.filter((x) => {
+        if (x.isDisabled) return false;
+        const reqs = x.ev?.requirements || {};
+        const branches = reqs.branches || {};
+        const totalTargets = Object.values(branches).reduce((s, v) => s + Number(v || 0), 0);
+        const hasTl = x.ev?.tech_lead && !isPlaceholderLeadershipValue(x.ev.tech_lead);
+        return !hasTl || totalTargets === 0;
+      });
+      const awaitingLeadApproval = entries.filter((x) => {
+        if (x.isDisabled) return false;
+        const ts = x.ctx?.tierStates || {};
+        return !ts.tier2_tech_lead?.approved || (ts.metrics?.hasAnySupportScope && !ts.tier4_support?.approved);
+      });
+      const staffingPending = entries.filter((x) => !x.isDisabled && x.boardColumn === 'pending' && !awaitingLeadApproval.includes(x) && !needsReqs.includes(x));
+      const firstNeedsReq = needsReqs[0];
+      const firstWaiting = awaitingLeadApproval[0] || staffingPending[0];
+
+      if (entries.length === 0) {
+        roleActionBannerHtml = `
+          <div class="role-action-banner">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('calendar-days-15')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">Event Command Center</div>
+                <div class="role-action-sub">Create your first event to assign a Technical Lead, set 6-department crew targets, and request Support Staff.</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              <button type="button" class="btn btn-primary-32 js-od-create-ev-btn">+ Create New Event</button>
+            </div>
+          </div>
+        `;
+      } else if (needsReqs.length > 0 || awaitingLeadApproval.length > 0 || staffingPending.length > 0) {
+        const chips = [];
+        if (needsReqs.length > 0) {
+          chips.push(`<span class="role-action-chip is-warn"><strong>${needsReqs.length}</strong> Event${needsReqs.length === 1 ? '' : 's'} need 6-dept targets</span>`);
+        }
+        if (awaitingLeadApproval.length > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${awaitingLeadApproval.length}</strong> Awaiting Tech Lead / Security Mgr approval</span>`);
+        }
+        if (staffingPending.length > 0) {
+          chips.push(`<span class="role-action-chip is-info"><strong>${staffingPending.length}</strong> Crew confirmations in progress</span>`);
+        }
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-pm-command">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('send-15')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">Event Command · Active Pipeline</div>
+                <div class="role-action-chips">${chips.join('')}</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              ${firstNeedsReq ? `<button type="button" class="btn btn-primary-32 js-od-open-btn" data-event-id="${escapeHtml(firstNeedsReq.evId)}" data-tier-key="tier1_command">Send 6-Dept Targets →</button>` : ''}
+              ${firstWaiting ? `<button type="button" class="btn btn-secondary-32-sm js-od-open-btn" data-event-id="${escapeHtml(firstWaiting.evId)}" data-tier-key="${escapeHtml(firstWaiting.targetTier || 'tier1_command')}">Track Readiness →</button>` : ''}
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="rollcall">${svgIconHtml('metric-users', 'width:12px;height:12px;')}<span>Live Roll-Call</span></button>
+            </div>
+          </div>
+        `;
+      } else {
+        roleActionBannerHtml = `
+          <div class="role-action-banner is-all-clear">
+            <div class="role-action-banner-left">
+              <span class="role-action-icon">${svgIconHtml('circle-check-13')}</span>
+              <div class="role-action-copy">
+                <div class="role-action-title">All Events Ready &amp; On Track</div>
+                <div class="role-action-sub">All ${entries.length} managed event${entries.length === 1 ? '' : 's'} have Technical &amp; Support tracks confirmed.</div>
+              </div>
+            </div>
+            <div class="role-action-buttons">
+              <button type="button" class="btn btn-primary-32 js-od-create-ev-btn">+ Create New Event</button>
+              <button type="button" class="btn btn-secondary-32-sm js-hub-nav-btn" data-hub-screen="rollcall">${svgIconHtml('metric-users', 'width:12px;height:12px;')}<span>Live Roll-Call</span></button>
+            </div>
+          </div>
+        `;
+      }
     }
 
     card.style.display = '';
@@ -4978,6 +5057,12 @@
     return role === 'stock_controller';
   }
 
+  function isCurrentUserPmCommandOnly() {
+    if (!state.currentUser || isCurrentUserAdmin()) return false;
+    const role = (state.currentUser.role || '').toLowerCase();
+    return role === 'project_manager' || role === 'event_coordinator';
+  }
+
   function isCurrentUserTechnician() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
@@ -4997,7 +5082,9 @@
     }
     const rawRole = (state.currentUser?.role || '').toLowerCase();
     const isAdmin = isCurrentUserAdmin();
-    const isManager = (rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator') && !isAdmin;
+    const isOpsManager = (rawRole === 'manager') && !isAdmin;
+    const isPmOnly = (rawRole === 'project_manager' || rawRole === 'event_coordinator') && !isAdmin;
+    const isManager = isOpsManager || isPmOnly;
     const isTech = (rawRole === 'tech_lead' || rawRole === 'technical_lead') && !isAdmin;
     const isSecMgr = (rawRole === 'security_manager') && !isAdmin;
     const isStockMgr = (rawRole === 'stock_manager') && !isAdmin;
@@ -5006,7 +5093,7 @@
     // Absorbed hub child routes use direct role permissions (their legacy sidebar rows are disabled in 6-item nav)
     const hubChildRoleCheck = () => {
       if (normalizedKey === 'users') {
-        return isManager || isTech;
+        return isOpsManager || isTech;
       }
       if (normalizedKey === 'attendees') {
         return true;
@@ -5017,14 +5104,14 @@
       if (normalizedKey === 'create-event') {
         return isManager;
       }
-      if (normalizedKey === 'terminals' && isTech) {
-        return false; // Tech Leads use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
+      if (normalizedKey === 'terminals' && (isTech || isPmOnly)) {
+        return false; // Tech Leads & PMs use Venue Portals & Call Time inside Events & Dispatch (no PIN-locked kiosk)
       }
       if (normalizedKey === 'standalone-portals') {
         return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
       }
       if (normalizedKey === 'shift-relief') {
-        return isManager || isStockMgr || isStockCtrl;
+        return isOpsManager || isStockMgr || isStockCtrl;
       }
       if (normalizedKey === 'calltime') {
         return isManager || isTech || isSecMgr || isStockMgr;
@@ -5048,7 +5135,10 @@
       }
     }
 
-    if (isManager) {
+    if (isPmOnly) {
+      return ['overview', 'events', 'create-event', 'dispatch-flow', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+    }
+    if (isOpsManager) {
       return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
     }
     if (isStockCtrl) {
@@ -8879,14 +8969,16 @@
 
   function switchEventsHubTab(tab = 'directory') {
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
+    const isPmOnly = isCurrentUserPmCommandOnly();
+    const isVenueFocusedRole = isTechLeadOnly || isPmOnly;
     const canSeeVenuesHub = isCurrentUserAdmin() || canCurrentUserAssignEvents() || isCurrentUserSecurityManager();
-    const canSeeWhHub = !isTechLeadOnly && (isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController());
-    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isTechLeadOnly ? 'venues' : 'directory');
-    if (isTechLeadOnly && safeTab === 'directory' && !state.tlEventsTabExplicit) {
+    const canSeeWhHub = !isVenueFocusedRole && (isCurrentUserAdmin() || canCurrentUserManageWarehouses() || isCurrentUserStockController());
+    let safeTab = ['directory', 'warehouses', 'venues'].includes(tab) ? tab : (isVenueFocusedRole ? 'venues' : 'directory');
+    if (isVenueFocusedRole && safeTab === 'directory' && !state.tlEventsTabExplicit) {
       safeTab = 'venues';
     }
     if (safeTab === 'venues' && !canSeeVenuesHub) safeTab = 'directory';
-    if (safeTab === 'warehouses' && !canSeeWhHub) safeTab = isTechLeadOnly ? 'venues' : 'directory';
+    if (safeTab === 'warehouses' && !canSeeWhHub) safeTab = isVenueFocusedRole ? 'venues' : 'directory';
 
     state.eventsHubTab = safeTab;
 
@@ -12367,6 +12459,9 @@
     const navTarget = String(item.nav_target || '').trim();
     if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
       return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
+    }
+    if (isCurrentUserPmCommandOnly() && (navTarget === 'terminals' || navTarget === 'users')) {
+      return false; // PM / Event Coordinator has a clean 3-item Event Command sidebar: Dashboard, Events & Dispatch, Roll-Call
     }
     const allowedRaw = String(item.allowed_roles || 'all').trim().toLowerCase();
     if (!allowedRaw || allowedRaw === 'all') return true;
@@ -19335,7 +19430,7 @@
       pageSpUrlInp.value = resolvePortalAbsoluteUrl('onsite.php');
     }
 
-    if (isCurrentUserTechLeadOnly() && !state.tlPortalsDefaultApplied) {
+    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly()) && !state.tlPortalsDefaultApplied) {
       state.tlPortalsDefaultApplied = true;
       state.portalsTypeFilter = 'event_venue';
       const pfSel = document.getElementById('page-sp-type-filter');
