@@ -24,17 +24,22 @@ header('Expires: 0');
 
 $siteKey = trim((string) ($standaloneGateKey ?? $_GET['site'] ?? ''));
 $whIdParam = (int) ($standaloneGateWhId ?? $_GET['wh_id'] ?? 0);
-if ($siteKey === '' && $whIdParam <= 0) {
+$eventIdParam = trim((string) ($standaloneGateEventId ?? $_GET['event_id'] ?? ''));
+if ($siteKey === '' && $whIdParam <= 0 && $eventIdParam === '') {
     $siteKey = 'kcc';
 }
 
 $whRow = null;
+$evRow = null;
+$isEventGate = ($eventIdParam !== '');
 $portalCfg = null;
 $isAuthorized = false;
 $activeDb = '';
 $dbError = '';
 $brandingHtml = '';
 $defaultBrandingTheme = null;
+$networkCfg = null;
+$activePortalBaseUrl = '';
 
 try {
     require_once __DIR__ . '/db.php';
@@ -44,11 +49,22 @@ try {
     if (!empty($bCfg['default_theme']) && in_array($bCfg['default_theme'], ['dark', 'light'], true)) {
         $defaultBrandingTheme = $bCfg['default_theme'];
     }
-    $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whIdParam);
-    if ($whRow) {
-        $isAuthorized = isStandaloneGateAuthorized($pdo, $whRow);
+    if (function_exists('getNetworkLinksConfig')) {
+        $networkCfg = getNetworkLinksConfig($pdo);
+        $activePortalBaseUrl = resolveActivePortalBaseUrl($pdo, $networkCfg);
     }
-    $portalCfg = resolveStandalonePortalConfig($pdo, $siteKey, $whRow ? (int) $whRow['id'] : $whIdParam);
+    if ($isEventGate) {
+        $evRow = resolveStandaloneEventGate($pdo, $eventIdParam);
+        if ($evRow) {
+            $isAuthorized = isStandaloneEventGateAuthorized($pdo, $evRow);
+        }
+    } else {
+        $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whIdParam);
+        if ($whRow) {
+            $isAuthorized = isStandaloneGateAuthorized($pdo, $whRow);
+        }
+        $portalCfg = resolveStandalonePortalConfig($pdo, $siteKey, $whRow ? (int) $whRow['id'] : $whIdParam);
+    }
 } catch (Throwable $e) {
     $dbError = 'Unable to connect to the attendance database.';
 }
@@ -59,7 +75,7 @@ $gateTitleMap = [
     'kcc'      => 'KCC Gate',
 ];
 
-$normalizedKey = strtolower($siteKey);
+$normalizedKey = $isEventGate ? '' : strtolower($siteKey);
 if ($whRow) {
     $whCode = strtoupper(trim((string) ($whRow['code'] ?? '')));
     if ($whCode === 'NDR-STK' || stripos((string) $whRow['name'], 'ndera') !== false) {
@@ -71,51 +87,69 @@ if ($whRow) {
     }
 }
 
-$rawWhName = $whRow ? trim((string) ($whRow['name'] ?? 'Facility')) : '';
-$fallbackGateLabel = $rawWhName !== ''
-    ? (preg_match('/gate$/i', $rawWhName) ? $rawWhName : ($rawWhName . ' Gate'))
-    : 'Facility Gate';
-$customPortalTitle = $portalCfg ? trim((string) ($portalCfg['title'] ?? '')) : '';
-$gateDisplayLabel = $customPortalTitle !== '' ? $customPortalTitle : ($gateTitleMap[$normalizedKey] ?? $fallbackGateLabel);
-$gateHashtagLabel = '# ' . $gateDisplayLabel;
-$portalBgUrl = $portalCfg ? ($portalCfg['background_image_url'] ?? null) : null;
-$portalOverlayOpacity = $portalCfg ? max(0.15, min(0.95, (float) ($portalCfg['overlay_opacity'] ?? 0.78))) : 0.78;
-$portalPaused = $portalCfg ? ((int) ($portalCfg['is_active'] ?? 1) === 0) : false;
-$portalExpired = ($portalCfg && !empty($portalCfg['expires_at']) && strtotime((string) $portalCfg['expires_at']) < time());
-$portalBestFor = $portalCfg ? trim((string) ($portalCfg['best_for'] ?? '')) : '';
-$portalPermsSummary = $portalCfg ? trim((string) ($portalCfg['permissions_summary'] ?? '')) : '';
-$portalAllowScan = $portalCfg ? ((int) ($portalCfg['allow_scan'] ?? 1) === 1) : true;
-$gateIdResolved = $whRow ? (int) $whRow['id'] : $whIdParam;
-$gateCodeResolved = $whRow ? (string) ($whRow['code'] ?? 'STK') : '';
-$gateLocationResolved = $whRow ? (string) ($whRow['location'] ?? 'Kigali') : '';
-$gateHoursResolved = $whRow
-    ? (substr((string) ($whRow['open_time'] ?? '08:00:00'), 0, 5) . ' – ' . substr((string) ($whRow['close_time'] ?? '18:00:00'), 0, 5))
-    : '08:00 – 18:00';
-$gatePinConfigured = $whRow ? (resolveWarehouseTerminalPin($whRow) !== '') : false;
+$gateEntityFound = $isEventGate ? ($evRow !== null) : ($whRow !== null);
+if ($isEventGate && $evRow) {
+    $gateDisplayLabel = trim((string) ($evRow['title'] ?? 'Event Venue'));
+    $gateHashtagLabel = '# ' . $gateDisplayLabel . ' · Event Venue Gate';
+    $portalBgUrl = resolvePortalBackgroundUrl($evRow['event_image'] ?? ($evRow['image'] ?? ''));
+    $portalOverlayOpacity = 0.78;
+    $portalPaused = false;
+    $portalExpired = false;
+    $portalBestFor = 'Dedicated event-day venue check-in terminal.';
+    $portalPermsSummary = 'Scoped to ' . $gateDisplayLabel . ' event venue roster & badges.';
+    $portalAllowScan = true;
+    $gateIdResolved = is_numeric((string) $evRow['id']) ? (int) $evRow['id'] : crc32((string) $evRow['id']);
+    $gateEventIdResolved = (string) $evRow['id'];
+    $gateCodeResolved = 'EVT-' . $gateEventIdResolved;
+    $gateLocationResolved = (string) ($evRow['location'] ?? 'Kigali');
+    $evDateStr = trim((string) ($evRow['start_date'] ?: ($evRow['date'] ?? '')));
+    $evCallStr = substr((string) ($evRow['call_time'] ?? '08:00'), 0, 5);
+    $gateHoursResolved = ($evDateStr !== '' ? ($evDateStr . ' · Call ') : 'Call ') . $evCallStr;
+    $gatePinConfigured = (resolveEventTerminalPin($evRow) !== '');
+    $gateEntityName = $gateDisplayLabel;
+} else {
+    $rawWhName = $whRow ? trim((string) ($whRow['name'] ?? 'Facility')) : '';
+    $fallbackGateLabel = $rawWhName !== ''
+        ? (preg_match('/gate$/i', $rawWhName) ? $rawWhName : ($rawWhName . ' Gate'))
+        : 'Facility Gate';
+    $customPortalTitle = $portalCfg ? trim((string) ($portalCfg['title'] ?? '')) : '';
+    $gateDisplayLabel = $customPortalTitle !== '' ? $customPortalTitle : ($gateTitleMap[$normalizedKey] ?? $fallbackGateLabel);
+    $gateHashtagLabel = '# ' . $gateDisplayLabel;
+    $portalBgUrl = $portalCfg ? ($portalCfg['background_image_url'] ?? null) : null;
+    $portalOverlayOpacity = $portalCfg ? max(0.15, min(0.95, (float) ($portalCfg['overlay_opacity'] ?? 0.78))) : 0.78;
+    $portalPaused = $portalCfg ? ((int) ($portalCfg['is_active'] ?? 1) === 0) : false;
+    $portalExpired = ($portalCfg && !empty($portalCfg['expires_at']) && strtotime((string) $portalCfg['expires_at']) < time());
+    $portalBestFor = $portalCfg ? trim((string) ($portalCfg['best_for'] ?? '')) : '';
+    $portalPermsSummary = $portalCfg ? trim((string) ($portalCfg['permissions_summary'] ?? '')) : '';
+    $portalAllowScan = $portalCfg ? ((int) ($portalCfg['allow_scan'] ?? 1) === 1) : true;
+    $gateIdResolved = $whRow ? (int) $whRow['id'] : $whIdParam;
+    $gateEventIdResolved = '';
+    $gateCodeResolved = $whRow ? (string) ($whRow['code'] ?? 'STK') : '';
+    $gateLocationResolved = $whRow ? (string) ($whRow['location'] ?? 'Kigali') : '';
+    $gateHoursResolved = $whRow
+        ? (substr((string) ($whRow['open_time'] ?? '08:00:00'), 0, 5) . ' – ' . substr((string) ($whRow['close_time'] ?? '18:00:00'), 0, 5))
+        : '08:00 – 18:00';
+    $gatePinConfigured = $whRow ? (resolveWarehouseTerminalPin($whRow) !== '') : false;
+    $gateEntityName = $whRow ? (string) ($whRow['name'] ?? $gateDisplayLabel) : $gateDisplayLabel;
+}
 
 $initialTheme = $defaultBrandingTheme ?: 'light';
 if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['dark', 'light'], true)) {
     $initialTheme = $_COOKIE['ability_theme'];
 }
 
-// Resolve LAN-reachable origin so Venue QR codes scanned by phones on the same Wi-Fi work
-// even when the kiosk browser itself is opened on localhost / 127.0.0.1.
-$reqScheme = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
-$reqHostRaw = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-$reqHostOnly = strtolower((string) preg_replace('/:\d+$/', '', $reqHostRaw));
-$reqPortSuffix = preg_match('/:(\d+)$/', $reqHostRaw, $pm) ? (':' . $pm[1]) : '';
-$lanQrOrigin = $reqScheme . '://' . $reqHostRaw;
-if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
-    $detectedLanIp = '';
-    $candidates = @gethostbynamel((string) @gethostname()) ?: [];
-    foreach ($candidates as $ip) {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($ip, '127.') !== 0 && strpos($ip, '169.254.') !== 0) {
-            $detectedLanIp = $ip;
-            break;
-        }
-    }
-    if ($detectedLanIp !== '') {
-        $lanQrOrigin = $reqScheme . '://' . $detectedLanIp . $reqPortSuffix;
+// Use the globally active portal base URL (Same Wi-Fi LAN or Online Hosted) from links.php / app_settings
+$lanQrBaseUrl = rtrim($activePortalBaseUrl, '/');
+if ($lanQrBaseUrl === '') {
+    $reqScheme = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
+    $reqHostRaw = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $reqHostOnly = strtolower((string) preg_replace('/:\d+$/', '', $reqHostRaw));
+    $reqPortSuffix = preg_match('/:(\d+)$/', $reqHostRaw, $pm) ? (':' . $pm[1]) : '';
+    $dirPath = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? ''))), '/');
+    if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true) && function_exists('detectServerLanIpv4')) {
+        $lanQrBaseUrl = $reqScheme . '://' . detectServerLanIpv4() . $reqPortSuffix . $dirPath;
+    } else {
+        $lanQrBaseUrl = $reqScheme . '://' . $reqHostRaw . $dirPath;
     }
 }
 ?>
@@ -999,7 +1033,7 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
     </div>
   </header>
 
-  <?php if (!$whRow || $dbError !== '' || !empty($portalPaused) || !empty($portalExpired)): ?>
+  <?php if (!$gateEntityFound || $dbError !== '' || !empty($portalPaused) || !empty($portalExpired)): ?>
     <div class="lock-wrap">
       <div class="lock-card">
         <div class="lock-badge"><?php echo !empty($portalExpired) ? 'Link Expired' : 'Gate Unavailable'; ?></div>
@@ -1019,7 +1053,7 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
       <div class="lock-badge">Location PIN Required</div>
       <h2 class="lock-title">Unlock <?php echo htmlspecialchars($gateDisplayLabel, ENT_QUOTES, 'UTF-8'); ?></h2>
       <p class="lock-desc">
-        Enter the dedicated Station Lock PIN for <strong><?php echo htmlspecialchars((string) $whRow['name'], ENT_QUOTES, 'UTF-8'); ?></strong> to activate gate scanning.
+        Enter the dedicated Station Lock PIN for <strong><?php echo htmlspecialchars($gateEntityName, ENT_QUOTES, 'UTF-8'); ?></strong> to activate gate scanning.
       </p>
 
       <?php if (!$gatePinConfigured): ?>
@@ -1177,9 +1211,12 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
   <script>
     (function () {
       const SITE_KEY = <?php echo json_encode($normalizedKey); ?>;
-      const WH_ID = <?php echo json_encode($gateIdResolved); ?>;
+      const WH_ID = <?php echo json_encode($isEventGate ? 0 : $gateIdResolved); ?>;
+      const EVENT_ID = <?php echo json_encode($gateEventIdResolved); ?>;
+      const CP_TYPE = <?php echo json_encode($isEventGate ? 'event_venue' : 'stock_warehouse'); ?>;
+      const CP_ID_NUM = <?php echo json_encode($gateIdResolved); ?>;
       const GATE_LABEL = <?php echo json_encode($gateDisplayLabel); ?>;
-      const LAN_QR_ORIGIN = <?php echo json_encode($lanQrOrigin); ?>;
+      const ACTIVE_QR_BASE_URL = <?php echo json_encode($lanQrBaseUrl); ?>;
       const PAGE_SIZE = 5;
 
       let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -1406,6 +1443,7 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
           body: JSON.stringify(Object.assign({
             site_key: SITE_KEY,
             wh_id: WH_ID,
+            event_id: EVENT_ID,
             csrf_token: csrfToken,
           }, payload || {})),
         });
@@ -1527,7 +1565,9 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
         if (!isAuthorized) return;
         await syncQueuedGateScans();
         try {
-          const url = 'api.php?action=standalone_gate_feed&site_key=' + encodeURIComponent(SITE_KEY) + '&wh_id=' + encodeURIComponent(String(WH_ID));
+          const url = EVENT_ID
+            ? ('api.php?action=standalone_gate_feed&event_id=' + encodeURIComponent(EVENT_ID))
+            : ('api.php?action=standalone_gate_feed&site_key=' + encodeURIComponent(SITE_KEY) + '&wh_id=' + encodeURIComponent(String(WH_ID)));
           const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
           const data = await res.json().catch(() => null);
           if (res.status === 401 || (data && data.authorized === false)) {
@@ -1556,8 +1596,8 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
 
       function isOnSiteHere(member) {
         return member.daily_state === 'checked_in'
-          && member.last_checkpoint_type === 'stock_warehouse'
-          && Number(member.last_checkpoint_id) === Number(WH_ID);
+          && member.last_checkpoint_type === CP_TYPE
+          && Number(member.last_checkpoint_id) === Number(CP_ID_NUM);
       }
 
       function getFilteredCrew() {
@@ -1756,8 +1796,8 @@ if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
             return;
           }
           if (data.csrf_token) csrfToken = data.csrf_token;
-          const relResolved = new URL(data.checkin_url, window.location.href);
-          const targetUrl = (LAN_QR_ORIGIN ? (LAN_QR_ORIGIN + relResolved.pathname + relResolved.search) : relResolved.href);
+          const cleanCheckinRel = String(data.checkin_url || '').replace(/^\/+/, '');
+          const targetUrl = ACTIVE_QR_BASE_URL ? (ACTIVE_QR_BASE_URL.replace(/\/+$/, '') + '/' + cleanCheckinRel) : new URL(data.checkin_url, window.location.href).href;
           if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
             box.innerHTML = window.AbilityQRCode.toSvg(targetUrl, 132);
           } else {

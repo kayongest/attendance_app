@@ -1146,6 +1146,192 @@ function isStandaloneGateAuthorized(PDO $pdo, array $whRow): bool
     return hash_equals(sha1($expectedPin), (string) $map[$wid]);
 }
 
+function resolveEventTerminalPin(array $evRow): string
+{
+    return trim((string) ($evRow['terminal_pin'] ?? ''));
+}
+
+function resolveStandaloneEventGate(PDO $pdo, string $eventId = ''): ?array
+{
+    $eid = trim($eventId);
+    if ($eid === '') {
+        return null;
+    }
+    try {
+        $st = $pdo->prepare("SELECT * FROM `events` WHERE (`id` = ? OR CAST(CRC32(`id`) AS CHAR) = ?) AND (`is_active` IS NULL OR `is_active` = 1) LIMIT 1");
+        $st->execute([$eid, $eid]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function isStandaloneEventGateAuthorized(PDO $pdo, array $evRow): bool
+{
+    $eid = trim((string) ($evRow['id'] ?? ''));
+    if ($eid === '') {
+        return false;
+    }
+    $expectedPin = resolveEventTerminalPin($evRow);
+    if ($expectedPin === '') {
+        return false;
+    }
+    $map = $_SESSION['standalone_event_gate_auth'] ?? [];
+    if (!is_array($map) || empty($map[$eid])) {
+        return false;
+    }
+    return hash_equals(sha1($expectedPin), (string) $map[$eid]);
+}
+
+function detectServerLanIpv4(): string
+{
+    $candidates = @gethostbynamel((string) @gethostname()) ?: [];
+    foreach ($candidates as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($ip, '127.') !== 0 && strpos($ip, '169.254.') !== 0) {
+            return $ip;
+        }
+    }
+    $serverAddr = trim((string) ($_SERVER['SERVER_ADDR'] ?? ''));
+    if (filter_var($serverAddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($serverAddr, '127.') !== 0) {
+        return $serverAddr;
+    }
+    return '127.0.0.1';
+}
+
+function detectAppBasePath(): string
+{
+    if (PHP_SAPI === 'cli') {
+        return '/attendance_app';
+    }
+    $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $dir = rtrim(dirname($scriptName), '/');
+    if ($dir === '' || $dir === '.' || $dir === '\\' || strpos($dir, ':') !== false) {
+        return '';
+    }
+    return $dir[0] === '/' ? $dir : ('/' . $dir);
+}
+
+function getDefaultNetworkLinksConfig(): array
+{
+    $reqScheme = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
+    $reqHostRaw = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $reqHostOnly = strtolower((string) preg_replace('/:\d+$/', '', $reqHostRaw));
+    $isLocalReq = ($reqHostOnly === '' || in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true) || preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $reqHostOnly));
+    $detectedLan = detectServerLanIpv4();
+    $basePath = detectAppBasePath();
+
+    return [
+        'active_mode' => $isLocalReq ? 'lan' : 'hosted',
+        'lan_scheme' => 'https',
+        'lan_host' => $detectedLan,
+        'lan_base_path' => $basePath !== '' ? $basePath : '/attendance_app',
+        'hosted_base_url' => (!$isLocalReq && $reqHostRaw !== '') ? ($reqScheme . '://' . $reqHostRaw . $basePath) : '',
+        'detected_lan_ip' => $detectedLan,
+    ];
+}
+
+function getNetworkLinksConfig(PDO $pdo): array
+{
+    $defaults = getDefaultNetworkLinksConfig();
+    try {
+        $st = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'network_links_config' LIMIT 1");
+        $st->execute();
+        $raw = $st->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec)) {
+                $mode = in_array($dec['active_mode'] ?? '', ['lan', 'hosted'], true) ? (string) $dec['active_mode'] : $defaults['active_mode'];
+                $lanScheme = in_array($dec['lan_scheme'] ?? '', ['http', 'https'], true) ? (string) $dec['lan_scheme'] : $defaults['lan_scheme'];
+                $lanHost = trim((string) ($dec['lan_host'] ?? ''));
+                if ($lanHost === '' || preg_match('/[\s\/\\\\<>]/', $lanHost)) {
+                    $lanHost = $defaults['lan_host'];
+                }
+                $lanPath = trim((string) ($dec['lan_base_path'] ?? $defaults['lan_base_path']));
+                if ($lanPath !== '' && $lanPath[0] !== '/') {
+                    $lanPath = '/' . $lanPath;
+                }
+                $lanPath = rtrim($lanPath, '/');
+                $hostedUrl = rtrim(trim((string) ($dec['hosted_base_url'] ?? $defaults['hosted_base_url'])), '/');
+                if ($hostedUrl !== '' && !preg_match('#^https?://[^\s<>"\']+$#i', $hostedUrl)) {
+                    $hostedUrl = '';
+                }
+                return [
+                    'active_mode' => $mode,
+                    'lan_scheme' => $lanScheme,
+                    'lan_host' => $lanHost,
+                    'lan_base_path' => $lanPath,
+                    'hosted_base_url' => $hostedUrl,
+                    'detected_lan_ip' => $defaults['detected_lan_ip'],
+                    'lan_base_url' => $lanScheme . '://' . $lanHost . $lanPath,
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    $defaults['lan_base_url'] = $defaults['lan_scheme'] . '://' . $defaults['lan_host'] . $defaults['lan_base_path'];
+    return $defaults;
+}
+
+function saveNetworkLinksConfig(PDO $pdo, array $in): array
+{
+    $cur = getNetworkLinksConfig($pdo);
+    $mode = in_array($in['active_mode'] ?? '', ['lan', 'hosted'], true) ? (string) $in['active_mode'] : $cur['active_mode'];
+    $lanScheme = in_array($in['lan_scheme'] ?? '', ['http', 'https'], true) ? (string) $in['lan_scheme'] : $cur['lan_scheme'];
+    $lanHost = array_key_exists('lan_host', $in) ? trim((string) $in['lan_host']) : $cur['lan_host'];
+    $lanHost = preg_replace('#^https?://#i', '', $lanHost);
+    $lanHost = trim((string) preg_replace('/\/.*$/', '', $lanHost));
+    if ($lanHost === '' || preg_match('/[\s<>"]/', $lanHost)) {
+        $lanHost = detectServerLanIpv4();
+    }
+    $lanPath = array_key_exists('lan_base_path', $in) ? trim((string) $in['lan_base_path']) : $cur['lan_base_path'];
+    if ($lanPath !== '' && $lanPath[0] !== '/') {
+        $lanPath = '/' . $lanPath;
+    }
+    $lanPath = rtrim($lanPath, '/');
+    $hostedUrl = array_key_exists('hosted_base_url', $in) ? rtrim(trim((string) $in['hosted_base_url']), '/') : $cur['hosted_base_url'];
+    if ($hostedUrl !== '' && !preg_match('#^https?://#i', $hostedUrl)) {
+        $hostedUrl = 'https://' . ltrim($hostedUrl, '/');
+    }
+    if ($hostedUrl !== '' && !preg_match('#^https?://[^\s<>"\']+$#i', $hostedUrl)) {
+        $hostedUrl = $cur['hosted_base_url'];
+    }
+
+    $next = [
+        'active_mode' => $mode,
+        'lan_scheme' => $lanScheme,
+        'lan_host' => $lanHost,
+        'lan_base_path' => $lanPath,
+        'hosted_base_url' => $hostedUrl,
+    ];
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `app_settings` (
+                `setting_key` VARCHAR(100) PRIMARY KEY,
+                `setting_value` TEXT NOT NULL,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        ");
+        $pdo->prepare("
+            INSERT INTO `app_settings` (`setting_key`, `setting_value`)
+            VALUES ('network_links_config', ?)
+            ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)
+        ")->execute([json_encode($next)]);
+    } catch (Throwable $e) {
+    }
+    return getNetworkLinksConfig($pdo);
+}
+
+function resolveActivePortalBaseUrl(PDO $pdo, ?array $cfg = null): string
+{
+    $c = $cfg ?? getNetworkLinksConfig($pdo);
+    if (($c['active_mode'] ?? 'lan') === 'hosted' && !empty($c['hosted_base_url'])) {
+        return rtrim((string) $c['hosted_base_url'], '/');
+    }
+    $lanUrl = (string) ($c['lan_base_url'] ?? (($c['lan_scheme'] ?? 'https') . '://' . ($c['lan_host'] ?? detectServerLanIpv4()) . ($c['lan_base_path'] ?? '')));
+    return rtrim($lanUrl, '/');
+}
+
 function resolvePortalBackgroundUrl(?string $rawPath): ?string
 {
     $rel = ltrim(str_replace('\\', '/', trim((string) $rawPath)), '/');

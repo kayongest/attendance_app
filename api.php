@@ -2654,6 +2654,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
         case 'activate_login_theme':
         case 'delete_login_theme':
         case 'reset_login_theme_defaults':
+        case 'save_network_links_config':
             if (!$isAdmin) {
                 return ['ok' => false, 'error' => 'Permission denied: This action requires Administrator privileges.'];
             }
@@ -5018,6 +5019,96 @@ function buildStandaloneGateFeedPayload(array $fullPayload, array $whRow): array
     ];
 }
 
+function buildStandaloneEventGateFeedPayload(array $fullPayload, array $evRow): array
+{
+    $rawId = (string) ($evRow['id'] ?? '');
+    $numId = is_numeric($rawId) ? (int) $rawId : crc32($rawId);
+    $gateMeta = null;
+    foreach (($fullPayload['checkpoints']['event_venues'] ?? []) as $ev) {
+        if ((string) ($ev['raw_id'] ?? '') === $rawId || (int) ($ev['id'] ?? 0) === $numId) {
+            $gateMeta = $ev;
+            break;
+        }
+    }
+    if (!$gateMeta) {
+        $gateMeta = [
+            'id' => $numId,
+            'raw_id' => $rawId,
+            'type' => 'event_venue',
+            'name' => (string) ($evRow['title'] ?? 'Event Venue'),
+            'code' => 'EVT-' . $rawId,
+            'location' => (string) ($evRow['location'] ?? 'Kigali'),
+            'call_time' => substr((string) ($evRow['call_time'] ?? '08:00'), 0, 5),
+            'geofence_radius_m' => (int) ($evRow['geofence_radius_m'] ?? 200),
+            'checkin_policy' => (string) ($evRow['checkin_policy'] ?? 'hybrid'),
+            'require_visual_match' => (int) ($evRow['require_visual_match'] ?? 1),
+            'on_site_now' => 0,
+            'checked_in_today' => 0,
+            'denied_today' => 0,
+        ];
+    }
+    unset($gateMeta['terminal_pin']);
+
+    $crew = [];
+    foreach (($fullPayload['crew'] ?? []) as $c) {
+        if ((int) ($c['is_active'] ?? 1) === 0) {
+            continue;
+        }
+        $crew[] = [
+            'id' => (int) ($c['id'] ?? 0),
+            'full_name' => (string) ($c['full_name'] ?? ''),
+            'username' => (string) ($c['username'] ?? ''),
+            'role' => (string) ($c['role'] ?? 'user'),
+            'role_display' => (string) ($c['role_display'] ?? ''),
+            'department' => (string) ($c['department'] ?? ''),
+            'phone' => (string) ($c['phone'] ?? ''),
+            'initials' => (string) ($c['initials'] ?? 'U'),
+            'profile_image_url' => $c['profile_image_url'] ?? null,
+            'badge_code' => (string) ($c['badge_code'] ?? ''),
+            'rfid_uid' => (string) ($c['rfid_uid'] ?? ''),
+            'clearance_code' => (string) ($c['clearance_code'] ?? 'L1'),
+            'clearance_color' => (string) ($c['clearance_color'] ?? '#64748b'),
+            'badge_status' => (string) ($c['badge_status'] ?? 'active'),
+            'stock_authorized' => (bool) ($c['stock_authorized'] ?? false),
+            'checkpoint_authorized' => (bool) ($c['checkpoint_authorized'] ?? false),
+            'checkpoint_auth_reason' => (string) ($c['checkpoint_auth_reason'] ?? ''),
+            'daily_state' => (string) ($c['daily_state'] ?? 'ready'),
+            'check_in_time' => $c['check_in_time'] ?? null,
+            'check_out_time' => $c['check_out_time'] ?? null,
+            'last_checkpoint_type' => $c['last_checkpoint_type'] ?? null,
+            'last_checkpoint_id' => $c['last_checkpoint_id'] ?? null,
+            'last_checkpoint_name' => $c['last_checkpoint_name'] ?? null,
+            'trusted_device_count' => (int) ($c['trusted_device_count'] ?? 0),
+            'punctuality' => (string) ($c['punctuality'] ?? 'READY'),
+        ];
+    }
+
+    $recentLogs = [];
+    foreach (($fullPayload['activityTimeline'] ?? []) as $tl) {
+        if (($tl['checkpoint_type'] ?? '') === 'event_venue' && ((int) ($tl['checkpoint_id'] ?? 0) === $numId || (string) ($tl['checkpoint_id'] ?? '') === $rawId)) {
+            $recentLogs[] = [
+                'id' => (int) ($tl['id'] ?? 0),
+                'full_name' => (string) ($tl['full_name'] ?? ''),
+                'badge_code' => (string) ($tl['badge_code'] ?? ''),
+                'clearance_code' => (string) ($tl['clearance_code'] ?? ''),
+                'action_title' => (string) ($tl['action_title'] ?? ''),
+                'access_status' => (string) ($tl['access_status'] ?? 'granted'),
+                'formatted_time' => (string) ($tl['formatted_time'] ?? ''),
+            ];
+            if (count($recentLogs) >= 8) break;
+        }
+    }
+
+    return [
+        'ok' => true,
+        'authorized' => true,
+        'generated_at' => date('h:i:s A'),
+        'gate' => $gateMeta,
+        'crew' => $crew,
+        'recentLogs' => $recentLogs,
+    ];
+}
+
 try {
     $activeDb = '';
     $pdo = getDbConnection($activeDb);
@@ -5051,6 +5142,7 @@ try {
         'redeem_venue_checkin_qr',
         'get_relief_token_info',
         'redeem_relief_qr',
+        'get_network_links_config',
     ];
     if (!in_array($action, $publicActions, true) && empty($_SESSION['auth_user_id'])) {
         http_response_code(401);
@@ -5095,7 +5187,8 @@ try {
         if (function_exists('getSessionCsrfToken') && (
             !empty($_SESSION['auth_user_id'])
             || !empty($_SESSION['standalone_gate_auth'])
-            || in_array($action, ['bootstrap', 'auth_status', 'standalone_gate_feed', 'standalone_gate_scan', 'issue_venue_checkin_qr', 'get_venue_checkin_info', 'get_relief_token_info'], true)
+            || !empty($_SESSION['standalone_event_gate_auth'])
+            || in_array($action, ['bootstrap', 'auth_status', 'standalone_gate_feed', 'standalone_gate_scan', 'issue_venue_checkin_qr', 'get_venue_checkin_info', 'get_relief_token_info', 'get_network_links_config'], true)
         )) {
             getSessionCsrfToken();
         }
@@ -5237,7 +5330,61 @@ try {
         }
         $siteKey = trim((string) ($_POST['site_key'] ?? $jsonBody['site_key'] ?? $_GET['site_key'] ?? ''));
         $whId = (int) ($_POST['wh_id'] ?? $jsonBody['wh_id'] ?? $_GET['wh_id'] ?? 0);
+        $eventId = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? $_GET['event_id'] ?? ''));
         $pin = trim((string) ($_POST['pin'] ?? $jsonBody['pin'] ?? ''));
+
+        if ($eventId !== '') {
+            $evRow = resolveStandaloneEventGate($pdo, $eventId);
+            if (!$evRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Event venue gate terminal was not found or is inactive.']);
+                exit;
+            }
+            $eid = (string) $evRow['id'];
+            $evTitle = (string) ($evRow['title'] ?? 'Event Venue');
+            $expectedPin = resolveEventTerminalPin($evRow);
+            if ($expectedPin === '') {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => "No Station Lock PIN is configured for {$evTitle}."]);
+                exit;
+            }
+            $clientIp = trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'local'));
+            $rateKey = 'standalone_ev_gate:' . $eid . ':' . sha1(strtolower($clientIp));
+            $rateCheck = checkSecurityRateLimit($pdo, $rateKey, 5, 600);
+            if (!$rateCheck['allowed']) {
+                http_response_code(429);
+                echo json_encode(['ok' => false, 'error' => "Too many failed PIN attempts. Wait {$rateCheck['retry_after']}s and try again."]);
+                exit;
+            }
+            if ($pin === '') {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Enter the Event Venue PIN to unlock.']);
+                exit;
+            }
+            if (!verifyTerminalPinSecret($pin, $expectedPin)) {
+                recordFailedRateLimit($pdo, $rateKey, 5, 600, 60);
+                http_response_code(401);
+                echo json_encode(['ok' => false, 'error' => "Incorrect Gate PIN for {$evTitle}."]);
+                exit;
+            }
+            clearSecurityRateLimit($pdo, $rateKey);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                @session_regenerate_id(true);
+            }
+            if (!isset($_SESSION['standalone_event_gate_auth']) || !is_array($_SESSION['standalone_event_gate_auth'])) {
+                $_SESSION['standalone_event_gate_auth'] = [];
+            }
+            $_SESSION['standalone_event_gate_auth'][$eid] = sha1($expectedPin);
+
+            echo json_encode([
+                'ok' => true,
+                'authorized' => true,
+                'csrf_token' => getSessionCsrfToken(),
+                'event_id' => $eid,
+                'gate_name' => $evTitle,
+            ]);
+            exit;
+        }
 
         $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whId);
         if (!$whRow) {
@@ -5310,6 +5457,15 @@ try {
     if ($action === 'standalone_gate_lock') {
         $siteKey = trim((string) ($_POST['site_key'] ?? $jsonBody['site_key'] ?? $_GET['site_key'] ?? ''));
         $whId = (int) ($_POST['wh_id'] ?? $jsonBody['wh_id'] ?? $_GET['wh_id'] ?? 0);
+        $eventId = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? $_GET['event_id'] ?? ''));
+        if ($eventId !== '') {
+            $evRow = resolveStandaloneEventGate($pdo, $eventId);
+            if ($evRow && isset($_SESSION['standalone_event_gate_auth']) && is_array($_SESSION['standalone_event_gate_auth'])) {
+                unset($_SESSION['standalone_event_gate_auth'][(string) $evRow['id']]);
+            }
+            echo json_encode(['ok' => true, 'authorized' => false]);
+            exit;
+        }
         $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whId);
         if ($whRow && isset($_SESSION['standalone_gate_auth']) && is_array($_SESSION['standalone_gate_auth'])) {
             unset($_SESSION['standalone_gate_auth'][(int) $whRow['id']]);
@@ -5321,6 +5477,27 @@ try {
     if ($action === 'standalone_gate_feed') {
         $siteKey = trim((string) ($_GET['site_key'] ?? $_POST['site_key'] ?? $jsonBody['site_key'] ?? ''));
         $whId = (int) ($_GET['wh_id'] ?? $_POST['wh_id'] ?? $jsonBody['wh_id'] ?? 0);
+        $eventId = trim((string) ($_GET['event_id'] ?? $_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
+        if ($eventId !== '') {
+            $evRow = resolveStandaloneEventGate($pdo, $eventId);
+            if (!$evRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'authorized' => false, 'error' => 'Event venue location not found.']);
+                exit;
+            }
+            if (!isStandaloneEventGateAuthorized($pdo, $evRow)) {
+                http_response_code(401);
+                echo json_encode(['ok' => false, 'authorized' => false, 'error' => 'Enter Gate PIN to unlock ' . ($evRow['title'] ?? 'Event Venue') . '.']);
+                exit;
+            }
+            $rawId = (string) $evRow['id'];
+            $numId = is_numeric($rawId) ? (int) $rawId : crc32($rawId);
+            $full = buildFullPayload($pdo, $activeDb, 'event_venue', $numId);
+            $feed = buildStandaloneEventGateFeedPayload($full, $evRow);
+            $feed['csrf_token'] = getSessionCsrfToken();
+            echo json_encode($feed);
+            exit;
+        }
         $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whId);
         if (!$whRow) {
             http_response_code(404);
@@ -5391,35 +5568,61 @@ try {
 
         $siteKey = trim((string) ($_POST['site_key'] ?? $jsonBody['site_key'] ?? $_GET['site_key'] ?? ''));
         $whId = (int) ($_POST['wh_id'] ?? $jsonBody['wh_id'] ?? $_GET['wh_id'] ?? 0);
-        $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whId);
-        if (!$whRow) {
-            http_response_code(404);
-            echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'Facility gate location not found.']);
-            exit;
-        }
-        $portalCfg = resolveStandalonePortalConfig($pdo, $siteKey, (int) $whRow['id']);
-        if ($portalCfg && (((int) ($portalCfg['is_active'] ?? 1) === 0) || (!empty($portalCfg['expires_at']) && strtotime((string) $portalCfg['expires_at']) < time()))) {
-            http_response_code(403);
-            echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'This gate portal link is expired or disabled.']);
-            exit;
-        }
-        if ($portalCfg && (int) ($portalCfg['allow_scan'] ?? 1) === 0) {
-            http_response_code(403);
-            echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'Scanning disabled: this portal link is Read-Only under Permissions & Limitations.']);
-            exit;
-        }
-        if (!isStandaloneGateAuthorized($pdo, $whRow)) {
-            http_response_code(401);
-            echo json_encode([
-                'ok' => false,
-                'authorized' => false,
-                'allowed' => false,
-                'error' => "Gate session locked. Enter PIN to unlock {$whRow['name']}.",
-            ]);
-            exit;
+        $eventId = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? $_GET['event_id'] ?? ''));
+
+        $isEventGate = ($eventId !== '');
+        $evRow = null;
+        $whRow = null;
+        $portalCfg = null;
+        if ($isEventGate) {
+            $evRow = resolveStandaloneEventGate($pdo, $eventId);
+            if (!$evRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'Event venue location not found.']);
+                exit;
+            }
+            if (!isStandaloneEventGateAuthorized($pdo, $evRow)) {
+                http_response_code(401);
+                echo json_encode([
+                    'ok' => false,
+                    'authorized' => false,
+                    'allowed' => false,
+                    'error' => 'Gate session locked. Enter PIN to unlock ' . ($evRow['title'] ?? 'Event Venue') . '.',
+                ]);
+                exit;
+            }
+        } else {
+            $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whId);
+            if (!$whRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'Facility gate location not found.']);
+                exit;
+            }
+            $portalCfg = resolveStandalonePortalConfig($pdo, $siteKey, (int) $whRow['id']);
+            if ($portalCfg && (((int) ($portalCfg['is_active'] ?? 1) === 0) || (!empty($portalCfg['expires_at']) && strtotime((string) $portalCfg['expires_at']) < time()))) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'This gate portal link is expired or disabled.']);
+                exit;
+            }
+            if ($portalCfg && (int) ($portalCfg['allow_scan'] ?? 1) === 0) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'allowed' => false, 'error' => 'Scanning disabled: this portal link is Read-Only under Permissions & Limitations.']);
+                exit;
+            }
+            if (!isStandaloneGateAuthorized($pdo, $whRow)) {
+                http_response_code(401);
+                echo json_encode([
+                    'ok' => false,
+                    'authorized' => false,
+                    'allowed' => false,
+                    'error' => "Gate session locked. Enter PIN to unlock {$whRow['name']}.",
+                ]);
+                exit;
+            }
         }
 
-        $wid = (int) $whRow['id'];
+        $wid = $whRow ? (int) $whRow['id'] : 0;
+        $evNumId = $evRow ? (is_numeric((string) $evRow['id']) ? (int) $evRow['id'] : crc32((string) $evRow['id'])) : 0;
         $scanInput = trim((string) ($_POST['scan_input'] ?? $jsonBody['scan_input'] ?? ''));
         $reqUserId = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? 0);
         $scanMode = strtolower(trim((string) ($_POST['scan_mode'] ?? $jsonBody['scan_mode'] ?? 'auto')));
@@ -5439,7 +5642,9 @@ try {
             }
         }
 
-        $currentPayload = buildFullPayload($pdo, $activeDb, 'stock_warehouse', $wid);
+        $currentPayload = $isEventGate
+            ? buildFullPayload($pdo, $activeDb, 'event_venue', $evNumId)
+            : buildFullPayload($pdo, $activeDb, 'stock_warehouse', $wid);
         $activeCp = $currentPayload['activeCheckpoint'];
         $visualConfirmed = !empty($_POST['visual_confirmed']) || !empty($jsonBody['visual_confirmed']);
         $lookupKey = $reqUserId > 0 ? (string) $reqUserId : $scanInput;
@@ -5460,7 +5665,9 @@ try {
         }
         if (!empty($resolved['hold_preview'])) {
             $preview = $resolved['hold_preview'];
-            $preview['feed'] = buildStandaloneGateFeedPayload($currentPayload, $whRow);
+            $preview['feed'] = $isEventGate
+                ? buildStandaloneEventGateFeedPayload($currentPayload, $evRow)
+                : buildStandaloneGateFeedPayload($currentPayload, $whRow);
             echo json_encode($preview);
             exit;
         }
@@ -5480,7 +5687,9 @@ try {
         );
 
         if (isset($result['bootstrap']) && is_array($result['bootstrap'])) {
-            $result['feed'] = buildStandaloneGateFeedPayload($result['bootstrap'], $whRow);
+            $result['feed'] = $isEventGate
+                ? buildStandaloneEventGateFeedPayload($result['bootstrap'], $evRow)
+                : buildStandaloneGateFeedPayload($result['bootstrap'], $whRow);
             unset($result['bootstrap']);
         }
         echo json_encode($result);
@@ -11811,6 +12020,90 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         exit;
     }
 
+    if ($action === 'get_network_links_config' || $action === 'save_network_links_config') {
+        $caller = !empty($_SESSION['auth_user_id']) ? getCallerUser($pdo) : null;
+        $isAdminCaller = $caller && in_array(strtolower((string) ($caller['role'] ?? '')), ['admin', 'manager', 'administrator'], true);
+
+        if ($action === 'save_network_links_config') {
+            if (strtoupper((string) $method) !== 'POST') {
+                http_response_code(405);
+                echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+                exit;
+            }
+            $authCheck = canCallerPerformAction('save_network_links_config', $caller);
+            if (!$authCheck['ok']) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+                exit;
+            }
+            $in = !empty($jsonBody) ? $jsonBody : $_POST;
+            $cfg = saveNetworkLinksConfig($pdo, $in);
+        } else {
+            $cfg = getNetworkLinksConfig($pdo);
+        }
+
+        $activeBase = resolveActivePortalBaseUrl($pdo, $cfg);
+        $facilities = [];
+        try {
+            $wRows = $pdo->query("SELECT `id`, `name`, `code`, `location_code`, `location`, `open_time`, `close_time`, `terminal_pin`, `checkin_policy`, `geofence_radius_m` FROM `stock_locations` WHERE `is_active` = 1 ORDER BY `id` ASC")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($wRows as $w) {
+                $wid = (int) $w['id'];
+                $wName = (string) ($w['name'] ?? 'Facility Gate');
+                $wCode = strtoupper(trim((string) ($w['code'] ?? '')));
+                $relPath = 'gate.php?wh_id=' . $wid;
+                if ($wCode === 'NDR-STK' || stripos($wName, 'ndera') !== false) {
+                    $relPath = 'ndera-gate.php';
+                } elseif ($wCode === 'BKA-STK' || stripos($wName, 'bk arena') !== false) {
+                    $relPath = 'bk-arena-gate.php';
+                } elseif ($wCode === 'KCC-STK' || stripos($wName, 'kcc') !== false) {
+                    $relPath = 'kcc-gate.php';
+                }
+                $facilities[] = [
+                    'id' => $wid,
+                    'name' => $wName,
+                    'code' => (string) ($w['code'] ?? ''),
+                    'location' => (string) ($w['location'] ?? ''),
+                    'hours' => substr((string) ($w['open_time'] ?? '08:00'), 0, 5) . ' - ' . substr((string) ($w['close_time'] ?? '18:00'), 0, 5),
+                    'has_pin' => trim((string) ($w['terminal_pin'] ?? '')) !== '',
+                    'policy' => (string) ($w['checkin_policy'] ?? 'hybrid'),
+                    'rel_path' => $relPath,
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        $venues = [];
+        try {
+            $eRows = $pdo->query("SELECT `id`, `title`, `location`, `date`, `start_date`, `end_date`, `call_time`, `terminal_pin`, `checkin_policy`, `dispatch_status` FROM `events` WHERE `is_active` IS NULL OR `is_active` = 1 ORDER BY COALESCE(`start_date`, `date`) DESC, `id` DESC")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($eRows as $e) {
+                $eid = (string) $e['id'];
+                $venues[] = [
+                    'id' => $eid,
+                    'title' => (string) ($e['title'] ?? 'Event Venue'),
+                    'location' => (string) ($e['location'] ?? ''),
+                    'start_date' => (string) ($e['start_date'] ?: ($e['date'] ?? '')),
+                    'end_date' => (string) ($e['end_date'] ?: ($e['start_date'] ?: ($e['date'] ?? ''))),
+                    'call_time' => substr((string) ($e['call_time'] ?? '08:00'), 0, 5),
+                    'has_pin' => trim((string) ($e['terminal_pin'] ?? '')) !== '',
+                    'policy' => (string) ($e['checkin_policy'] ?? 'hybrid'),
+                    'dispatch_status' => (string) ($e['dispatch_status'] ?? 'active'),
+                    'rel_path' => 'gate.php?event_id=' . rawurlencode($eid),
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        echo json_encode([
+            'ok' => true,
+            'message' => $action === 'save_network_links_config' ? 'Network link mode saved and applied globally.' : 'Loaded network links.',
+            'can_manage' => $isAdminCaller,
+            'config' => $cfg,
+            'active_base_url' => $activeBase,
+            'facilities' => $facilities,
+            'venues' => $venues,
+            'csrf_token' => getSessionCsrfToken(),
+        ]);
+        exit;
+    }
+
     if ($action === 'change_own_password') {
         if (strtoupper((string) $method) !== 'POST') {
             http_response_code(405);
@@ -12525,8 +12818,9 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
     if ($action === 'issue_venue_checkin_qr') {
         $siteKey = trim((string) ($_GET['site_key'] ?? $_POST['site_key'] ?? $jsonBody['site_key'] ?? ''));
         $whIdIn = (int) ($_GET['wh_id'] ?? $_POST['wh_id'] ?? $jsonBody['wh_id'] ?? 0);
+        $eventIdIn = trim((string) ($_GET['event_id'] ?? $_POST['event_id'] ?? $jsonBody['event_id'] ?? ''));
         $caller = !empty($_SESSION['auth_user_id']) ? getCallerUser($pdo) : null;
-        $isStandaloneMode = ($siteKey !== '' || $whIdIn > 0);
+        $isStandaloneMode = ($siteKey !== '' || $whIdIn > 0 || $eventIdIn !== '');
 
         $cpType = strtolower(trim((string) ($_GET['checkpoint_type'] ?? $_POST['checkpoint_type'] ?? $jsonBody['checkpoint_type'] ?? $reqCpType)));
         if (!in_array($cpType, ['stock_warehouse', 'event_venue', 'main_office'], true)) {
@@ -12535,7 +12829,22 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $cpIdRaw = trim((string) ($_GET['checkpoint_id'] ?? $_POST['checkpoint_id'] ?? $jsonBody['checkpoint_id'] ?? $reqCpId));
         $issuedById = 0;
 
-        if ($isStandaloneMode) {
+        if ($isStandaloneMode && $eventIdIn !== '') {
+            $evRow = resolveStandaloneEventGate($pdo, $eventIdIn);
+            if (!$evRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Event venue location not found.']);
+                exit;
+            }
+            if (!isStandaloneEventGateAuthorized($pdo, $evRow)) {
+                http_response_code(401);
+                echo json_encode(['ok' => false, 'authorized' => false, 'error' => 'Unlock event gate PIN to display the rotating Check-In QR.']);
+                exit;
+            }
+            $cpType = 'event_venue';
+            $cpIdRaw = (string) $evRow['id'];
+            $issuedById = $caller ? (int) $caller['id'] : 0;
+        } elseif ($isStandaloneMode) {
             $whRow = resolveStandaloneFacilityGate($pdo, $siteKey, $whIdIn);
             if (!$whRow) {
                 http_response_code(404);

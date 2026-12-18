@@ -4272,8 +4272,11 @@
                 <p class="directory-desc" style="margin-top:2px;">Operational suitability, phone masking privacy, scan
                   permissions, and time-boxed expiry across every standalone link.</p>
               </div>
-              <button type="button" class="btn btn-secondary-32" id="settings-links-open-portals-btn">Open Portals
-                Manager →</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="links.php" target="_blank" rel="noopener" class="btn btn-primary-32" style="text-decoration:none;">Wi-Fi / Hosted Links Hub ↗</a>
+                <button type="button" class="btn btn-secondary-32" id="settings-links-open-portals-btn">Open Portals
+                  Manager →</button>
+              </div>
             </div>
             <div id="settings-shared-links-grid" class="shared-links-policy-grid"></div>
           </section>
@@ -8148,10 +8151,13 @@
   <div class="modal-backdrop" id="onsite-share-modal" aria-hidden="true">
     <div class="modal-card" style="width: 600px; max-width: 95vw; max-height: 90vh; overflow-y: auto;" role="dialog"
       aria-modal="true" aria-labelledby="onsite-share-modal-title">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
         <h3 class="modal-title" id="onsite-share-modal-title" style="margin: 0;">Standalone Gates &amp; On-Site Links
         </h3>
-        <span class="status-badge status-badge-green-sm" id="onsite-share-status-pill">Active</span>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <a href="links.php" target="_blank" rel="noopener" class="btn btn-primary-32" style="text-decoration: none; font-size: 11.5px; padding: 0 11px;">Wi-Fi / Hosted Hub ↗</a>
+          <span class="status-badge status-badge-green-sm" id="onsite-share-status-pill">Active</span>
+        </div>
       </div>
       <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px;">
         Launch or share direct location-locked gate terminals (<strong>Ndera Warehouse</strong>, <strong>BK
