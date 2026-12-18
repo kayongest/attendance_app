@@ -13011,6 +13011,7 @@
     const rawRole = String(state.currentUser?.role || '').toLowerCase();
     const isSettingsAdmin = isCurrentUserAdmin() || rawRole === 'manager';
     if (!isSettingsAdmin) return false;
+    if (key === 'links_hub') return true;
     return SETTINGS_SECTIONS.includes(key);
   }
 
@@ -17139,6 +17140,12 @@
   }
 
   function switchSettingsTab(tab = 'controls', silent = false) {
+    if (tab === 'links_hub') {
+      const secSelect = document.getElementById('settings-section-select');
+      if (secSelect) secSelect.value = state.settingsTab || 'controls';
+      window.open('links.php', '_blank', 'noopener');
+      return;
+    }
     if (tab === 'pwa') tab = 'accounts';
     if (tab === 'dispatch') { switchScreen('dispatch-flow'); return; }
     if (tab === 'relief') { switchScreen('shift-relief'); return; }
