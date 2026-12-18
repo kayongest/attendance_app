@@ -97,6 +97,27 @@ $initialTheme = $defaultBrandingTheme ?: 'light';
 if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['dark', 'light'], true)) {
     $initialTheme = $_COOKIE['ability_theme'];
 }
+
+// Resolve LAN-reachable origin so Venue QR codes scanned by phones on the same Wi-Fi work
+// even when the kiosk browser itself is opened on localhost / 127.0.0.1.
+$reqScheme = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
+$reqHostRaw = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+$reqHostOnly = strtolower((string) preg_replace('/:\d+$/', '', $reqHostRaw));
+$reqPortSuffix = preg_match('/:(\d+)$/', $reqHostRaw, $pm) ? (':' . $pm[1]) : '';
+$lanQrOrigin = $reqScheme . '://' . $reqHostRaw;
+if (in_array($reqHostOnly, ['localhost', '127.0.0.1', '::1'], true)) {
+    $detectedLanIp = '';
+    $candidates = @gethostbynamel((string) @gethostname()) ?: [];
+    foreach ($candidates as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($ip, '127.') !== 0 && strpos($ip, '169.254.') !== 0) {
+            $detectedLanIp = $ip;
+            break;
+        }
+    }
+    if ($detectedLanIp !== '') {
+        $lanQrOrigin = $reqScheme . '://' . $detectedLanIp . $reqPortSuffix;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="<?php echo htmlspecialchars($initialTheme, ENT_QUOTES, 'UTF-8'); ?>">
@@ -1158,6 +1179,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
       const SITE_KEY = <?php echo json_encode($normalizedKey); ?>;
       const WH_ID = <?php echo json_encode($gateIdResolved); ?>;
       const GATE_LABEL = <?php echo json_encode($gateDisplayLabel); ?>;
+      const LAN_QR_ORIGIN = <?php echo json_encode($lanQrOrigin); ?>;
       const PAGE_SIZE = 5;
 
       let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -1734,7 +1756,8 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             return;
           }
           if (data.csrf_token) csrfToken = data.csrf_token;
-          const targetUrl = new URL(data.checkin_url, window.location.href).href;
+          const relResolved = new URL(data.checkin_url, window.location.href);
+          const targetUrl = (LAN_QR_ORIGIN ? (LAN_QR_ORIGIN + relResolved.pathname + relResolved.search) : relResolved.href);
           if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
             box.innerHTML = window.AbilityQRCode.toSvg(targetUrl, 132);
           } else {

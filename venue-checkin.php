@@ -33,7 +33,7 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>" />
   <title>Venue Check-In Verification | aBility</title>
-  <link rel="stylesheet" href="styles.css?v=20261204_v47" />
+  <link rel="stylesheet" href="styles.css?v=20261218_v75" />
   <?= $brandingHtml ?>
   <style>
     body {
@@ -213,6 +213,40 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
       border-color: #2563eb;
       color: #1d4ed8;
     }
+    .scanner-card {
+      background: var(--bg-surface-muted, #f8fafc);
+      border: 1px solid var(--border-subtle, #cbd5e1);
+      border-radius: 12px;
+      padding: 0.9rem;
+      margin-bottom: 0.9rem;
+    }
+    .scanner-video {
+      display: none;
+      width: 100%;
+      max-height: 240px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #0f172a;
+      margin-top: 0.6rem;
+      border: 1px solid #cbd5e1;
+    }
+    .scanner-video.active { display: block; }
+    .scanner-manual-row {
+      display: flex;
+      gap: 0.45rem;
+      margin-top: 0.6rem;
+    }
+    .scanner-manual-row input {
+      flex: 1;
+      font-size: 0.82rem;
+      padding: 0.48rem 0.65rem;
+    }
+    .scanner-manual-row button {
+      width: auto;
+      padding: 0.48rem 0.85rem;
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -229,6 +263,24 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
     </div>
 
     <div id="vchk-alert" class="status-banner" role="alert"></div>
+
+    <section id="vchk-scanner-card" class="scanner-card" style="display:none;" aria-label="Mobile Gate QR Scanner">
+      <div class="factor-head" style="margin-bottom:0.45rem;">
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          <span>Scan Gate Screen QR</span>
+        </span>
+        <button type="button" id="btn-toggle-qr-cam" class="btn btn-ghost">Start Camera</button>
+      </div>
+      <div id="vchk-cam-status" class="muted-note" style="margin-top:0;">
+        Tap <strong>Start Camera</strong> and point your phone at the rotating QR on the gate terminal, or paste the gate code below.
+      </div>
+      <video id="vchk-cam-video" class="scanner-video" playsinline muted></video>
+      <div class="scanner-manual-row">
+        <input id="vchk-manual-token" type="text" placeholder="Paste gate QR link or token..." autocomplete="off" />
+        <button type="button" id="btn-load-manual-token" class="btn btn-primary">Load QR</button>
+      </div>
+    </section>
 
     <div class="meta-grid">
       <div class="meta-box">
@@ -305,7 +357,10 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
     </form>
 
     <div id="vchk-success-actions" style="display:none;margin-top:0.9rem;">
-      <a href="index.php" class="btn btn-primary" style="background:var(--brand-accent,#059669);">Open My Pass &amp; Assignments</a>
+      <div style="display:flex;flex-direction:column;gap:0.5rem;">
+        <button type="button" id="btn-scan-another" class="btn btn-primary">Scan Another Gate QR</button>
+        <a href="index.php" class="btn btn-primary" style="background:var(--brand-accent,#059669);">Open My Pass &amp; Assignments</a>
+      </div>
     </div>
 
     <div style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--text-muted);">
@@ -316,12 +371,14 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
 
   <script>
     (function () {
-      const token = <?= json_encode($rawToken) ?>;
+      let token = <?= json_encode($rawToken) ?>;
       let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
       let currentCoords = null;
       let scanMode = 'auto';
       let timerSecs = 0;
       let timerHandle = null;
+      let qrCamStream = null;
+      let qrCamTimer = null;
 
       function getOrCreateDeviceToken() {
         let devTok = '';
@@ -426,12 +483,122 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
 
       document.getElementById('btn-refresh-gps').addEventListener('click', requestGps);
 
+      const scannerCard = document.getElementById('vchk-scanner-card');
+      const camVideo = document.getElementById('vchk-cam-video');
+      const camStatus = document.getElementById('vchk-cam-status');
+      const camToggleBtn = document.getElementById('btn-toggle-qr-cam');
+      const manualTokInput = document.getElementById('vchk-manual-token');
+
+      function extractTokenFromScan(rawValue) {
+        const txt = String(rawValue || '').trim();
+        if (!txt) return '';
+        try {
+          const u = new URL(txt, window.location.href);
+          const q = (u.searchParams.get('c') || u.searchParams.get('token') || '').trim();
+          if (/^[a-f0-9]{16,64}$/i.test(q)) return q;
+        } catch (e) {}
+        const m = txt.match(/[?&](?:c|token)=([a-f0-9]{16,64})/i);
+        if (m) return m[1];
+        if (/^[a-f0-9]{16,64}$/i.test(txt)) return txt;
+        return '';
+      }
+
+      function stopQrCamera() {
+        if (qrCamTimer) { clearInterval(qrCamTimer); qrCamTimer = null; }
+        if (qrCamStream) {
+          qrCamStream.getTracks().forEach(t => t.stop());
+          qrCamStream = null;
+        }
+        if (camVideo) { camVideo.srcObject = null; camVideo.classList.remove('active'); }
+        if (camToggleBtn) camToggleBtn.textContent = 'Start Camera';
+      }
+
+      async function startQrCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          if (camStatus) camStatus.innerHTML = 'Camera requires <strong>HTTPS</strong> on mobile browsers (open <code>https://' + window.location.host + window.location.pathname + '</code>), or use your phone\'s built-in Camera app to scan the gate QR.';
+          return;
+        }
+        try {
+          qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          if (camVideo) {
+            camVideo.srcObject = qrCamStream;
+            await camVideo.play();
+            camVideo.classList.add('active');
+          }
+          if (camToggleBtn) camToggleBtn.textContent = 'Stop Camera';
+          if (!('BarcodeDetector' in window)) {
+            if (camStatus) camStatus.textContent = 'Camera is active, but this browser does not support in-page QR decoding (common on iOS Safari). Point your phone\'s native Camera app at the gate screen QR instead, or paste the token below.';
+            return;
+          }
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          if (camStatus) camStatus.textContent = 'Scanning... aim your camera at the rotating Gate QR code.';
+          qrCamTimer = setInterval(async () => {
+            if (!camVideo || camVideo.readyState < 2) return;
+            try {
+              const codes = await detector.detect(camVideo);
+              if (codes && codes.length && codes[0].rawValue) {
+                const parsed = extractTokenFromScan(codes[0].rawValue);
+                if (parsed) {
+                  stopQrCamera();
+                  applyScannedToken(parsed);
+                }
+              }
+            } catch (e) {}
+          }, 320);
+        } catch (err) {
+          if (camStatus) camStatus.textContent = 'Camera permission denied or unavailable. Ensure you are on HTTPS or use your phone\'s built-in Camera app.';
+        }
+      }
+
+      function applyScannedToken(nextTok) {
+        token = nextTok;
+        alertBox.className = 'status-banner';
+        alertBox.textContent = '';
+        document.getElementById('vchk-form').style.display = 'block';
+        document.getElementById('vchk-success-actions').style.display = 'none';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Verify & Check In / Out';
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set('c', nextTok);
+          window.history.replaceState({}, '', u.toString());
+        } catch (e) {}
+        loadInfo();
+      }
+
+      camToggleBtn?.addEventListener('click', () => {
+        if (qrCamStream) stopQrCamera(); else startQrCamera();
+      });
+
+      document.getElementById('btn-load-manual-token')?.addEventListener('click', () => {
+        const parsed = extractTokenFromScan(manualTokInput ? manualTokInput.value : '');
+        if (!parsed) {
+          showAlert('Enter a valid gate QR link or token.', 'err');
+          return;
+        }
+        stopQrCamera();
+        applyScannedToken(parsed);
+      });
+
+      document.getElementById('btn-scan-another')?.addEventListener('click', () => {
+        token = '';
+        alertBox.className = 'status-banner';
+        alertBox.textContent = '';
+        document.getElementById('vchk-form').style.display = 'block';
+        document.getElementById('vchk-success-actions').style.display = 'none';
+        if (scannerCard) scannerCard.style.display = 'block';
+        submitBtn.disabled = true;
+        statusBadge.textContent = 'Ready to Scan';
+        statusBadge.className = 'vchk-badge';
+        startQrCamera();
+      });
+
       async function loadInfo() {
         if (!token) {
-          statusBadge.textContent = 'Missing QR';
-          statusBadge.className = 'vchk-badge err';
+          statusBadge.textContent = 'Ready to Scan';
+          statusBadge.className = 'vchk-badge';
           submitBtn.disabled = true;
-          showAlert('No rotating Venue QR token was supplied in this URL. Point your camera at the live gate screen.', 'err');
+          if (scannerCard) scannerCard.style.display = 'block';
           return;
         }
         try {
@@ -442,7 +609,8 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
             statusBadge.textContent = 'Invalid QR';
             statusBadge.className = 'vchk-badge err';
             submitBtn.disabled = true;
-            showAlert(data.error || 'Venue Check-In QR invalid or expired.', 'err');
+            if (scannerCard) scannerCard.style.display = 'block';
+            showAlert(data.error || 'Venue Check-In QR invalid or expired. Scan the new live QR below.', 'err');
             return;
           }
           document.getElementById('meta-cp-name').textContent = data.checkpoint_name || 'Facility Gate';
@@ -455,10 +623,13 @@ $rawToken = trim((string) ($_GET['c'] ?? $_GET['token'] ?? ''));
             statusBadge.textContent = 'Expired';
             statusBadge.className = 'vchk-badge err';
             submitBtn.disabled = true;
+            if (scannerCard) scannerCard.style.display = 'block';
             showAlert('This 45s Venue Check-In QR expired. Scan the new live QR displayed on the gate screen.', 'err');
           } else {
             statusBadge.textContent = 'Live Gate QR';
             statusBadge.className = 'vchk-badge ok';
+            submitBtn.disabled = false;
+            if (scannerCard) scannerCard.style.display = 'none';
           }
 
           if (data.session_user) {
