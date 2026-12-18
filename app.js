@@ -279,6 +279,42 @@
     return 'Web Browser';
   }
 
+  // Centralized crisp inline SVG icon helper (replaces emoji/glyph UI icons)
+  const UI_SVG_PATHS = {
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    unlock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+    warehouse: '<path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect x="6" y="10" width="12" height="12"/>',
+    venue: '<path d="M3 21h18"/><path d="M4 21V9l8-5 8 5v12"/><path d="M9 21v-6h6v6"/>',
+    building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+    landmark: '<line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+    hourglass: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+    pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+    play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+    bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+    phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+    crown: '<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>',
+    sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>',
+    dot: '<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>',
+    circle: '<circle cx="12" cy="12" r="5"/>',
+    chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+    chevronUp: '<polyline points="18 15 12 9 6 15"/>',
+    chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+  };
+
+  function uiIcon(name, size = 13, extraStyle = '') {
+    const body = UI_SVG_PATHS[name] || UI_SVG_PATHS.info;
+    const sw = (name === 'check' || name === 'x') ? '2.5' : '2.1';
+    const st = extraStyle ? ` style="${extraStyle}"` : '';
+    return `<svg class="ui-svg-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${st} aria-hidden="true">${body}</svg>`;
+  }
+
   // Attach per-session X-CSRF-Token automatically on mutating POST requests to api.php
   if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
     const rawFetch = window.fetch.bind(window);
@@ -734,10 +770,10 @@
       info: 'Update',
     };
     const iconMap = {
-      success: '✓',
-      error: '!',
-      warning: '⚠',
-      info: 'i',
+      success: uiIcon('check', 14),
+      error: uiIcon('x', 14),
+      warning: uiIcon('alert', 14),
+      info: uiIcon('info', 14),
     };
     const customTitle = (toneOrOpts && typeof toneOrOpts === 'object' && toneOrOpts.title) ? toneOrOpts.title : (titleMap[tone] || 'Update');
     const duration = (toneOrOpts && typeof toneOrOpts === 'object' && Number(toneOrOpts.duration)) || 4000;
@@ -749,12 +785,12 @@
     const toastEl = document.createElement('div');
     toastEl.className = `toast-item tone-${escapeHtml(tone)}`;
     toastEl.innerHTML = `
-      <span class="toast-item-icon" aria-hidden="true">${iconMap[tone] || 'i'}</span>
+      <span class="toast-item-icon" aria-hidden="true">${iconMap[tone] || uiIcon('info', 14)}</span>
       <div class="toast-item-body">
         <div class="toast-item-title">${escapeHtml(customTitle)}</div>
         <div class="toast-item-msg">${escapeHtml(message)}</div>
       </div>
-      <button type="button" class="toast-item-close" aria-label="Dismiss notification">×</button>
+      <button type="button" class="toast-item-close" aria-label="Dismiss notification">${uiIcon('x', 13)}</button>
     `;
 
     const dismiss = () => {
@@ -3304,7 +3340,7 @@
       : (isTechLeadOnly ? 'Technical Lead · Tiers 2–3' : (isPmCommand ? 'Project Manager · Dispatch' : 'Dispatch Overview'));
 
     const summaryPillHtml = ongoingCount > 0
-      ? `<span class="status-badge status-badge-green-sm">● ${ongoingCount} Ongoing Live</span>`
+      ? `<span class="status-badge status-badge-green-sm">${uiIcon('dot', 9, 'margin-right:4px;')}${ongoingCount} Ongoing Live</span>`
       : (actionCount > 0
         ? `<span class="status-badge status-badge-amber-sm">${actionCount} Pending</span>`
         : (entries.length > 0
@@ -3381,7 +3417,7 @@
       const hasIdleTimer = lifecycle.timerStatus === 'idle' && lifecycle.durationMinutes > 0;
       const stageCls = isOngoing ? 'stage-ongoing' : (isConfirmed ? 'stage-confirmed' : (isEnded ? 'stage-ended' : 'stage-pending'));
       const stageLabel = isOngoing
-        ? (isOvertime ? '● Overtime' : (isPaused ? 'Paused' : '● Ongoing'))
+        ? (isOvertime ? `${uiIcon('dot', 9, 'margin-right:4px;')}Overtime` : (isPaused ? `${uiIcon('pause', 10, 'margin-right:4px;')}Paused` : `${uiIcon('dot', 9, 'margin-right:4px;')}Ongoing`))
         : (isConfirmed ? 'Confirmed' : (isEnded ? 'Ended' : 'Pending'));
 
       const coverUrl = String(ev.image || ev.event_image || '').trim();
@@ -3393,7 +3429,7 @@
         ? `
           <div class="od-live-blur-overlay od-gallery-live-overlay${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}${isStopwatch ? ' is-stopwatch' : ''} ${isPaused ? '' : 'js-od-live-timer'}" data-start-ms="${lifecycle.startMs}" data-end-ms="${lifecycle.endMs}" data-ring-circ="${ringCirc}" data-timer-mode="${escapeHtml(lifecycle.mode)}" data-phase="${escapeHtml(lifecycle.phase)}" data-is-manual="${lifecycle.isManual ? '1' : '0'}">
             <div class="od-live-blur-top">
-              <span class="od-live-dot-pill${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}">${isOvertime ? '<span class="od-live-pulse-dot"></span>OVERTIME' : (isPaused ? '⏸ PAUSED' : (isStopwatch ? '<span class="od-live-pulse-dot"></span>STOPWATCH' : '<span class="od-live-pulse-dot"></span>ONGOING'))}</span>
+              <span class="od-live-dot-pill${isPaused ? ' is-paused' : ''}${isOvertime ? ' is-overtime' : ''}">${isOvertime ? '<span class="od-live-pulse-dot"></span>OVERTIME' : (isPaused ? `${uiIcon('pause', 10, 'margin-right:3px;')}PAUSED` : (isStopwatch ? '<span class="od-live-pulse-dot"></span>STOPWATCH' : '<span class="od-live-pulse-dot"></span>ONGOING'))}</span>
               <span class="od-live-phase-tag" title="Run-of-Show Phase">${escapeHtml(lifecycle.phase || 'Show Live')}</span>
             </div>
             <div class="od-live-blur-main">
@@ -3402,7 +3438,7 @@
                   <circle class="od-live-ring-track" cx="30" cy="30" r="24" />
                   <circle class="od-live-ring-progress js-od-ring-arc" cx="30" cy="30" r="24" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOffset}" />
                 </svg>
-                <span class="od-live-ring-pct js-od-live-pct">${isStopwatch ? '⏱' : (isOvertime ? 'OT' : `${lifecycle.pct}%`)}</span>
+                <span class="od-live-ring-pct js-od-live-pct">${isStopwatch ? uiIcon('clock', 14) : (isOvertime ? 'OT' : `${lifecycle.pct}%`)}</span>
               </div>
               <div class="od-live-timer-meta">
                 <div class="od-live-timer-clock js-od-live-elapsed">${isOvertime ? `+${formatDurationClock(lifecycle.overtimeMs)}` : formatDurationClock(lifecycle.elapsedMs)}</div>
@@ -3599,11 +3635,11 @@
                   <circle class="od-live-ring-track" cx="22" cy="22" r="18" />
                   <circle class="od-live-ring-progress js-od-ring-arc" cx="22" cy="22" r="18" stroke-dasharray="${rowRingCirc}" stroke-dashoffset="${rowRingOffset}" />
                 </svg>
-                <span class="od-live-ring-pct is-mini js-od-live-pct">${isRowStopwatch ? '⏱' : (isRowOvertime ? 'OT' : `${item.lifecycle.pct}%`)}</span>
+                <span class="od-live-ring-pct is-mini js-od-live-pct">${isRowStopwatch ? uiIcon('clock', 12) : (isRowOvertime ? 'OT' : `${item.lifecycle.pct}%`)}</span>
               </div>
               <div class="od-row-live-meta">
                 <div class="od-row-live-line">
-                  <span class="od-live-dot-pill${isRowPaused ? ' is-paused' : ''}${isRowOvertime ? ' is-overtime' : ''}">${isRowOvertime ? '● OVERTIME' : (isRowPaused ? '⏸ PAUSED' : '<span class="od-live-pulse-dot"></span>LIVE')}</span>
+                  <span class="od-live-dot-pill${isRowPaused ? ' is-paused' : ''}${isRowOvertime ? ' is-overtime' : ''}">${isRowOvertime ? `${uiIcon('dot', 9, 'margin-right:3px;')}OVERTIME` : (isRowPaused ? `${uiIcon('pause', 10, 'margin-right:3px;')}PAUSED` : '<span class="od-live-pulse-dot"></span>LIVE')}</span>
                   <span class="od-live-phase-tag">${escapeHtml(item.lifecycle.phase || 'Show Live')}</span>
                   <strong class="js-od-live-elapsed">${isRowOvertime ? `+${formatDurationClock(item.lifecycle.overtimeMs)}` : formatDurationClock(item.lifecycle.elapsedMs)}</strong>
                   <span class="js-od-live-rem">${isRowStopwatch ? '· Count-Up' : (isRowOvertime ? '· Overtime' : `· ${formatDurationClock(item.lifecycle.remainingMs)} left`)}</span>
@@ -3625,7 +3661,7 @@
           `
           : '';
         const rowStageBadgeHtml = isRowOngoing
-          ? `<span class="status-badge ${isRowOvertime ? 'status-badge-red-sm' : 'status-badge-green-sm'}">${isRowOvertime ? '● Overtime' : (isRowPaused ? 'Paused' : '● Ongoing')}</span>`
+          ? `<span class="status-badge ${isRowOvertime ? 'status-badge-red-sm' : 'status-badge-green-sm'}">${isRowOvertime ? `${uiIcon('dot', 9, 'margin-right:4px;')}Overtime` : (isRowPaused ? `${uiIcon('pause', 10, 'margin-right:4px;')}Paused` : `${uiIcon('dot', 9, 'margin-right:4px;')}Ongoing`)}</span>`
           : (isRowEnded ? '<span class="status-badge status-badge-neutral-sm">Ended</span>' : '');
         const rowTimerBtnHtml = (!isRowOngoing && canManageTimers && !item.isDisabled)
           ? `<button type="button" class="od-timer-ctrl-btn is-add js-od-timer-open-modal" data-event-id="${escapeHtml(evId)}" data-event-title="${escapeHtml(ev.title || ev.name || 'Event')}" data-duration-min="${item.lifecycle?.durationMinutes || 240}" data-timer-mode="${escapeHtml(item.lifecycle?.mode || 'countdown')}" data-timer-phase="${escapeHtml(item.lifecycle?.phase || 'Show Live')}" data-has-timer="${item.lifecycle?.isManual ? '1' : '0'}" data-is-active-timer="0">${svgIconHtml('metric-clock-3', 'width:11px;height:11px;')}<span>Timer</span></button>
@@ -6682,7 +6718,7 @@
           cpId,
           numId: cpId,
           rawId: cpId,
-          typeLabel: '🏭 Facility Gate',
+          typeLabel: 'Facility Gate',
           name: w.name || 'Warehouse',
           code: w.code || 'STK',
           location: w.location || '',
@@ -6711,7 +6747,7 @@
           cpId,
           numId,
           rawId,
-          typeLabel: '🎪 Event Venue',
+          typeLabel: 'Event Venue',
           name: displayName,
           code: codeLabel,
           location: showLoc,
@@ -6794,7 +6830,7 @@
               ${activeRow ? '<span class="warehouse-pin-row-badge">Active</span>' : ''}
               ${item.isDisabled ? '<span class="warehouse-pin-row-badge is-muted">Disabled</span>' : ''}
             </span>
-            <span class="warehouse-pin-row-sub" title="${escapeHtml(subText)}">${escapeHtml(subText)}</span>
+            <span class="warehouse-pin-row-sub" title="${escapeHtml(subText)}">${uiIcon(item.type === 'stock_warehouse' ? 'warehouse' : 'venue', 12, 'margin-right:4px;')}${escapeHtml(subText)}</span>
           </div>
           <div class="warehouse-pin-row-actions">
             <span class="warehouse-pin-code-pill${item.pin ? '' : ' is-unset'}">PIN: ${item.pin ? escapeHtml(item.pin) : 'Not Set'}</span>
@@ -7411,7 +7447,7 @@
     const facilityBadgeEl = document.getElementById('kiosk-facility-type-badge');
     if (facilityBadgeEl) {
       const isStockFacility = (v.checkpoint_type === 'stock_warehouse') || (state.activeCheckpoint && state.activeCheckpoint.type === 'stock_warehouse');
-      facilityBadgeEl.textContent = isStockFacility ? '🏢 Facility Gate' : '🏟️ Event Venue';
+      facilityBadgeEl.innerHTML = isStockFacility ? `${uiIcon('warehouse', 13, 'margin-right:4px;')}Facility Gate` : `${uiIcon('venue', 13, 'margin-right:4px;')}Event Venue`;
       facilityBadgeEl.className = `kiosk-facility-pill ${isStockFacility ? 'stock' : 'venue'}`;
     }
 
@@ -7693,9 +7729,9 @@
         });
         const routePill = document.getElementById('kiosk-transit-route-pill');
         if (routePill && v.transit_from && v.transit_to) {
-          routePill.textContent = `${v.transit_from} ➔ ${v.transit_to}`;
+          routePill.textContent = `${v.transit_from} → ${v.transit_to}`;
         } else if (routePill) {
-          routePill.textContent = 'Ndera Warehouse ➔ Kigali Convention Centre';
+          routePill.textContent = 'Ndera Warehouse → Kigali Convention Centre';
         }
       }
     }
@@ -8078,7 +8114,7 @@
                aria-label="${escapeHtml(facility.name)}: ${headCount} on-site, ${assignedCount} assigned"
                title="${escapeHtml(facility.name)} (${headCount} On-Site · ${assignedCount} Assigned Crew — Click to inspect)">
             <div class="pin-marker">
-              <span>${isStock ? '🏭' : '🎪'}</span>
+              <span>${isStock ? uiIcon('warehouse', 14) : uiIcon('venue', 14)}</span>
               <span class="pin-headcount-badge">${displayCount}</span>
             </div>
             <div class="pin-label-pill">${escapeHtml(coords.shortName)}</div>
@@ -8211,21 +8247,21 @@
     const trayEl = document.getElementById('inspector-crew-tray');
 
     if (typePill) {
-      typePill.textContent = isStock ? '🏭 Stock Warehouse' : '🎪 Event Venue';
+      typePill.innerHTML = isStock ? `${uiIcon('warehouse', 12, 'margin-right:4px;')}Stock Warehouse` : `${uiIcon('venue', 12, 'margin-right:4px;')}Event Venue`;
       typePill.className = `status-badge ${isStock ? 'status-badge-neutral-sm' : 'status-badge-purple-sm'}`;
     }
 
     if (liveDot) {
       if (headCount > 0) {
-        liveDot.textContent = `● ${headCount} Active On-Site`;
+        liveDot.innerHTML = `${uiIcon('dot', 9, 'margin-right:4px;')}${headCount} Active On-Site`;
         liveDot.className = 'inspector-status-dot-active';
         liveDot.style.color = '#10b981';
       } else if (assignedCount > 0) {
-        liveDot.textContent = `● ${assignedCount} Assigned · Ready`;
+        liveDot.innerHTML = `${uiIcon('dot', 9, 'margin-right:4px;')}${assignedCount} Assigned · Ready`;
         liveDot.className = 'inspector-status-dot-ready';
         liveDot.style.color = '#3b82f6';
       } else {
-        liveDot.textContent = '○ Standby / Ready';
+        liveDot.innerHTML = `${uiIcon('circle', 9, 'margin-right:4px;')}Standby / Ready`;
         liveDot.className = 'inspector-status-dot-idle';
         liveDot.style.color = 'var(--text-secondary, #94a3b8)';
       }
@@ -8294,7 +8330,7 @@
               <span style="font-weight: 600;">${escapeHtml(c.full_name)}</span>
               <span style="font-size: 11px; opacity: 0.8;">(${escapeHtml(roleDisplay)})</span>
               <span style="width: 7px; height: 7px; border-radius: 50%; background: ${stateColor}; display: inline-block; flex-shrink: 0;" title="${stateLabel}"></span>
-              <button type="button" class="chip-unassign-btn js-chip-unassign" data-crew-id="${c.id}" data-crew-name="${escapeHtml(c.full_name)}" title="Unassign ${escapeHtml(c.full_name)} from this location" aria-label="Unassign ${escapeHtml(c.full_name)}">✕</button>
+              <button type="button" class="chip-unassign-btn js-chip-unassign" data-crew-id="${c.id}" data-crew-name="${escapeHtml(c.full_name)}" title="Unassign ${escapeHtml(c.full_name)} from this location" aria-label="Unassign ${escapeHtml(c.full_name)}">${uiIcon('x', 11)}</button>
             </div>
           `;
         }).join('');
@@ -8539,7 +8575,7 @@
       btn.classList.toggle('is-collapsed', isCollapsed);
       const icon = btn.querySelector('.collapse-icon');
       const label = btn.querySelector('.collapse-label');
-      if (icon) icon.textContent = isCollapsed ? '▼' : '▲';
+      if (icon) icon.innerHTML = isCollapsed ? uiIcon('chevronDown', 13) : uiIcon('chevronUp', 13);
       if (label) label.textContent = isCollapsed ? 'Expand Active' : 'Collapse Active';
     }
   }
@@ -8549,16 +8585,16 @@
   // =========================================================================
 
   const OPTION_B_VENUES = {
-    'Ndera Warehouse': { x: 0.30, y: 0.40, label: '🏭 Ndera Hub' },
-    'KCC Stock': { x: 0.48, y: 0.38, label: '🏭 KCC Stock' },
-    'BK Arena Stock': { x: 0.55, y: 0.72, label: '🏭 BK Arena Stock' },
-    'Kigali Convention Centre': { x: 0.48, y: 0.38, label: '🎪 KCC Dome' },
-    'BK Arena': { x: 0.55, y: 0.72, label: '🏟️ BK Arena' },
-    'Camp Kigali': { x: 0.20, y: 0.56, label: '🏛️ Camp Kigali' },
-    'Intare Conference Arena': { x: 0.85, y: 0.48, label: '🎪 Intare Arena' },
-    'Gikondo Logistics Hub': { x: 0.38, y: 0.72, label: '🏭 Gikondo Hub' },
-    'Masaka Central Depot': { x: 0.78, y: 0.78, label: '🏭 Masaka Depot' },
-    'Remera Technical Hub': { x: 0.58, y: 0.58, label: '🏭 Remera Hub' },
+    'Ndera Warehouse': { x: 0.30, y: 0.40, label: 'Ndera Hub', icon: 'warehouse' },
+    'KCC Stock': { x: 0.48, y: 0.38, label: 'KCC Stock', icon: 'warehouse' },
+    'BK Arena Stock': { x: 0.55, y: 0.72, label: 'BK Arena Stock', icon: 'warehouse' },
+    'Kigali Convention Centre': { x: 0.48, y: 0.38, label: 'KCC Dome', icon: 'venue' },
+    'BK Arena': { x: 0.55, y: 0.72, label: 'BK Arena', icon: 'venue' },
+    'Camp Kigali': { x: 0.20, y: 0.56, label: 'Camp Kigali', icon: 'landmark' },
+    'Intare Conference Arena': { x: 0.85, y: 0.48, label: 'Intare Arena', icon: 'venue' },
+    'Gikondo Logistics Hub': { x: 0.38, y: 0.72, label: 'Gikondo Hub', icon: 'warehouse' },
+    'Masaka Central Depot': { x: 0.78, y: 0.78, label: 'Masaka Depot', icon: 'warehouse' },
+    'Remera Technical Hub': { x: 0.58, y: 0.58, label: 'Remera Hub', icon: 'warehouse' },
   };
 
   function readTimelineFeedForMap() {
@@ -8615,18 +8651,18 @@
     // Render geographical landmark anchors for Kigali hubs if not present
     if (map.querySelectorAll('.map-landmark').length === 0) {
       const primaryLandmarks = [
-        { label: '🏭 Ndera Hub', x: 0.30, y: 0.40 },
-        { label: '🎪 KCC Dome', x: 0.48, y: 0.38 },
-        { label: '🏟️ BK Arena', x: 0.55, y: 0.72 },
-        { label: '🏛️ Camp Kigali', x: 0.20, y: 0.56 },
-        { label: '🎪 Intare Arena', x: 0.85, y: 0.48 },
+        { label: 'Ndera Hub', icon: 'warehouse', x: 0.30, y: 0.40 },
+        { label: 'KCC Dome', icon: 'venue', x: 0.48, y: 0.38 },
+        { label: 'BK Arena', icon: 'venue', x: 0.55, y: 0.72 },
+        { label: 'Camp Kigali', icon: 'landmark', x: 0.20, y: 0.56 },
+        { label: 'Intare Arena', icon: 'venue', x: 0.85, y: 0.48 },
       ];
       primaryLandmarks.forEach((lm) => {
         const lmEl = document.createElement('div');
         lmEl.className = 'map-landmark';
         lmEl.style.left = `${lm.x * 100}%`;
         lmEl.style.top = `${lm.y * 100}%`;
-        lmEl.innerHTML = `<span>${lm.label}</span>`;
+        lmEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${uiIcon(lm.icon, 11)}${lm.label}</span>`;
         map.appendChild(lmEl);
       });
     }
@@ -8803,8 +8839,8 @@
         const isStock = f.type === 'stock_warehouse';
         const val = `${f.type}:${f.id}`;
         const isSel = f.type === activeTarget.type && Number(f.id) === Number(activeTarget.id);
-        const icon = isStock ? '🏭' : '🎪';
-        return `<option value="${val}" ${isSel ? 'selected' : ''}>${icon} ${escapeHtml(f.name)} (${f.location || (isStock ? 'Warehouse' : 'Venue')})</option>`;
+        const tag = isStock ? '[Warehouse]' : '[Venue]';
+        return `<option value="${val}" ${isSel ? 'selected' : ''}>${tag} ${escapeHtml(f.name)} (${f.location || (isStock ? 'Warehouse' : 'Venue')})</option>`;
       }).join('');
     }
 
@@ -9144,7 +9180,7 @@
           const initials = item.initials || String(item.full_name || 'ST').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
           const roleDisp = item.role_display || item.role || '';
           const durationChip = item.duration_label && item.duration_label !== '—'
-            ? `<span class="ts-mini-pill in" title="Paired shift duration">⏱ ${escapeHtml(item.duration_label)}</span>`
+            ? `<span class="ts-mini-pill in" title="Paired shift duration">${uiIcon('clock', 11, 'margin-right:3px;')}${escapeHtml(item.duration_label)}</span>`
             : '';
           const nightChip = item.is_night_shift
             ? `<span class="status-badge status-badge-purple-sm">Night Shift</span>`
@@ -10084,7 +10120,7 @@
       const inTxt = shortTime(latestCheckIn) || meCrew?.check_in_time || '';
       return {
         phase: 'on_site',
-        pillHtml: `<span class="status-badge status-badge-green-sm">🟢 On-Site${inTxt ? ` · Checked In ${escapeHtml(inTxt)}` : ''}</span>`,
+        pillHtml: `<span class="status-badge status-badge-green-sm">${uiIcon('dot', 9, 'margin-right:4px;')}On-Site${inTxt ? ` · Checked In ${escapeHtml(inTxt)}` : ''}</span>`,
         respondedNote,
         canWithdraw: false,
         isCompletedOrPast: false,
@@ -10184,7 +10220,7 @@
         `
         : `
           <button type="button" class="btn btn-primary-32 js-confirm-my-assignment" data-event-id="${escapeHtml(a.event_id)}" style="background:#059669;border-color:#059669;">✓ Confirm</button>
-          ${st !== 'declined' ? `<button type="button" class="btn btn-secondary-32-sm js-decline-my-assignment" data-event-id="${escapeHtml(a.event_id)}" style="color:#dc2626;border-color:#fecaca;">✕ Decline</button>` : ''}
+          ${st !== 'declined' ? `<button type="button" class="btn btn-secondary-32-sm js-decline-my-assignment" data-event-id="${escapeHtml(a.event_id)}" style="color:#dc2626;border-color:#fecaca;">${uiIcon('x', 12, 'margin-right:4px;')}Decline</button>` : ''}
           ${canJumpDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-open-assignment-dispatch" data-event-id="${escapeHtml(a.event_id)}" data-tier-key="${escapeHtml(targetTier)}">Dispatch Flow →</button>` : ''}
         `;
 
@@ -10234,7 +10270,7 @@
           <details class="tech-past-assignments-group" ${isPastOpen ? 'open' : ''}>
             <summary class="tech-past-assignments-summary">
               <span>Completed / Past Deployments (${pastAsg.length})</span>
-              <span class="tech-past-assignments-hint">${isPastOpen ? 'Hide ▴' : 'Show ▾'}</span>
+              <span class="tech-past-assignments-hint">${isPastOpen ? `Hide ${uiIcon('chevronUp', 11, 'margin-left:3px;')}` : `Show ${uiIcon('chevronDown', 11, 'margin-left:3px;')}`}</span>
             </summary>
             <div class="tech-past-assignments-list">
               ${pastAsg.map(buildAssignmentRowHtml).join('')}
@@ -10321,7 +10357,7 @@
       pastGroup.addEventListener('toggle', () => {
         state.techPastAssignmentsOpen = pastGroup.open;
         const hintEl = pastGroup.querySelector('.tech-past-assignments-hint');
-        if (hintEl) hintEl.textContent = pastGroup.open ? 'Hide ▴' : 'Show ▾';
+        if (hintEl) hintEl.innerHTML = pastGroup.open ? `Hide ${uiIcon('chevronUp', 11, 'margin-left:3px;')}` : `Show ${uiIcon('chevronDown', 11, 'margin-left:3px;')}`;
       });
     }
     syncOverviewLiveEventTimerLoop();
@@ -10528,7 +10564,7 @@
           const fmtTime = item.formatted_time || `${item.scanned_date || ''} • ${item.scanned_time || ''}`.trim();
           const punct = String(item.punctuality_status || '').toLowerCase();
           const dirPill = isDenied
-            ? '<span class="tech-log-dir-pill is-denied">✕ Denied</span>'
+            ? `<span class="tech-log-dir-pill is-denied">${uiIcon('x', 11, 'margin-right:3px;')}Denied</span>`
             : (isOut
               ? '<span class="tech-log-dir-pill is-out">↗ Check-Out</span>'
               : (isVerify
@@ -10547,7 +10583,7 @@
           }
 
           const durationPill = (!isDenied && isOut && item.duration_label && item.duration_label !== '—')
-            ? `<span class="ts-mini-pill in" title="Paired shift duration${item.paired_in_time ? ` (In: ${escapeHtml(item.paired_in_time)})` : ''}">⏱ ${escapeHtml(item.duration_label)}</span>`
+            ? `<span class="ts-mini-pill in" title="Paired shift duration${item.paired_in_time ? ` (In: ${escapeHtml(item.paired_in_time)})` : ''}">${uiIcon('clock', 11, 'margin-right:3px;')}${escapeHtml(item.duration_label)}</span>`
             : '';
           const pairedNote = (!isDenied && isOut && item.paired_in_time)
             ? ` · Shift In: ${escapeHtml(item.paired_in_time)}`
@@ -10809,7 +10845,7 @@
     if (actionSubEl) actionSubEl.textContent = isDenied ? 'Security Restriction Active' : (isCheckOut ? 'Outbound Gate Departure' : 'Inbound Terminal Scan');
 
     if (facValEl) facValEl.textContent = tlItem.checkpoint_name;
-    if (facSubEl) facSubEl.textContent = tlItem.checkpoint_type === 'stock_warehouse' ? '🏭 Stock Warehouse Gate' : '🏟️ Event Venue Gate';
+    if (facSubEl) facSubEl.innerHTML = tlItem.checkpoint_type === 'stock_warehouse' ? `${uiIcon('warehouse', 12, 'margin-right:4px;')}Stock Warehouse Gate` : `${uiIcon('venue', 12, 'margin-right:4px;')}Event Venue Gate`;
 
     // Punctuality & Call Time
     const callTimeStr = state.activeCheckpoint?.call_time || '08:00';
@@ -10842,7 +10878,7 @@
       }
     }
     if (dwellSubEl) {
-      dwellSubEl.textContent = `${inTime || 'In: --'} ➔ ${outTime || (inTime ? 'Active On-Site' : 'Out: --')}`;
+      dwellSubEl.textContent = `${inTime || 'In: --'} → ${outTime || (inTime ? 'Active On-Site' : 'Out: --')}`;
     }
 
     // Policy Box
@@ -10854,12 +10890,12 @@
     if (policyBox && policyIcon && policyHeading && policyDesc) {
       if (isDenied) {
         policyBox.className = 'audit-policy-box denied';
-        policyIcon.textContent = '✕';
+        policyIcon.innerHTML = uiIcon('x', 16);
         policyHeading.textContent = 'Access Restricted by Clearance Policy';
         policyDesc.textContent = tlItem.denial_reason || tlItem.notes || `Access to ${tlItem.checkpoint_name} denied. Tier ${resolvedMember.clearance_code} does not meet requirements.`;
       } else {
         policyBox.className = 'audit-policy-box granted';
-        policyIcon.textContent = '✓';
+        policyIcon.innerHTML = uiIcon('check', 16);
         policyHeading.textContent = `Authorized by ${resolvedMember.clearance_code} Policy (${resolvedMember.clearance_title || 'Technical & Stage'})`;
         policyDesc.textContent = tlItem.notes || `Personnel badge ${resolvedMember.badge_code} successfully verified for ${tlItem.checkpoint_name}. Entry permitted.`;
       }
@@ -10872,7 +10908,7 @@
     if (transitSec) {
       transitSec.style.display = isTransit ? 'block' : 'none';
       if (transitRouteEl && isTransit) {
-        transitRouteEl.textContent = `${tlItem.checkpoint_name} ➔ Kigali Convention Centre`;
+        transitRouteEl.textContent = `${tlItem.checkpoint_name} → Kigali Convention Centre`;
       }
     }
 
@@ -11074,8 +11110,8 @@
       if (systemNotice) {
         systemNotice.style.display = isSys ? 'block' : 'none';
         systemNotice.innerHTML = isBaseCore
-          ? '🔒 <strong>Foundational Core Tier (L1–L4):</strong> Code and unique key are locked to preserve gate checkpoint rules. You can safely configure Title, Rules, Description, and Theme Color.'
-          : '🔒 <strong>Core Tier:</strong> Designated as system-critical and protected from deletion.';
+          ? `${uiIcon('lock', 12, 'margin-right:4px;')}<strong>Foundational Core Tier (L1–L4):</strong> Code and unique key are locked to preserve gate checkpoint rules. You can safely configure Title, Rules, Description, and Theme Color.`
+          : `${uiIcon('lock', 12, 'margin-right:4px;')}<strong>Core Tier:</strong> Designated as system-critical and protected from deletion.`;
       }
     } else {
       if (titleEl) titleEl.textContent = 'Add New Clearance Tier';
@@ -12096,19 +12132,19 @@
         noticeEl.style.background = 'rgba(16, 185, 129, 0.08)';
         noticeEl.style.border = '1px solid rgba(16, 185, 129, 0.25)';
         noticeEl.style.color = '#065f46';
-        noticeEl.innerHTML = '<strong>👑 Administrator Delegation:</strong> Full system access enabled. Authorized to grant any Clearance Tier (L1–L8) and assign all roles.';
+        noticeEl.innerHTML = `${uiIcon('crown', 13, 'margin-right:4px;')}<strong>Administrator Delegation:</strong> Full system access enabled. Authorized to grant any Clearance Tier (L1–L8) and assign all roles.`;
       } else if (isStockMgr) {
         noticeEl.style.display = 'block';
         noticeEl.style.background = 'rgba(217, 119, 6, 0.08)';
         noticeEl.style.border = '1px solid rgba(217, 119, 6, 0.25)';
         noticeEl.style.color = '#92400e';
-        noticeEl.innerHTML = '<strong>🏢 Site Manager Delegation Active:</strong> You are authorized to onboard facility crew (<strong>L1/L2</strong>) and manage Gate Controllers (<strong>L3</strong>). Higher executive tiers (L4+) require Administrator clearance.';
+        noticeEl.innerHTML = `${uiIcon('building', 13, 'margin-right:4px;')}<strong>Site Manager Delegation Active:</strong> You are authorized to onboard facility crew (<strong>L1/L2</strong>) and manage Gate Controllers (<strong>L3</strong>). Higher executive tiers (L4+) require Administrator clearance.`;
       } else if (isTech) {
         noticeEl.style.display = 'block';
         noticeEl.style.background = 'rgba(37, 99, 235, 0.08)';
         noticeEl.style.border = '1px solid rgba(37, 99, 235, 0.25)';
         noticeEl.style.color = '#1e40af';
-        noticeEl.innerHTML = '<strong>🎛️ Tech Lead Delegation Active:</strong> You are authorized to onboard technical and stage personnel with <strong>Level 1 or Level 2</strong> clearance. Higher security tiers (L3–L8) and administrative roles require Administrator clearance.';
+        noticeEl.innerHTML = `${uiIcon('sliders', 13, 'margin-right:4px;')}<strong>Tech Lead Delegation Active:</strong> You are authorized to onboard technical and stage personnel with <strong>Level 1 or Level 2</strong> clearance. Higher security tiers (L3–L8) and administrative roles require Administrator clearance.`;
       } else {
         noticeEl.style.display = 'none';
       }
@@ -12125,7 +12161,7 @@
         const val = opt.value.toLowerCase();
         const restrictedForStock = ['admin', 'administrator', 'manager', 'project_manager', 'tech_lead', 'stock_manager'];
         const restrictedForTech = ['admin', 'administrator', 'manager', 'project_manager', 'stock_manager'];
-        const baseText = opt.text.replace(/^\[🔒 Admin Only\]\s*/i, '');
+        const baseText = opt.text.replace(/^\[Admin Only\]\s*/i, '');
         if (!isAdmin) {
           let shouldDisable = false;
           if (isStockMgr && restrictedForStock.includes(val)) shouldDisable = true;
@@ -12134,7 +12170,7 @@
 
           if (shouldDisable) {
             opt.disabled = true;
-            opt.text = `[🔒 Admin Only] ${baseText}`;
+            opt.text = `[Admin Only] ${baseText}`;
           } else {
             opt.disabled = false;
             opt.text = baseText;
@@ -12152,11 +12188,11 @@
         const val = opt.value.toUpperCase();
         // Permitted under delegation: L1 and L2 (plus L3 for Site Managers onboarding Gate Controllers)
         const isPermitted = val.startsWith('L1') || val.startsWith('L2') || (isStockMgr && val.startsWith('L3'));
-        const baseText = opt.text.replace(/^\[🔒 Admin Only\]\s*/i, '');
+        const baseText = opt.text.replace(/^\[Admin Only\]\s*/i, '');
         if (!isAdmin) {
           if (!isPermitted) {
             opt.disabled = true;
-            opt.text = `[🔒 Admin Only] ${baseText}`;
+            opt.text = `[Admin Only] ${baseText}`;
           } else {
             opt.disabled = false;
             opt.text = baseText;
@@ -13833,7 +13869,7 @@
           <div class="ow-group-header">
             <div class="ow-group-left">
               <button type="button" class="btn btn-secondary-32 js-ow-expand-group" data-group-key="${escapeHtml(parent.widget_key)}" title="${isExpanded ? 'Collapse' : 'Expand'} sub-controls" style="height: 28px; padding: 0 9px; font-size: 11px; flex-shrink: 0;">
-                ${isExpanded ? '▾' : '▸'} ${childCount} IDs
+                ${isExpanded ? uiIcon('chevronDown', 12, 'margin-right:3px;') : uiIcon('chevronRight', 12, 'margin-right:3px;')}${childCount} IDs
               </button>
               <div style="min-width: 0;">
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -14990,7 +15026,7 @@
       const badgeCls = st === 'confirmed'
         ? 'status-badge-green-sm'
         : (st === 'needs_adjustment' ? 'status-badge-amber-sm' : 'status-badge-blue-sm');
-      const badgeTxt = st === 'confirmed' ? '✓ Confirmed' : (st === 'needs_adjustment' ? '⚠ Needs Adjustment' : 'Comment');
+      const badgeTxt = st === 'confirmed' ? `${uiIcon('check', 11, 'margin-right:3px;')}Confirmed` : (st === 'needs_adjustment' ? `${uiIcon('alert', 11, 'margin-right:3px;')}Needs Adjustment` : 'Comment');
       const deptLabel = item.department === 'Sound' ? 'Audio' : (item.department || 'General');
       return `
         <div style="padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-card);font-size:12px;">
@@ -16325,7 +16361,7 @@
     if (!wrapEl) return;
     const sessions = state.rollCallSessions || [];
     if (!sessions.length) {
-      wrapEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">No Random Roll-Call sessions launched yet. Click <strong>🎲 Trigger Random Roll-Call</strong> to randomly sample checked-in staff.</div>';
+      wrapEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">No Random Roll-Call sessions launched yet. Click <strong>${uiIcon('shuffle', 12, 'margin-right:4px;')}Trigger Random Roll-Call</strong> to randomly sample checked-in staff.</div>`;
       return;
     }
 
@@ -16346,9 +16382,9 @@
         ].filter(Boolean).join(' · ');
         const supActions = canManage ? `
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${est !== 'present' ? `<button type="button" class="btn btn-secondary-32-sm js-rc-scan-pass" data-entry-id="${Number(ent.id)}" title="Scan presenter's live 30s Pass QR">📷 Scan Pass QR</button>` : ''}
+            ${est !== 'present' ? `<button type="button" class="btn btn-secondary-32-sm js-rc-scan-pass" data-entry-id="${Number(ent.id)}" title="Scan presenter's live 30s Pass QR">${uiIcon('camera', 12, 'margin-right:4px;')}Scan Pass QR</button>` : ''}
             ${est !== 'present' ? `<button type="button" class="btn btn-secondary-32-sm js-rc-resolve" data-entry-id="${Number(ent.id)}" data-decision="present" style="color:#047857;border-color:#a7f3d0;">✓ Present</button>` : ''}
-            ${est !== 'absent' ? `<button type="button" class="btn btn-secondary-32-sm js-rc-resolve" data-entry-id="${Number(ent.id)}" data-decision="absent" style="color:#dc2626;border-color:#fecaca;">✕ Absent &amp; Out</button>` : ''}
+            ${est !== 'absent' ? `<button type="button" class="btn btn-secondary-32-sm js-rc-resolve" data-entry-id="${Number(ent.id)}" data-decision="absent" style="color:#dc2626;border-color:#fecaca;">${uiIcon('x', 12, 'margin-right:4px;')}Absent &amp; Out</button>` : ''}
             ${(est === 'timed_out' || est === 'absent') ? `<button type="button" class="btn btn-secondary-32-sm js-rc-resolve" data-entry-id="${Number(ent.id)}" data-decision="excused">↺ Restore IN</button>` : ''}
           </div>
         ` : '';
@@ -17289,7 +17325,7 @@
       const rec = asgMap[String(m.id)];
       if (!rec) return escapeHtml(m.full_name);
       const st = String(rec.confirmation_status || 'pending');
-      const icon = st === 'confirmed' ? '✓' : (st === 'declined' ? '✕' : '⏳');
+      const icon = st === 'confirmed' ? uiIcon('check', 11) : (st === 'declined' ? uiIcon('x', 11) : uiIcon('hourglass', 11));
       return `${escapeHtml(m.full_name)} <span class="assign-status-pill ${escapeHtml(st)}">${icon}</span>`;
     };
 
@@ -17761,7 +17797,7 @@
       const nodeTone = isNodeLocked
         ? 'muted'
         : (n.approved ? 'ok' : (needsUserAction ? 'action' : (n.tone || 'warn')));
-      const stateIcon = isNodeLocked ? '🔒' : (n.approved ? '✓' : (needsUserAction ? '⚡' : '●'));
+      const stateIcon = isNodeLocked ? uiIcon('lock', 12) : (n.approved ? uiIcon('check', 12) : (needsUserAction ? uiIcon('bolt', 12) : uiIcon('dot', 10)));
       const lockTooltip = isNodeLocked ? ` title="${escapeHtml(n.lockReason || 'Locked until upstream approval is met')}"` : '';
       return `
         <button type="button" class="flow-pipeline-node df-fork-node tone-card-${escapeHtml(nodeTone)}${isActiveNode ? ' is-active' : ''}${isNodeLocked ? ' is-locked' : ''}${isOwned ? ' is-owned-step' : ''}" data-node-idx="${idx}" data-dispatch-tier="${escapeHtml(n.tierKey)}" ${isNodeLocked ? `disabled aria-disabled="true"${lockTooltip}` : ''}>
@@ -18164,7 +18200,7 @@
                       const deptLbl = rec?.branch_dept || resolveCrewCanonicalDepartment(m) || m.department || 'Technical';
                       const statusPill = isConf
                         ? '<span class="assign-status-pill confirmed">✓</span>'
-                        : (isDec ? '<span class="assign-status-pill declined">✕</span>' : '<span class="assign-status-pill pending">⏳</span>');
+                        : (isDec ? `<span class="assign-status-pill declined">${uiIcon('x', 11)}</span>` : `<span class="assign-status-pill pending">${uiIcon('hourglass', 11)}</span>`);
                       return `
                         <label class="df-support-check-item${(isConf || preChecked) ? ' is-checked' : ''}${isConf ? ' is-already-confirmed' : ''}">
                           <input type="checkbox" class="js-df-tl-tech-cb" value="${uid}" data-status="${escapeHtml(st)}" ${(isConf || preChecked) ? 'checked' : ''} ${isConf ? 'disabled' : ''} />
@@ -18910,9 +18946,9 @@
     const t2LockedCls = t2State.locked ? ' is-locked' : '';
     const t3LockedCls = t3State.locked ? ' is-locked' : '';
     const t5LockedCls = t5State.locked ? ' is-locked' : '';
-    const t2LockTag = t2State.locked ? ` · 🔒 Locked · ${escapeHtml(t2State.lockReason || 'Awaiting approval')}` : '';
-    const t3LockTag = t3State.locked ? ` · 🔒 Locked · ${escapeHtml(t3State.lockReason || 'Awaiting approval')}` : '';
-    const t5LockTag = t5State.locked ? ` · 🔒 Locked` : ' · ✓ Ready';
+    const t2LockTag = t2State.locked ? ` · ${uiIcon('lock', 11, 'margin-right:3px;')}Locked · ${escapeHtml(t2State.lockReason || 'Awaiting approval')}` : '';
+    const t3LockTag = t3State.locked ? ` · ${uiIcon('lock', 11, 'margin-right:3px;')}Locked · ${escapeHtml(t3State.lockReason || 'Awaiting approval')}` : '';
+    const t5LockTag = t5State.locked ? ` · ${uiIcon('lock', 11, 'margin-right:3px;')}Locked` : ` · ${uiIcon('check', 11, 'margin-right:3px;')}Ready`;
     const supReqNeed = Number(ctx.activeEv?.requirements?.branches?.['Support Staff'] || 0);
     const t4StatusBadge = !tsMetrics.hasAnySupportScope
       ? '<span class="status-badge status-badge-green-sm">No Support Needed · Passed</span>'
@@ -19057,7 +19093,7 @@
       const tabState = tierStates[k];
       const tabLocked = Boolean(tabState && tabState.locked);
       const tabTip = tabLocked ? ` title="${escapeHtml(tabState.lockReason || 'Locked until upstream tier is approved')}"` : '';
-      return `<button type="button" class="btn ${k === activeKey ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-dispatch-tier-tab" data-tier-key="${escapeHtml(k)}" ${tabLocked ? `disabled${tabTip}` : ''}>${tabLocked ? '🔒 ' : ''}${escapeHtml(sp.tier_title || k)}</button>`;
+      return `<button type="button" class="btn ${k === activeKey ? 'btn-primary-32' : 'btn-secondary-32-sm'} js-dispatch-tier-tab" data-tier-key="${escapeHtml(k)}" ${tabLocked ? `disabled${tabTip}` : ''}>${tabLocked ? uiIcon('lock', 12, 'margin-right:4px;') : ''}${escapeHtml(sp.tier_title || k)}</button>`;
     }).join('');
 
     const combinedActions = [
@@ -19273,10 +19309,10 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <strong style="font-size:13.5px;">Step 4 &amp; 5 · Readiness &amp; Live Dispatch Audit</strong>
           ${activeEv && !t5Unlocked
-            ? `<span class="status-badge status-badge-amber-sm" title="${escapeHtml(tierStates.site_ops?.lockReason || '')}">🔒 Locked · Upstream Needed</span>`
+            ? `<span class="status-badge status-badge-amber-sm" title="${escapeHtml(tierStates.site_ops?.lockReason || '')}">${uiIcon('lock', 11, 'margin-right:4px;')}Locked · Upstream Needed</span>`
             : `<span class="status-badge status-badge-blue-sm">${evLogs.length} Actions</span>`}
         </div>
-        ${activeEv && !t5Unlocked ? `<div style="font-size:11px;color:#b45309;">🔒 ${escapeHtml(tierStates.site_ops?.lockReason || 'Complete Technical Track (Tier 3) and Support Track (Tier 4) to unlock Tier 5 Readiness & Gate Sync.')}</div>` : ''}
+        ${activeEv && !t5Unlocked ? `<div style="font-size:11px;color:#b45309;">${uiIcon('lock', 11, 'margin-right:4px;')}${escapeHtml(tierStates.site_ops?.lockReason || 'Complete Technical Track (Tier 3) and Support Track (Tier 4) to unlock Tier 5 Readiness & Gate Sync.')}</div>` : ''}
         <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
           ${evLogs.length ? evLogs.slice(0, 12).map((l) => `
             <div style="padding:6px 8px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-card);font-size:11.5px;">
@@ -20382,7 +20418,7 @@
         <button type="button" class="flow-pipeline-node${idx === nodeIdx ? ' is-active' : ''}" data-node-idx="${idx}">
           <div class="flow-node-top">
             <span class="flow-step-badge tone-${escapeHtml(n.tone)}">${escapeHtml(n.step)}</span>
-            <span class="flow-node-arrow">${idx < activeFlow.nodes.length - 1 ? '→' : '●'}</span>
+            <span class="flow-node-arrow">${idx < activeFlow.nodes.length - 1 ? '→' : uiIcon('dot', 10)}</span>
           </div>
           <div class="flow-node-short">${escapeHtml(n.short)}</div>
           <div class="flow-node-summary">${escapeHtml(n.summary)}</div>
@@ -20721,7 +20757,7 @@
       const stageBadgeHtml = !isActive
         ? '<span class="status-badge status-badge-neutral-sm">Disabled</span>'
         : (lc.stage === 'ongoing'
-          ? '<span class="status-badge status-badge-green-sm">● Ongoing</span>'
+          ? `<span class="status-badge status-badge-green-sm">${uiIcon('dot', 9, 'margin-right:4px;')}Ongoing</span>`
           : (lc.stage === 'ended'
             ? '<span class="status-badge status-badge-red-sm">Ended</span>'
             : '<span class="status-badge status-badge-purple-sm">Active</span>'));
@@ -21228,7 +21264,7 @@
               ${statusBadge}
             </div>
             <div class="col-user-actions" style="width: 170px; display: flex; justify-content: flex-end; align-items: center; gap: 6px; flex-wrap: wrap;">
-              ${Number(c.trusted_device_count || 0) > 0 && (isCurrentUserAdmin() || isCurrentUserStockManager()) ? `<button type="button" class="btn btn-secondary-32-sm js-reset-device-btn" data-user-id="${c.id}" data-user-name="${escapeHtml(c.full_name)}" title="Reset bound phone/device lock">📱 Unbind</button>` : ''}
+              ${Number(c.trusted_device_count || 0) > 0 && (isCurrentUserAdmin() || isCurrentUserStockManager()) ? `<button type="button" class="btn btn-secondary-32-sm js-reset-device-btn" data-user-id="${c.id}" data-user-name="${escapeHtml(c.full_name)}" title="Reset bound phone/device lock">${uiIcon('phone', 12, 'margin-right:4px;')}Unbind</button>` : ''}
               <button type="button" class="btn btn-secondary-32-sm js-edit-user-btn" data-user-id="${c.id}" title="Edit User & Permissions">
                 Edit
               </button>
@@ -25776,7 +25812,7 @@
             pinInp.value = '';
             setTimeout(() => pinInp.focus(), 40);
           }
-          showToast(`🔒 Terminal Screen LOCKED (${state.activeCheckpoint?.name || 'Checkpoint'})`);
+          showToast(`Terminal Screen LOCKED (${state.activeCheckpoint?.name || 'Checkpoint'})`, 'warning');
         } else {
           const pinInp = document.getElementById('terminal-unlock-pin-input');
           if (pinInp) {
@@ -25824,7 +25860,7 @@
         renderCheckpointSelectors();
         renderKioskVenueQrDeck();
         playKioskChime('approve');
-        showToast(`🔓 Terminal Unlocked — ${state.activeCheckpoint?.name || 'Ready to scan'}`);
+        showToast(`Terminal Unlocked — ${state.activeCheckpoint?.name || 'Ready to scan'}`, 'success');
         const badgeInp = document.getElementById('kiosk-badge-input');
         if (badgeInp) {
           setTimeout(() => badgeInp.focus(), 60);
@@ -27788,13 +27824,13 @@
           assignedListEl.innerHTML = assignedCrew.map((member) => {
             const asg = asgMap[String(member.id)];
             const stBadge = asg
-              ? `<span class="assign-status-pill ${escapeHtml(asg.confirmation_status || 'pending')}">${asg.confirmation_status === 'confirmed' ? '✓' : (asg.confirmation_status === 'declined' ? '✕' : '⏳')}</span>`
+              ? `<span class="assign-status-pill ${escapeHtml(asg.confirmation_status || 'pending')}">${asg.confirmation_status === 'confirmed' ? uiIcon('check', 11) : (asg.confirmation_status === 'declined' ? uiIcon('x', 11) : uiIcon('hourglass', 11))}</span>`
               : '';
             return `
             <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: var(--surface-subtle, #f1f5f9); border: 1px solid var(--border-color); font-size: 11.5px; font-weight: 600;">
               <span>${escapeHtml(member.full_name || 'Member #' + member.id)}</span>
               ${stBadge}
-              <button type="button" class="js-roster-unassign-btn" data-user-id="${Number(member.id)}" data-user-name="${escapeHtml(member.full_name || '')}" title="Unassign personnel" style="border: none; background: transparent; color: #dc2626; font-weight: 700; cursor: pointer; padding: 0 2px; line-height: 1;">✕</button>
+              <button type="button" class="js-roster-unassign-btn" data-user-id="${Number(member.id)}" data-user-name="${escapeHtml(member.full_name || '')}" title="Unassign personnel" style="border: none; background: transparent; color: #dc2626; font-weight: 700; cursor: pointer; padding: 0 2px; line-height: 1;">${uiIcon('x', 12)}</button>
             </span>
           `;
           }).join('');
@@ -27814,7 +27850,7 @@
       const data = await res.json();
       if (!res.ok || !data || !data.ok) {
         const errMsg = (data && data.error) ? data.error : `Request failed (${res.status})`;
-        showToast(`⚠️ ${errMsg}`);
+        showToast(errMsg, 'warning');
         playKioskChime('decline');
         return null;
       }
@@ -27827,7 +27863,7 @@
         });
       }
       playKioskChime('approve');
-      showToast(`✅ ${data.message || successFallback}`);
+      showToast(data.message || successFallback, 'success');
       return data;
     }
 
@@ -27862,7 +27898,7 @@
           });
           const data = await res.json();
           if (!res.ok || !data || !data.ok) {
-            showToast(`⚠️ ${(data && data.error) ? data.error : `Failed resetting ${fname}`}`);
+            showToast((data && data.error) ? data.error : `Failed resetting ${fname}`, 'warning');
             playKioskChime('decline');
             return;
           }
@@ -27872,12 +27908,12 @@
           applyBootstrapPayload(lastData, true);
           playKioskChime('approve');
           showToast(uniqueNames.length === 1
-            ? `✅ Roster reset for ${uniqueNames[0]}.`
-            : `✅ Reset rosters across ${uniqueNames.length} locations.`);
+            ? `Roster reset for ${uniqueNames[0]}.`
+            : `Reset rosters across ${uniqueNames.length} locations.`);
         }
       } catch (err) {
         console.error('resetFacilityRostersByName error:', err);
-        showToast('⚠️ Error resetting roster.');
+        showToast('Error resetting roster.', 'error');
       } finally {
         if (triggerBtn) triggerBtn.disabled = false;
       }
@@ -27886,7 +27922,7 @@
     function openScheduleRosterModal(preferredName) {
       if (!scheduleRosterModal) return;
       if (!canCurrentUserAssignEvents()) {
-        showToast('⛔ Only Admin, Manager, or Tech Lead can schedule the event roster.');
+        showToast('Only Admin, Manager, or Tech Lead can schedule the event roster.', 'error');
         return;
       }
       if (rosterSearchInput) rosterSearchInput.value = '';
@@ -27966,7 +28002,7 @@
       rosterSaveEventBtn.addEventListener('click', async () => {
         const facilityName = String(rosterTargetSelect ? rosterTargetSelect.value : '').trim();
         if (!facilityName) {
-          showToast('⚠️ Select an event venue first.');
+          showToast('Select an event venue first.', 'warning');
           return;
         }
         const callTime = document.getElementById('roster-event-calltime')?.value || '08:00';
@@ -27996,7 +28032,7 @@
           }, 'Event call-time and details saved.');
         } catch (err) {
           console.error('save_event error:', err);
-          showToast('⚠️ Error saving event details.');
+          showToast('Error saving event details.', 'error');
         } finally {
           rosterSaveEventBtn.disabled = false;
         }
@@ -28034,7 +28070,7 @@
       rosterAssignCrewBtn.addEventListener('click', async () => {
         const facilityName = String(rosterTargetSelect ? rosterTargetSelect.value : '').trim();
         if (!facilityName) {
-          showToast('⚠️ Select an event venue first.');
+          showToast('Select an event venue first.', 'warning');
           return;
         }
         const callTime = document.getElementById('roster-event-calltime')?.value || '08:00';
@@ -28062,7 +28098,7 @@
           }, 'Event crew roster synced.');
         } catch (err) {
           console.error('assign_event_crew error:', err);
-          showToast('⚠️ Error syncing event crew.');
+          showToast('Error syncing event crew.', 'error');
         } finally {
           rosterAssignCrewBtn.disabled = false;
         }
@@ -28074,12 +28110,12 @@
       rosterAllocateBtn.addEventListener('click', async () => {
         const facilityName = String(rosterTargetSelect ? rosterTargetSelect.value : '').trim();
         if (!facilityName) {
-          showToast('⚠️ Select a stock warehouse or event venue name.');
+          showToast('Select a stock warehouse or event venue name.', 'warning');
           return;
         }
         const userIds = Array.from(rosterCheckedIds);
         if (userIds.length === 0) {
-          showToast('⚠️ Select at least one crew member to allocate.');
+          showToast('Select at least one crew member to allocate.', 'warning');
           return;
         }
         const notes = String(document.getElementById('roster-alloc-notes')?.value || 'Scheduled via Tech Lead Gate Roster').trim();
@@ -28093,7 +28129,7 @@
           }, `Personnel allocated to ${facilityName}.`);
         } catch (err) {
           console.error('allocate_personnel error:', err);
-          showToast('⚠️ Error allocating personnel.');
+          showToast('Error allocating personnel.', 'error');
         } finally {
           rosterAllocateBtn.disabled = false;
         }
@@ -28121,7 +28157,7 @@
           }, `Crew reset for ${facilityName}.`);
         } catch (err) {
           console.error('reset_facility_crew error:', err);
-          showToast('⚠️ Error resetting facility crew.');
+          showToast('Error resetting facility crew.', 'error');
         } finally {
           rosterResetCrewBtn.disabled = false;
         }
@@ -28146,7 +28182,7 @@
           }, `${userName} unassigned from ${facilityName}.`);
         } catch (err) {
           console.error('unassign_personnel error:', err);
-          showToast('⚠️ Error unassigning personnel.');
+          showToast('Error unassigning personnel.', 'error');
         } finally {
           btn.disabled = false;
         }
@@ -28207,7 +28243,7 @@
         const systemNotice = document.getElementById('tier-crud-system-notice');
         if (systemNotice) {
           systemNotice.style.display = isSys ? 'block' : 'none';
-          systemNotice.innerHTML = '🔒 <strong>Core Tier:</strong> Designated as system-protected and safe from accidental deletion.';
+          systemNotice.innerHTML = `${uiIcon('lock', 12, 'margin-right:4px;')}<strong>Core Tier:</strong> Designated as system-protected and safe from accidental deletion.`;
         }
       });
     }
@@ -30588,7 +30624,7 @@
 
     if (showFeedback && currentTheme !== theme) {
       const isDark = theme === 'dark';
-      showToast(isDark ? '🌙 Dark Mode activated' : '☀️ Light Mode activated');
+      showToast(isDark ? 'Dark Mode activated' : 'Light Mode activated', 'info');
     }
   }
 

@@ -950,9 +950,9 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
         <span class="live-dot"></span>
         <span id="gate-sync-label">Live</span>
       </span>
-      <button type="button" class="btn-chip" id="gate-refresh-btn" style="<?php echo $isAuthorized ? '' : 'display:none;'; ?>">↻ Refresh</button>
-      <button type="button" class="btn-chip" id="gate-theme-btn">◐ Theme</button>
-      <button type="button" class="btn-chip" id="gate-lock-btn" style="<?php echo $isAuthorized ? '' : 'display:none;'; ?>">🔒 Lock Gate</button>
+      <button type="button" class="btn-chip" id="gate-refresh-btn" style="<?php echo $isAuthorized ? '' : 'display:none;'; ?>"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Refresh</button>
+      <button type="button" class="btn-chip" id="gate-theme-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>Theme</button>
+      <button type="button" class="btn-chip" id="gate-lock-btn" style="<?php echo $isAuthorized ? '' : 'display:none;'; ?>"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Lock Gate</button>
     </div>
   </div>
 
@@ -1015,7 +1015,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
               autocomplete="one-time-code"
               required
             />
-            <button type="button" class="pin-eye" id="gate-pin-eye" title="Show/Hide PIN" aria-label="Show PIN">👁</button>
+            <button type="button" class="pin-eye" id="gate-pin-eye" title="Show/Hide PIN" aria-label="Show PIN"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
           <button type="submit" class="btn-primary-full" id="gate-unlock-submit">Unlock <?php echo htmlspecialchars($gateDisplayLabel, ENT_QUOTES, 'UTF-8'); ?></button>
           <div class="lock-error" id="gate-unlock-error" role="alert"></div>
@@ -1034,7 +1034,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     <!-- Wide Pill Auto Search -->
     <div class="auto-search-wrap">
       <div class="auto-search-pill">
-        <span class="search-icon" aria-hidden="true">⌕</span>
+        <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
         <input
           type="text"
           id="gate-auto-search"
@@ -1043,7 +1043,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
           autocomplete="off"
           aria-label="Auto Search Crew and Badges"
         />
-        <button type="button" id="gate-clear-search" class="btn-clear-search" title="Clear search" aria-label="Clear search">×</button>
+        <button type="button" id="gate-clear-search" class="btn-clear-search" title="Clear search" aria-label="Clear search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:block;" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         <span class="auto-search-tag">Auto Search · Enter to Scan</span>
       </div>
       <div class="search-helper-row">
@@ -1111,7 +1111,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn-chip" id="vm-confirm-btn" style="background:#059669;color:#ffffff;border-color:#059669;font-weight:800;">✓ Face Matches · Commit</button>
+            <button type="button" class="btn-chip" id="vm-confirm-btn" style="background:#059669;color:#ffffff;border-color:#059669;font-weight:800;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Face Matches · Commit</button>
             <button type="button" class="btn-chip" id="vm-cancel-btn">Cancel</button>
           </div>
         </div>

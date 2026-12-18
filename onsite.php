@@ -590,7 +590,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             required
           />
           <button type="button" class="pwd-eye" id="onsite-toggle-eye" title="Show/Hide password" aria-label="Show password">
-            👁
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
         <button type="submit" class="btn-primary" id="onsite-unlock-btn">View On-Site Crew</button>
@@ -627,9 +627,9 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
           <span class="live-dot"></span>
           <span id="onsite-sync-label">Live</span>
         </span>
-        <button type="button" class="btn-chip" id="onsite-refresh-btn">↻ Refresh</button>
-        <button type="button" class="btn-chip" id="onsite-theme-btn">◐ Theme</button>
-        <button type="button" class="btn-chip" id="onsite-logout-btn">Lock / Exit</button>
+        <button type="button" class="btn-chip" id="onsite-refresh-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Refresh</button>
+        <button type="button" class="btn-chip" id="onsite-theme-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>Theme</button>
+        <button type="button" class="btn-chip" id="onsite-logout-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Lock / Exit</button>
       </div>
     </header>
 

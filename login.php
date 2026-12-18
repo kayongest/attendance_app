@@ -1206,7 +1206,8 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
     <div class="admin-pin-modal-card">
       <div class="modal-header-row">
         <h3 class="modal-title">
-          <span>🔑</span> Administrator Verification
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+          <span>Administrator Verification</span>
         </h3>
         <button type="button" id="closeAdminPinModal" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
@@ -1236,7 +1237,7 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
   <div class="admin-pin-modal-backdrop" id="force-pwd-modal" style="display: none;">
     <div class="admin-pin-modal-card">
       <div class="modal-header-row">
-        <h3 class="modal-title">🔐 Password Update Required</h3>
+        <h3 class="modal-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Password Update Required</span></h3>
       </div>
       <p class="modal-desc">
         Your account requires a personal password update before entering the operations console. Minimum 8 characters.
@@ -1594,7 +1595,7 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
         updateLoginThemeUI(theme);
 
         if (showFeedback && currentTheme !== theme) {
-          showToast(theme === 'dark' ? '🌙 Dark Mode activated' : '☀️ Light Mode activated', 'info', 2000);
+          showToast(theme === 'dark' ? 'Dark Mode activated' : 'Light Mode activated', 'info', 2000);
         }
       }
 
