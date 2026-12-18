@@ -2650,6 +2650,10 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
         case 'delete_branding_font':
         case 'upload_branding_logo':
         case 'reset_branding_logo':
+        case 'save_login_theme':
+        case 'activate_login_theme':
+        case 'delete_login_theme':
+        case 'reset_login_theme_defaults':
             if (!$isAdmin) {
                 return ['ok' => false, 'error' => 'Permission denied: This action requires Administrator privileges.'];
             }
@@ -4494,6 +4498,8 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         'eventDeptConfirmations' => $eventDeptConfirmations,
         'brandingConfig' => getBrandingConfig($pdo),
         'brandingFonts' => getBrandingFontsList($pdo),
+        'loginThemes' => getLoginPageThemesList($pdo),
+        'activeLoginTheme' => getActiveLoginPageTheme($pdo),
         'read_notif_ids' => $readNotifIds,
         'clearanceMatrix' => $clearanceMatrix,
         'checkpoints' => [
@@ -11491,6 +11497,311 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'ok' => true,
             'message' => 'Brand logo and favicon reset to default.',
             'brandingConfig' => $saved,
+        ]);
+        exit;
+    }
+
+    if ($action === 'list_login_themes') {
+        echo json_encode([
+            'ok' => true,
+            'loginThemes' => getLoginPageThemesList($pdo),
+            'activeLoginTheme' => getActiveLoginPageTheme($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'save_login_theme') {
+        if (strtoupper((string) $method) !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+            exit;
+        }
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_login_theme', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureLoginPageThemesTable($pdo);
+
+        $in = !empty($jsonBody) ? $jsonBody : $_POST;
+        $d = getDefaultLoginPageTheme();
+        $id = (int) ($in['id'] ?? 0);
+        $themeName = substr(trim((string) ($in['theme_name'] ?? '')), 0, 100);
+        if ($themeName === '' || strlen($themeName) < 2) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Enter a login theme name (at least 2 characters).']);
+            exit;
+        }
+
+        $existing = null;
+        if ($id > 0) {
+            $exSt = $pdo->prepare("SELECT * FROM `login_page_themes` WHERE `id` = ? LIMIT 1");
+            $exSt->execute([$id]);
+            $existing = $exSt->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Login theme not found.']);
+                exit;
+            }
+        }
+
+        $allowedPositions = ['center center', 'left center', 'right center', 'center top', 'center bottom'];
+        $bgPosition = trim((string) ($in['bg_position'] ?? ($existing['bg_position'] ?? $d['bg_position'])));
+        if (!in_array($bgPosition, $allowedPositions, true)) {
+            $bgPosition = $d['bg_position'];
+        }
+        $overlayColor = sanitizeLoginThemeHex($in['overlay_color'] ?? ($existing['overlay_color'] ?? ''), $d['overlay_color']);
+        $overlayOpacity = round(max(0.0, min(0.85, (float) ($in['overlay_opacity'] ?? ($existing['overlay_opacity'] ?? $d['overlay_opacity'])))), 2);
+        $panelBg = sanitizeLoginThemeHex($in['panel_bg_color'] ?? ($existing['panel_bg_color'] ?? ''), $d['panel_bg_color']);
+        $cardBg = sanitizeLoginThemeHex($in['card_bg_color'] ?? ($existing['card_bg_color'] ?? ''), $d['card_bg_color']);
+        $primaryBtn = sanitizeLoginThemeHex($in['primary_btn_color'] ?? ($existing['primary_btn_color'] ?? ''), $d['primary_btn_color']);
+        $primaryBtnHover = sanitizeLoginThemeHex($in['primary_btn_hover'] ?? ($existing['primary_btn_hover'] ?? ''), $d['primary_btn_hover']);
+        $primaryBtnText = sanitizeLoginThemeHex($in['primary_btn_text'] ?? ($existing['primary_btn_text'] ?? ''), $d['primary_btn_text']);
+        $linkColor = sanitizeLoginThemeHex($in['link_color'] ?? ($existing['link_color'] ?? ''), $d['link_color']);
+        $addonBg = sanitizeLoginThemeHex($in['addon_bg_color'] ?? ($existing['addon_bg_color'] ?? ''), $d['addon_bg_color']);
+        $headingText = substr(trim((string) ($in['heading_text'] ?? ($existing['heading_text'] ?? $d['heading_text']))) ?: $d['heading_text'], 0, 80);
+        $subtitleText = substr(trim((string) ($in['subtitle_text'] ?? ($existing['subtitle_text'] ?? $d['subtitle_text']))) ?: $d['subtitle_text'], 0, 160);
+        $btnLabel = substr(trim((string) ($in['btn_label'] ?? ($existing['btn_label'] ?? $d['btn_label']))) ?: $d['btn_label'], 0, 40);
+        $activateAfterSave = !empty($in['activate']) && (string) $in['activate'] !== '0';
+
+        $finalBgPath = resolveLoginThemeBgPath($in['bg_image_path'] ?? ($existing['bg_image_path'] ?? $d['bg_image_path']));
+        $oldBgPath = $existing ? (string) ($existing['bg_image_path'] ?? '') : '';
+
+        if (!empty($_FILES['bg_image']['tmp_name']) && is_uploaded_file($_FILES['bg_image']['tmp_name'])) {
+            $tmpFile = (string) $_FILES['bg_image']['tmp_name'];
+            $fileSize = (int) ($_FILES['bg_image']['size'] ?? 0);
+            if ($fileSize <= 0 || $fileSize > 8 * 1024 * 1024) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Background image must be smaller than 8 MB.']);
+                exit;
+            }
+            $ext = strtolower(pathinfo((string) ($_FILES['bg_image']['name'] ?? ''), PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Unsupported image format. Upload JPG, PNG, WEBP, or GIF.']);
+                exit;
+            }
+            if (@getimagesize($tmpFile) === false) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Uploaded file is not a valid image.']);
+                exit;
+            }
+            $dir = __DIR__ . '/uploads/branding/login';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0777, true);
+            }
+            $slug = strtolower((string) preg_replace('/[^a-z0-9_-]+/', '_', $themeName));
+            $slug = trim($slug, '_') ?: 'bg';
+            $fileName = 'login_bg_' . substr($slug, 0, 24) . '_' . time() . '_' . substr(md5(uniqid('', true)), 0, 5) . '.' . $ext;
+            if (!move_uploaded_file($tmpFile, $dir . '/' . $fileName)) {
+                http_response_code(500);
+                echo json_encode(['ok' => false, 'error' => 'Unable to save uploaded background image.']);
+                exit;
+            }
+            $finalBgPath = 'uploads/branding/login/' . $fileName;
+        }
+
+        try {
+            if ($id > 0) {
+                $pdo->prepare("
+                    UPDATE `login_page_themes`
+                    SET `theme_name` = ?, `bg_image_path` = ?, `bg_position` = ?, `overlay_color` = ?, `overlay_opacity` = ?,
+                        `panel_bg_color` = ?, `card_bg_color` = ?, `primary_btn_color` = ?, `primary_btn_hover` = ?,
+                        `primary_btn_text` = ?, `link_color` = ?, `addon_bg_color` = ?,
+                        `heading_text` = ?, `subtitle_text` = ?, `btn_label` = ?
+                    WHERE `id` = ?
+                ")->execute([
+                    $themeName, $finalBgPath, $bgPosition, $overlayColor, $overlayOpacity,
+                    $panelBg, $cardBg, $primaryBtn, $primaryBtnHover,
+                    $primaryBtnText, $linkColor, $addonBg,
+                    $headingText, $subtitleText, $btnLabel, $id,
+                ]);
+                $msg = "Login theme '{$themeName}' updated.";
+
+                // Clean up replaced managed image if no longer referenced by any theme
+                if ($oldBgPath !== '' && $oldBgPath !== $finalBgPath && strpos($oldBgPath, 'uploads/branding/login/') === 0 && strpos($oldBgPath, '..') === false) {
+                    $refSt = $pdo->prepare("SELECT COUNT(*) FROM `login_page_themes` WHERE `bg_image_path` = ?");
+                    $refSt->execute([$oldBgPath]);
+                    if ((int) $refSt->fetchColumn() === 0) {
+                        $oldAbs = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $oldBgPath);
+                        if (is_file($oldAbs)) {
+                            @unlink($oldAbs);
+                        }
+                    }
+                }
+            } else {
+                $pdo->prepare("
+                    INSERT INTO `login_page_themes`
+                    (`theme_name`, `bg_image_path`, `bg_position`, `overlay_color`, `overlay_opacity`,
+                     `panel_bg_color`, `card_bg_color`, `primary_btn_color`, `primary_btn_hover`,
+                     `primary_btn_text`, `link_color`, `addon_bg_color`,
+                     `heading_text`, `subtitle_text`, `btn_label`, `is_system`, `is_active`)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+                ")->execute([
+                    $themeName, $finalBgPath, $bgPosition, $overlayColor, $overlayOpacity,
+                    $panelBg, $cardBg, $primaryBtn, $primaryBtnHover,
+                    $primaryBtnText, $linkColor, $addonBg,
+                    $headingText, $subtitleText, $btnLabel,
+                ]);
+                $id = (int) $pdo->lastInsertId();
+                $msg = "Login theme '{$themeName}' created.";
+            }
+
+            if ($activateAfterSave && $id > 0) {
+                $pdo->exec("UPDATE `login_page_themes` SET `is_active` = 0");
+                $pdo->prepare("UPDATE `login_page_themes` SET `is_active` = 1 WHERE `id` = ?")->execute([$id]);
+                $msg .= ' Set as active login page.';
+            }
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'Unable to save login theme: ' . $e->getMessage()]);
+            exit;
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'message' => $msg,
+            'theme_id' => $id,
+            'loginThemes' => getLoginPageThemesList($pdo),
+            'activeLoginTheme' => getActiveLoginPageTheme($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'activate_login_theme') {
+        if (strtoupper((string) $method) !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+            exit;
+        }
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('activate_login_theme', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureLoginPageThemesTable($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $st = $pdo->prepare("SELECT `id`, `theme_name` FROM `login_page_themes` WHERE `id` = ? LIMIT 1");
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Login theme not found.']);
+            exit;
+        }
+        $pdo->exec("UPDATE `login_page_themes` SET `is_active` = 0");
+        $pdo->prepare("UPDATE `login_page_themes` SET `is_active` = 1 WHERE `id` = ?")->execute([$id]);
+
+        echo json_encode([
+            'ok' => true,
+            'message' => "Activated login page theme '{$row['theme_name']}'.",
+            'loginThemes' => getLoginPageThemesList($pdo),
+            'activeLoginTheme' => getActiveLoginPageTheme($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'delete_login_theme') {
+        if (strtoupper((string) $method) !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+            exit;
+        }
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('delete_login_theme', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureLoginPageThemesTable($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $st = $pdo->prepare("SELECT * FROM `login_page_themes` WHERE `id` = ? LIMIT 1");
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Login theme not found.']);
+            exit;
+        }
+        if ((int) ($row['is_system'] ?? 0) === 1) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'The system default login theme cannot be deleted. You can edit or reset it instead.']);
+            exit;
+        }
+        $pdo->prepare("DELETE FROM `login_page_themes` WHERE `id` = ?")->execute([$id]);
+
+        $bgPath = ltrim(str_replace('\\', '/', trim((string) ($row['bg_image_path'] ?? ''))), '/');
+        if ($bgPath !== '' && strpos($bgPath, 'uploads/branding/login/') === 0 && strpos($bgPath, '..') === false) {
+            $refSt = $pdo->prepare("SELECT COUNT(*) FROM `login_page_themes` WHERE `bg_image_path` = ?");
+            $refSt->execute([$bgPath]);
+            if ((int) $refSt->fetchColumn() === 0) {
+                $abs = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $bgPath);
+                if (is_file($abs)) {
+                    @unlink($abs);
+                }
+            }
+        }
+
+        if ((int) ($row['is_active'] ?? 0) === 1) {
+            $fallbackId = (int) $pdo->query("SELECT `id` FROM `login_page_themes` ORDER BY `is_system` DESC, `id` ASC LIMIT 1")->fetchColumn();
+            if ($fallbackId > 0) {
+                $pdo->prepare("UPDATE `login_page_themes` SET `is_active` = 1 WHERE `id` = ?")->execute([$fallbackId]);
+            }
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'message' => "Deleted login theme '{$row['theme_name']}'.",
+            'loginThemes' => getLoginPageThemesList($pdo),
+            'activeLoginTheme' => getActiveLoginPageTheme($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'reset_login_theme_defaults') {
+        if (strtoupper((string) $method) !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+            exit;
+        }
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('reset_login_theme_defaults', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureLoginPageThemesTable($pdo);
+        $d = getDefaultLoginPageTheme();
+        $sysId = (int) $pdo->query("SELECT `id` FROM `login_page_themes` WHERE `is_system` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn();
+        if ($sysId > 0) {
+            $pdo->prepare("
+                UPDATE `login_page_themes`
+                SET `theme_name` = ?, `bg_image_path` = ?, `bg_position` = ?, `overlay_color` = ?, `overlay_opacity` = ?,
+                    `panel_bg_color` = ?, `card_bg_color` = ?, `primary_btn_color` = ?, `primary_btn_hover` = ?,
+                    `primary_btn_text` = ?, `link_color` = ?, `addon_bg_color` = ?,
+                    `heading_text` = ?, `subtitle_text` = ?, `btn_label` = ?
+                WHERE `id` = ?
+            ")->execute([
+                $d['theme_name'], $d['bg_image_path'], $d['bg_position'], $d['overlay_color'], $d['overlay_opacity'],
+                $d['panel_bg_color'], $d['card_bg_color'], $d['primary_btn_color'], $d['primary_btn_hover'],
+                $d['primary_btn_text'], $d['link_color'], $d['addon_bg_color'],
+                $d['heading_text'], $d['subtitle_text'], $d['btn_label'], $sysId,
+            ]);
+            $pdo->exec("UPDATE `login_page_themes` SET `is_active` = 0");
+            $pdo->prepare("UPDATE `login_page_themes` SET `is_active` = 1 WHERE `id` = ?")->execute([$sysId]);
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Login page reset to default split-screen theme.',
+            'loginThemes' => getLoginPageThemesList($pdo),
+            'activeLoginTheme' => getActiveLoginPageTheme($pdo),
         ]);
         exit;
     }

@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261217_v73" />
+  <link rel="stylesheet" href="styles.css?v=20261218_v74" />
 </head>
 
 <body>
@@ -4494,6 +4494,214 @@
                 style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
             </section>
           </div>
+
+          <!-- Card C: Login Page Studio CRUD (Left Image + Right Panel/Button Colours) -->
+          <section class="directory-card" style="padding:20px;margin-top:16px;" id="settings-login-studio-section">
+            <div
+              style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <h2 class="directory-title-18" style="margin:0;">Login Page Studio — Split-Screen Image &amp; Colours CRUD</h2>
+                <p class="directory-desc" style="margin-top:2px;">Create, edit, activate, or delete login page themes. Customize the left <code>#loginWithImage</code> backdrop and right-side panel, card, button, and link colours.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="login.php" target="_blank" rel="noopener" class="btn btn-secondary-32" style="text-decoration:none;">Open Login Page ↗</a>
+                <button type="button" class="btn btn-secondary-32" id="btn-reset-login-theme" data-online-only="1">Reset Default</button>
+                <button type="button" class="btn btn-primary-32" id="btn-new-login-theme">+ New Login Theme</button>
+              </div>
+            </div>
+
+            <!-- Live Mini Split-Screen Preview -->
+            <div id="login-theme-live-preview"
+              style="display:grid;grid-template-columns:minmax(0,7fr) minmax(240px,5fr);border:1px solid var(--border-color);border-radius:12px;overflow:hidden;min-height:210px;margin-bottom:16px;box-shadow:0 4px 16px rgba(0,0,0,0.06);">
+              <div id="lt-preview-left"
+                style="position:relative;background-image:url('assets/login-bg.jpg');background-size:cover;background-position:center center;min-height:210px;">
+                <div id="lt-preview-overlay"
+                  style="position:absolute;inset:0;background:rgba(10,18,24,0.18);pointer-events:none;"></div>
+                <span style="position:absolute;bottom:10px;left:12px;background:rgba(0,0,0,0.58);color:#fff;font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;backdrop-filter:blur(4px);">Left: #loginWithImage</span>
+              </div>
+              <div id="lt-preview-right"
+                style="background:#edf3f1;padding:18px 16px;display:flex;align-items:center;justify-content:center;">
+                <div id="lt-preview-card"
+                  style="width:100%;max-width:240px;background:#ffffff;border-radius:4px;padding:16px 16px 14px;box-shadow:0 6px 18px rgba(0,0,0,0.07);">
+                  <div id="lt-preview-heading" style="font-size:14px;font-weight:700;color:#2c323f;margin-bottom:2px;">Login</div>
+                  <div id="lt-preview-subtitle" style="font-size:10px;color:#7a869a;margin-bottom:10px;">Welcome back! Log in to your account.</div>
+                  <div style="display:flex;border:1px solid #e6edef;border-radius:3px;overflow:hidden;margin-bottom:7px;height:24px;">
+                    <span class="js-lt-preview-addon" style="width:24px;background:#edf4f2;color:#24695c;display:flex;align-items:center;justify-content:center;font-size:10px;">✉</span>
+                    <span style="flex:1;padding:0 7px;font-size:9.5px;color:#99a3b2;display:flex;align-items:center;">admin@ability.com</span>
+                  </div>
+                  <div style="display:flex;border:1px solid #e6edef;border-radius:3px;overflow:hidden;margin-bottom:8px;height:24px;">
+                    <span class="js-lt-preview-addon" style="width:24px;background:#edf4f2;color:#24695c;display:flex;align-items:center;justify-content:center;font-size:10px;">🔒</span>
+                    <span style="flex:1;padding:0 7px;font-size:9.5px;color:#99a3b2;display:flex;align-items:center;">••••••••</span>
+                    <span class="js-lt-preview-link" style="padding:0 7px;font-size:9px;font-weight:600;color:#24695c;display:flex;align-items:center;">Show</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:9px;">
+                    <span style="color:#7a869a;">☑ Remember</span>
+                    <span class="js-lt-preview-link" style="color:#24695c;font-weight:600;">Forgot password?</span>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+                    <span id="lt-preview-btn"
+                      style="background:#24695c;color:#ffffff;font-size:9.5px;font-weight:700;padding:5px 12px;border-radius:3px;letter-spacing:0.4px;">SIGN IN</span>
+                  </div>
+                  <div style="display:flex;justify-content:center;gap:5px;">
+                    <span class="js-lt-preview-tile" style="width:18px;height:18px;border-radius:4px;background:#edf4f2;color:#24695c;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;">in</span>
+                    <span class="js-lt-preview-tile" style="width:18px;height:18px;border-radius:4px;background:#edf4f2;color:#24695c;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;">𝕏</span>
+                    <span class="js-lt-preview-tile" style="width:18px;height:18px;border-radius:4px;background:#edf4f2;color:#24695c;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;">f</span>
+                    <span class="js-lt-preview-tile" style="width:18px;height:18px;border-radius:4px;background:#edf4f2;color:#24695c;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;">◎</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Login Page CRUD Form -->
+            <form id="login-theme-crud-form"
+              style="border:1px solid var(--border-color);border-radius:12px;padding:16px;background:var(--surface-subtle);margin-bottom:16px;">
+              <input type="hidden" id="lt-crud-id" value="0" />
+              <input type="hidden" id="lt-crud-bg-path" value="assets/login-bg.jpg" />
+
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                <div class="form-field" style="flex:1;min-width:220px;margin:0;">
+                  <label class="form-label" for="lt-crud-name">Theme Name *</label>
+                  <input type="text" id="lt-crud-name" class="form-input" placeholder="e.g. Kigali Arena Night or Brand Teal" required maxlength="100" />
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;padding-bottom:8px;">
+                  <input type="checkbox" id="lt-crud-activate" checked />
+                  <span>Set as Active Login Page</span>
+                </label>
+              </div>
+
+              <div class="dedicated-page-grid-2" style="gap:14px;">
+                <!-- Left Column Controls: Background Image -->
+                <div style="border:1px solid var(--border-color);border-radius:10px;padding:12px;background:var(--surface-card, var(--bg-card));">
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;">Left Panel — Background Image (<code>#loginWithImage</code>)</div>
+
+                  <div class="form-field" style="margin-bottom:10px;">
+                    <label class="form-label" for="lt-crud-bg-file">Upload Background Image (JPG, PNG, WEBP, GIF — max 8 MB)</label>
+                    <input type="file" id="lt-crud-bg-file" class="form-input" accept=".jpg,.jpeg,.png,.webp,.gif,image/*" style="padding:5px;" />
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Active image: <code id="lt-crud-bg-path-label">assets/login-bg.jpg</code></div>
+                  </div>
+
+                  <div style="margin-bottom:10px;">
+                    <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">Or Pick Built-In Image Preset:</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-secondary-32-sm js-lt-bg-preset" data-bg-preset="assets/login-bg.jpg">Code Screen (Default)</button>
+                      <button type="button" class="btn btn-secondary-32-sm js-lt-bg-preset" data-bg-preset="assets/event-venue.png">Event Venue</button>
+                      <button type="button" class="btn btn-secondary-32-sm js-lt-bg-preset" data-bg-preset="imgs/abh.png">aBility Visual</button>
+                    </div>
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-bg-pos">Image Focal Position</label>
+                      <select id="lt-crud-bg-pos" class="form-input">
+                        <option value="center center">Center</option>
+                        <option value="left center">Left Center</option>
+                        <option value="right center">Right Center</option>
+                        <option value="center top">Top Center</option>
+                        <option value="center bottom">Bottom Center</option>
+                      </select>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-overlay-color">Overlay Tint</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-overlay-color" value="#0a1218" style="width:40px;height:36px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-overlay-color-hex" class="form-input" value="#0a1218" maxlength="7" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-field" style="margin:10px 0 0;">
+                    <label class="form-label" for="lt-crud-overlay-opacity">Overlay Darkness: <strong id="lt-crud-overlay-opacity-val">18%</strong></label>
+                    <input type="range" id="lt-crud-overlay-opacity" min="0" max="0.85" step="0.05" value="0.18" style="width:100%;" />
+                  </div>
+                </div>
+
+                <!-- Right Column Controls: Panel, Card, Buttons, Links & Copy -->
+                <div style="border:1px solid var(--border-color);border-radius:10px;padding:12px;background:var(--surface-card, var(--bg-card));">
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;">Right Panel — Buttons, Surface Colours &amp; Copy</div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-btn-color">Button Colour</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-btn-color" value="#24695c" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-btn-color-hex" class="form-input" value="#24695c" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-btn-hover">Button Hover</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-btn-hover" value="#1b5247" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-btn-hover-hex" class="form-input" value="#1b5247" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-btn-text">Button Text</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-btn-text" value="#ffffff" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-btn-text-hex" class="form-input" value="#ffffff" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-link-color">Links &amp; Show/Hide</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-link-color" value="#24695c" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-link-color-hex" class="form-input" value="#24695c" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-panel-bg">Right Backdrop</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-panel-bg" value="#edf3f1" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-panel-bg-hex" class="form-input" value="#edf3f1" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-card-bg">Login Card Bg</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-card-bg" value="#ffffff" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-card-bg-hex" class="form-input" value="#ffffff" maxlength="7" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-addon-bg">Icon Addon / Tile Tint</label>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="color" id="lt-crud-addon-bg" value="#edf4f2" style="width:38px;height:34px;border:none;border-radius:6px;cursor:pointer;" />
+                        <input type="text" id="lt-crud-addon-bg-hex" class="form-input" value="#edf4f2" maxlength="7" />
+                      </div>
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-btn-label">Button Label</label>
+                      <input type="text" id="lt-crud-btn-label" class="form-input" value="SIGN IN" maxlength="40" />
+                    </div>
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:8px;">
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-heading">Heading</label>
+                      <input type="text" id="lt-crud-heading" class="form-input" value="Login" maxlength="80" />
+                    </div>
+                    <div class="form-field" style="margin:0;">
+                      <label class="form-label" for="lt-crud-subtitle">Subtitle</label>
+                      <input type="text" id="lt-crud-subtitle" class="form-input" value="Welcome back! Log in to your account." maxlength="160" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+                <button type="button" class="btn btn-secondary-32" id="btn-cancel-login-theme" style="display:none;">Cancel Edit</button>
+                <button type="submit" class="btn btn-primary-32" id="btn-save-login-theme" data-online-only="1">Create Login Theme</button>
+              </div>
+            </form>
+
+            <!-- Saved Login Themes Directory (Read / Activate / Edit / Clone / Delete) -->
+            <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px;">Saved Login Page Themes</div>
+            <div id="login-themes-crud-list"
+              style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;"></div>
+          </section>
         </div>
 
         <!-- TAB 7 (ITEM 5): ACCOUNTS & ACCESSIBILITY | OFFLINE VS ONLY ONLINE -->
@@ -8347,7 +8555,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261217_v73"></script>
+  <script src="app.js?v=20261218_v74"></script>
 </body>
 
 </html>

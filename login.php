@@ -1,8 +1,9 @@
 <?php
 /**
- * aBility Manager — Sliding Login & Sign Up Page
- * Role-Based Access: Standard crew only see Sign In.
- * Administrators have access to toggle between Sign In and Sign Up (Staff Registration & Badge Issuing).
+ * aBility Manager — Split-Screen Login & Staff Registration Page
+ * Role-Based Access: Standard crew sign in directly.
+ * Administrators can access Create Account (Staff Registration & Badge Issuing)
+ * via active admin session or Supervisor PIN verification.
  */
 
 declare(strict_types=1);
@@ -32,6 +33,22 @@ $callerBadge = null;
 $brandingHtml = '';
 $defaultBrandingTheme = null;
 $csrfToken = '';
+$loginTheme = [
+    'bg_image_path' => 'assets/login-bg.jpg',
+    'bg_position' => 'center center',
+    'overlay_color' => '#0a1218',
+    'overlay_opacity' => 0.18,
+    'panel_bg_color' => '#edf3f1',
+    'card_bg_color' => '#ffffff',
+    'primary_btn_color' => '#24695c',
+    'primary_btn_hover' => '#1b5247',
+    'primary_btn_text' => '#ffffff',
+    'link_color' => '#24695c',
+    'addon_bg_color' => '#edf4f2',
+    'heading_text' => 'Login',
+    'subtitle_text' => 'Welcome back! Log in to your account.',
+    'btn_label' => 'SIGN IN',
+];
 
 try {
     require_once __DIR__ . '/db.php';
@@ -40,14 +57,17 @@ try {
     $csrfToken = getSessionCsrfToken();
     $brandingHtml = renderBrandingHeadHtml($pdo);
     $bCfg = getBrandingConfig($pdo);
+    if (function_exists('getActiveLoginPageTheme')) {
+        $loginTheme = getActiveLoginPageTheme($pdo);
+    }
     if (!empty($bCfg['default_theme']) && in_array($bCfg['default_theme'], ['dark', 'light'], true)) {
         $defaultBrandingTheme = $bCfg['default_theme'];
     }
     if (!empty($_SESSION['auth_user_id'])) {
         $stmt = $pdo->prepare("
-            SELECT u.id, u.full_name, u.username, u.role, b.badge_code 
-            FROM `users` u 
-            LEFT JOIN `user_badges` b ON b.user_id = u.id 
+            SELECT u.id, u.full_name, u.username, u.role, b.badge_code
+            FROM `users` u
+            LEFT JOIN `user_badges` b ON b.user_id = u.id
             WHERE u.id = ?
         ");
         $stmt->execute([(int)$_SESSION['auth_user_id']]);
@@ -72,6 +92,30 @@ $initialTheme = $defaultBrandingTheme ?: 'light';
 if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['dark', 'light'], true)) {
     $initialTheme = $_COOKIE['ability_theme'];
 }
+
+$ltBgPath = htmlspecialchars((string) ($loginTheme['bg_image_path'] ?? 'assets/login-bg.jpg'), ENT_QUOTES, 'UTF-8');
+$ltBgPos = htmlspecialchars((string) ($loginTheme['bg_position'] ?? 'center center'), ENT_QUOTES, 'UTF-8');
+$ltOvHex = (string) ($loginTheme['overlay_color'] ?? '#0a1218');
+$ltOvOp = round(max(0.0, min(0.85, (float) ($loginTheme['overlay_opacity'] ?? 0.18))), 2);
+$ltOvRgb = function_exists('hexToRgbTuple') ? hexToRgbTuple($ltOvHex) : [10, 18, 24];
+$ltOvRgba = sprintf('rgba(%d, %d, %d, %.2f)', $ltOvRgb[0], $ltOvRgb[1], $ltOvRgb[2], $ltOvOp);
+$ltOvRgbaStrong = sprintf('rgba(%d, %d, %d, %.2f)', $ltOvRgb[0], $ltOvRgb[1], $ltOvRgb[2], min(0.92, $ltOvOp + 0.12));
+
+$ltPanelBg = htmlspecialchars((string) ($loginTheme['panel_bg_color'] ?? '#edf3f1'), ENT_QUOTES, 'UTF-8');
+$ltCardBg = htmlspecialchars((string) ($loginTheme['card_bg_color'] ?? '#ffffff'), ENT_QUOTES, 'UTF-8');
+$ltPrimary = htmlspecialchars((string) ($loginTheme['primary_btn_color'] ?? '#24695c'), ENT_QUOTES, 'UTF-8');
+$ltPrimaryHover = htmlspecialchars((string) ($loginTheme['primary_btn_hover'] ?? '#1b5247'), ENT_QUOTES, 'UTF-8');
+$ltBtnText = htmlspecialchars((string) ($loginTheme['primary_btn_text'] ?? '#ffffff'), ENT_QUOTES, 'UTF-8');
+$ltLink = htmlspecialchars((string) ($loginTheme['link_color'] ?? '#24695c'), ENT_QUOTES, 'UTF-8');
+$ltAddonBg = htmlspecialchars((string) ($loginTheme['addon_bg_color'] ?? '#edf4f2'), ENT_QUOTES, 'UTF-8');
+$ltHeading = htmlspecialchars((string) ($loginTheme['heading_text'] ?? 'Login'), ENT_QUOTES, 'UTF-8');
+$ltSubtitle = htmlspecialchars((string) ($loginTheme['subtitle_text'] ?? 'Welcome back! Log in to your account.'), ENT_QUOTES, 'UTF-8');
+$ltBtnLabel = htmlspecialchars((string) ($loginTheme['btn_label'] ?? 'SIGN IN'), ENT_QUOTES, 'UTF-8');
+$ltBtnLabelJs = json_encode((string) ($loginTheme['btn_label'] ?? 'SIGN IN'));
+$ltPriRgb = function_exists('hexToRgbTuple') ? hexToRgbTuple((string) ($loginTheme['primary_btn_color'] ?? '#24695c')) : [36, 105, 92];
+$ltPriRing = sprintf('rgba(%d, %d, %d, 0.18)', $ltPriRgb[0], $ltPriRgb[1], $ltPriRgb[2]);
+$ltPriSoft = sprintf('rgba(%d, %d, %d, 0.10)', $ltPriRgb[0], $ltPriRgb[1], $ltPriRgb[2]);
+$ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $ltPriRgb[2]);
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="<?php echo htmlspecialchars($initialTheme, ENT_QUOTES, 'UTF-8'); ?>">
@@ -86,7 +130,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon-180.png" />
   <link rel="icon" type="image/png" href="assets/icons/favicon-64.png" />
   <?php echo $brandingHtml . "\n"; ?>
-  <title>Sign In &amp; Sign Up — aBility Manager</title>
+  <title>Login — aBility Manager</title>
   <script>
     (function () {
       try {
@@ -98,34 +142,8 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap');
-
-    .marvel-regular {
-      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
-      font-weight: 400;
-      font-style: normal;
-    }
-
-    .marvel-bold {
-      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
-      font-weight: 700;
-      font-style: normal;
-    }
-
-    .marvel-regular-italic {
-      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
-      font-weight: 400;
-      font-style: italic;
-    }
-
-    .marvel-bold-italic {
-      font-family: var(--brand-font-family, var(--font-sans, "Marvel", sans-serif));
-      font-weight: 700;
-      font-style: italic;
-    }
-
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
@@ -133,54 +151,69 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     }
 
     :root {
-      --bg-page: #f4f5f8;
-      --bg-card: #ffffff;
-      --bg-input: #edf2f7;
-      --bg-input-focus: #e2e8f0;
-      --border-color: #e2e8f0;
-      --border-color-focus: #cbd5e0;
-      --text-main: #20212a;
-      --text-sub: #718096;
-      --text-muted: #a0aec0;
-      --brand-purple: #134c80;
-      --brand-purple-hover: #032a48;
-      --brand-purple-soft: #ede9fe;
-      --card-shadow: 0 14px 28px rgba(187, 178, 178, 0.1), 0 10px 10px rgba(0, 0, 0, 0.04);
-      --overlay-gradient: linear-gradient(135deg, #134c80 0%, #032a48 100%);
+      --login-bg-right: <?php echo $ltPanelBg; ?>;
+      --login-card-bg: <?php echo $ltCardBg; ?>;
+      --login-card-border: #e5eeeb;
+      --login-card-shadow: 0 10px 30px rgba(36, 105, 92, 0.06);
+      --login-primary: <?php echo $ltPrimary; ?>;
+      --login-primary-hover: <?php echo $ltPrimaryHover; ?>;
+      --login-btn-text: <?php echo $ltBtnText; ?>;
+      --login-link: <?php echo $ltLink; ?>;
+      --login-primary-soft: <?php echo $ltPriSoft; ?>;
+      --login-primary-ring: <?php echo $ltPriRing; ?>;
+      --login-primary-shadow: <?php echo $ltPriShadow; ?>;
+      --login-addon-bg: <?php echo $ltAddonBg; ?>;
+      --login-addon-border: #e4eeea;
+      --login-input-bg: #ffffff;
+      --login-input-border: #e6edef;
+      --login-text-main: #2c323f;
+      --login-text-sub: #7a869a;
+      --login-text-muted: #99a3b2;
+      --login-divider: #e6edef;
+      --login-social-bg: <?php echo $ltAddonBg; ?>;
+      --login-social-border: #e2ede9;
+      --login-social-hover-bg: <?php echo $ltPrimary; ?>;
+      --login-social-hover-color: <?php echo $ltBtnText; ?>;
+      --login-banner-bg: <?php echo $ltPriSoft; ?>;
+      --login-banner-border: <?php echo $ltPriRing; ?>;
       --modal-card-bg: #ffffff;
-      --modal-backdrop-bg: rgba(15, 17, 23, 0.65);
-      --social-border: #e2e8f0;
-      --social-color: #4a5568;
-      --social-hover-bg: #f7fafc;
-      --cancel-btn-bg: #edf2f7;
+      --modal-backdrop-bg: rgba(15, 23, 32, 0.6);
+      --cancel-btn-bg: #edf2f4;
       --cancel-btn-color: #4a5568;
     }
 
     [data-theme="dark"] {
-      --bg-page: #090d16;
-      --bg-card: #121826;
-      --bg-input: #1a2234;
-      --bg-input-focus: #242e45;
-      --border-color: #263147;
-      --border-color-focus: #3b4861;
-      --text-main: #f1f5f9;
-      --text-sub: #94a3b8;
-      --text-muted: #64748b;
-      --brand-purple: #7c3aed;
-      --brand-purple-hover: #6d28d9;
-      --brand-purple-soft: rgba(124, 58, 237, 0.2);
-      --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 10px 15px rgba(0, 0, 0, 0.4);
-      --overlay-gradient: linear-gradient(135deg, #134c80 0%, #032a48 100%);
-      --modal-card-bg: #121826;
+      --login-bg-right: #0d1419;
+      --login-card-bg: #141e26;
+      --login-card-border: #22323e;
+      --login-card-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      --login-primary: <?php echo $ltPrimary; ?>;
+      --login-primary-hover: <?php echo $ltPrimaryHover; ?>;
+      --login-btn-text: <?php echo $ltBtnText; ?>;
+      --login-link: <?php echo $ltLink; ?>;
+      --login-primary-soft: <?php echo $ltPriSoft; ?>;
+      --login-primary-ring: <?php echo $ltPriRing; ?>;
+      --login-primary-shadow: <?php echo $ltPriShadow; ?>;
+      --login-addon-bg: #1b2833;
+      --login-addon-border: #263846;
+      --login-input-bg: #101921;
+      --login-input-border: #263846;
+      --login-text-main: #eef4f7;
+      --login-text-sub: #9fb1bd;
+      --login-text-muted: #6c808f;
+      --login-divider: #233340;
+      --login-social-bg: #1a2832;
+      --login-social-border: #263946;
+      --login-social-hover-bg: <?php echo $ltPrimary; ?>;
+      --login-social-hover-color: <?php echo $ltBtnText; ?>;
+      --login-banner-bg: <?php echo $ltPriSoft; ?>;
+      --login-banner-border: <?php echo $ltPriRing; ?>;
+      --modal-card-bg: #141e26;
       --modal-backdrop-bg: rgba(0, 0, 0, 0.78);
-      --social-border: #263147;
-      --social-color: #94a3b8;
-      --social-hover-bg: #1a2234;
-      --cancel-btn-bg: #1a2234;
-      --cancel-btn-color: #94a3b8;
+      --cancel-btn-bg: #1b2833;
+      --cancel-btn-color: #9fb1bd;
     }
 
-    /* Smooth theme transition */
     html.theme-transitioning,
     html.theme-transitioning *,
     html.theme-transitioning *::before,
@@ -194,33 +227,33 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
       color-scheme: dark;
     }
 
-    body {
-      background: var(--bg-page);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      flex-direction: column;
-      font-family: var(--brand-font-family, var(--font-sans, "Marvel", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif));
+    html, body {
       min-height: 100vh;
-      margin: 0;
-      padding: 20px;
-      color: var(--text-main);
+      width: 100%;
     }
 
-    /* Top-Right Toast Notification (Matches Screenshot) */
+    body {
+      background: var(--login-bg-right);
+      color: var(--login-text-main);
+      font-family: var(--brand-font-family, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      margin: 0;
+    }
+
+    /* Toast Notification (Top Right) */
     .toast-alert {
       position: fixed;
-      top: 24px;
-      right: 24px;
-      background-color: #38a169;
+      top: 20px;
+      right: 20px;
+      background-color: #24695c;
       color: #ffffff;
-      padding: 12px 24px;
+      padding: 12px 22px;
       border-radius: 6px;
       font-size: 13px;
       font-weight: 600;
       letter-spacing: 0.2px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-      z-index: 9999;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+      z-index: 10500;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -237,72 +270,113 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     }
 
     .toast-alert.error {
-      background-color: #e53e3e;
+      background-color: #d93848;
     }
 
     .toast-alert.info {
-      background-color: #3182ce;
+      background-color: #2563eb;
     }
 
-    /* Top Header Bar & Theme Switcher */
-    .login-header-bar {
+    /* Full-Viewport Split-Screen Wrapper */
+    .login-split-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(420px, 5fr);
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    /* Left Column — loginWithImage */
+    #loginWithImage,
+    .login-with-image {
+      position: relative;
+      min-height: 100vh;
+      background-color: <?php echo htmlspecialchars($ltOvHex, ENT_QUOTES, 'UTF-8'); ?>;
+      background-image: url('<?php echo $ltBgPath; ?>');
+      background-size: cover;
+      background-position: <?php echo $ltBgPos; ?>;
+      background-repeat: no-repeat;
+      overflow: hidden;
+    }
+
+    .login-with-image::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        135deg,
+        <?php echo $ltOvRgba; ?> 0%,
+        <?php echo $ltOvRgba; ?> 55%,
+        <?php echo $ltOvRgbaStrong; ?> 100%
+      );
+      pointer-events: none;
+    }
+
+    /* Right Column — Form Panel */
+    .login-form-panel {
+      position: relative;
+      background-color: var(--login-bg-right);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 68px 32px 36px;
+      min-height: 100vh;
+    }
+
+    /* Subtle Top Navigation & Theme Toggle pinned inside right panel */
+    .panel-top-bar {
+      position: absolute;
+      top: 18px;
+      left: 24px;
+      right: 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      width: 780px;
-      max-width: 100%;
-      margin-bottom: 18px;
+      gap: 12px;
     }
 
     .top-back-link {
       font-size: 12px;
-      color: var(--text-sub);
+      font-weight: 500;
+      color: var(--login-text-sub);
       text-decoration: none;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: color 0.15s;
+      transition: color 0.15s ease;
     }
 
     .top-back-link:hover {
-      color: var(--brand-purple);
+      color: var(--login-primary);
     }
 
     .theme-toggle-pill {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 6px 14px;
+      gap: 6px;
+      padding: 6px 12px;
       border-radius: 20px;
-      border: 1px solid var(--border-color);
-      background-color: var(--bg-card);
-      color: var(--text-sub);
+      border: 1px solid var(--login-card-border);
+      background-color: var(--login-card-bg);
+      color: var(--login-text-sub);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s ease;
       font-family: inherit;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
     }
 
     .theme-toggle-pill:hover {
-      color: var(--text-main);
-      border-color: var(--brand-purple);
-      transform: translateY(-1px);
+      color: var(--login-text-main);
+      border-color: var(--login-primary);
     }
 
     .theme-toggle-pill .theme-sun-icon {
       color: #fbbf24;
-      transition: transform 0.25s ease;
     }
 
     .theme-toggle-pill .theme-moon-icon {
-      color: var(--text-sub);
-      transition: transform 0.25s ease;
-    }
-
-    .theme-toggle-pill:hover svg {
-      transform: rotate(18deg);
+      color: var(--login-text-sub);
     }
 
     [data-theme="dark"] .theme-toggle-pill .theme-sun-icon {
@@ -320,386 +394,421 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
       display: block !important;
     }
 
-    /* Outer Dual-Panel Container */
-    .container {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 14px;
-      box-shadow: var(--card-shadow);
-      position: relative;
-      overflow: hidden;
-      width: 780px;
-      max-width: 100%;
-      min-height: 500px;
-    }
-
-    .form-container {
-      position: absolute;
-      top: 0;
-      height: 100%;
-      transition: all 0.6s ease-in-out;
-    }
-
-    .sign-in-container {
-      left: 0;
-      width: 50%;
-      z-index: 2;
-    }
-
-    .container.right-panel-active .sign-in-container {
-      transform: translateX(100%);
-    }
-
-    .sign-up-container {
-      left: 0;
-      width: 50%;
-      opacity: 0;
-      z-index: 1;
-    }
-
-    .container.right-panel-active .sign-up-container {
-      transform: translateX(100%);
-      opacity: 1;
-      z-index: 5;
-      animation: show 0.6s;
-    }
-
-    @keyframes show {
-      0%, 49.99% {
-        opacity: 0;
-        z-index: 1;
-      }
-      50%, 100% {
-        opacity: 1;
-        z-index: 5;
-      }
-    }
-
-    form {
-      background-color: var(--bg-card);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      padding: 0 45px;
-      height: 100%;
-      text-align: center;
-    }
-
-    h1 {
-      font-weight: 700;
-      font-size: 30px;
-      color: var(--text-main);
-      margin-bottom: 8px;
-    }
-
-    /* Social Icon Circles */
-    .social-container {
-      margin: 12px 0 10px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .social-container a {
-      border: 1px solid var(--social-border);
-      border-radius: 50%;
-      display: inline-flex;
-      justify-content: center;
-      align-items: center;
-      height: 38px;
-      width: 38px;
-      color: var(--social-color);
-      text-decoration: none;
-      font-size: 13px;
-      font-weight: 700;
-      transition: all 0.15s ease;
-      cursor: pointer;
-    }
-
-    .social-container a:hover {
-      background-color: var(--social-hover-bg);
-      border-color: var(--border-color-focus);
-      color: var(--brand-purple);
-      transform: translateY(-1px);
-    }
-
-    span.form-subtitle {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-bottom: 16px;
-    }
-
-    /* Input Fields */
-    .input-field-wrap {
-      width: 100%;
-      margin-bottom: 12px;
-      position: relative;
-    }
-
-    .input-field {
-      background-color: var(--bg-input);
-      border: 1px solid var(--border-color);
-      padding: 12px 15px;
+    /* Active Session Banner (only shown if already signed in) */
+    .session-banner {
+      background: var(--login-banner-bg);
+      border: 1px solid var(--login-banner-border);
       border-radius: 6px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
       width: 100%;
-      font-size: 13px;
-      font-family: inherit;
-      color: var(--text-main);
-      outline: none;
-      transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
-    }
-
-    .input-field:focus {
-      background-color: var(--bg-input-focus);
-      border-color: var(--brand-purple);
-      box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.25);
-    }
-
-    .input-field::placeholder {
-      color: var(--text-muted);
-    }
-
-    .input-field.has-eye {
-      padding-right: 42px;
-    }
-
-    .password-eye-btn {
-      position: absolute;
-      right: 12px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      cursor: pointer;
-      color: var(--text-sub);
-      padding: 4px;
+      max-width: 440px;
       display: flex;
       align-items: center;
-      justify-content: center;
-      border-radius: 4px;
-    }
-
-    .password-eye-btn:hover {
-      color: var(--brand-purple);
-    }
-
-    /* Forgot Password Link */
-    .forgot-link {
-      color: #ff4b6e;
+      justify-content: space-between;
+      gap: 12px;
       font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    .session-banner-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .session-banner-title {
+      font-weight: 700;
+      color: var(--login-text-main);
+    }
+
+    .session-banner-meta {
+      font-size: 11px;
+      color: var(--login-text-sub);
+    }
+
+    .session-banner-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .session-btn-dash {
+      padding: 6px 11px;
+      background: var(--login-primary);
+      color: #ffffff;
       text-decoration: none;
-      margin: 6px 0 12px;
-      font-weight: 500;
-      transition: color 0.15s;
-      cursor: pointer;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 11.5px;
     }
 
-    .forgot-link:hover {
-      text-decoration: underline;
-      color: #e53e3e;
+    .session-btn-dash:hover {
+      background: var(--login-primary-hover);
     }
 
-    /* Remember Me Checkbox */
-    .remember-wrap {
+    .session-btn-out {
+      padding: 6px 10px;
+      background: rgba(217, 56, 72, 0.12);
+      color: #d93848;
+      text-decoration: none;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+
+    /* Centered White Login Card (Matches Reference) */
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      background-color: var(--login-card-bg);
+      border: 1px solid var(--login-card-border);
+      border-radius: 4px;
+      box-shadow: var(--login-card-shadow);
+      padding: 38px 38px 34px;
+    }
+
+    .card-brand-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
-      color: var(--text-sub);
+      margin-bottom: 14px;
+    }
+
+    .card-brand-row img {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      object-fit: contain;
+    }
+
+    .card-brand-row .brand-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--login-primary);
+      letter-spacing: 0.2px;
+    }
+
+    .login-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--login-text-main);
+      line-height: 1.25;
+      margin-bottom: 4px;
+      text-align: left;
+    }
+
+    .login-subtitle {
+      font-size: 13.5px;
+      font-weight: 400;
+      color: var(--login-text-sub);
+      margin-bottom: 24px;
+      text-align: left;
+    }
+
+    /* Form Groups */
+    .form-group {
       margin-bottom: 16px;
+      text-align: left;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--login-text-main);
+      margin-bottom: 7px;
+    }
+
+    /* Input Group with Left Soft-Mint Icon Addon */
+    .input-group {
+      display: flex;
+      align-items: stretch;
+      width: 100%;
+      border: 1px solid var(--login-input-border);
+      border-radius: 4px;
+      background-color: var(--login-input-bg);
+      overflow: hidden;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .input-group:focus-within {
+      border-color: var(--login-primary);
+      box-shadow: 0 0 0 3px var(--login-primary-ring);
+    }
+
+    .input-group-addon {
+      width: 42px;
+      flex-shrink: 0;
+      background-color: var(--login-addon-bg);
+      border-right: 1px solid var(--login-addon-border);
+      color: var(--login-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .form-control {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--login-text-main);
+      font-size: 13.5px;
+      font-family: inherit;
+      padding: 11px 14px;
+      outline: none;
+    }
+
+    .form-control::placeholder {
+      color: var(--login-text-muted);
+    }
+
+    .show-hide-btn {
+      flex-shrink: 0;
+      background: transparent;
+      border: none;
+      color: var(--login-link);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      padding: 0 14px;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s ease;
+    }
+
+    .show-hide-btn:hover {
+      color: var(--login-primary-hover);
+    }
+
+    /* Remember + Forgot Row */
+    .form-options-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 16px 0 22px;
+    }
+
+    .remember-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--login-text-sub);
       cursor: pointer;
       user-select: none;
     }
 
-    .remember-wrap input[type="checkbox"] {
+    .remember-check input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--login-primary);
       cursor: pointer;
-      accent-color: var(--brand-purple);
-      width: 14px;
-      height: 14px;
+      border-radius: 3px;
     }
 
-    /* Buttons */
-    .btn-submit-pill {
-      border-radius: 24px;
+    .link-teal {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--login-link);
+      text-decoration: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .link-teal:hover {
+      color: var(--login-primary-hover);
+      text-decoration: underline;
+    }
+
+    /* Right-Aligned SIGN IN Button (Matches Reference) */
+    .submit-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 24px;
+    }
+
+    .btn-login-primary {
+      background-color: var(--login-primary);
+      color: var(--login-btn-text);
       border: none;
-      background-color: var(--brand-purple);
-      color: #ffffff;
-      font-size: 12px;
+      border-radius: 4px;
+      padding: 10px 28px;
+      font-size: 13px;
       font-weight: 700;
-      padding: 12px 42px;
-      letter-spacing: 1px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
-      transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(92, 61, 187, 0.35);
       font-family: inherit;
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
     }
 
-    .btn-submit-pill:hover {
-      background-color: var(--brand-purple-hover);
+    .btn-login-primary:hover {
+      background-color: var(--login-primary-hover);
+      box-shadow: 0 4px 12px var(--login-primary-shadow);
       transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(92, 61, 187, 0.45);
     }
 
-    .btn-submit-pill:active {
-      transform: translateY(1px);
+    .btn-login-primary:active {
+      transform: translateY(0);
     }
 
-    .btn-submit-pill:disabled {
-      opacity: 0.6;
+    .btn-login-primary:disabled {
+      opacity: 0.65;
       cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
     }
 
-    /* Sliding Overlay Container */
-    .overlay-container {
-      position: absolute;
-      top: 0;
-      left: 50%;
-      width: 50%;
-      height: 100%;
-      overflow: hidden;
-      transition: transform 0.6s ease-in-out;
-      z-index: 100;
-    }
-
-    .container.right-panel-active .overlay-container {
-      transform: translateX(-100%);
-    }
-
-    .overlay {
-      background: var(--overlay-gradient);
-      background-repeat: no-repeat;
-      background-size: cover;
-      background-position: 0 0;
-      color: #ffffff;
+    /* Sign in with Divider */
+    .login-divider {
       position: relative;
-      left: -100%;
-      height: 100%;
-      width: 200%;
-      transform: translateX(0);
-      transition: transform 0.6s ease-in-out;
+      text-align: center;
+      margin: 0 0 18px;
     }
 
-    .container.right-panel-active .overlay {
-      transform: translateX(50%);
-    }
-
-    .overlay-panel {
+    .login-divider::before {
+      content: "";
       position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background-color: var(--login-divider);
+    }
+
+    .login-divider span {
+      position: relative;
+      z-index: 1;
+      background-color: var(--login-card-bg);
+      padding: 0 14px;
+      font-size: 13px;
+      color: var(--login-text-sub);
+    }
+
+    /* Social Icon Tiles (Matches Reference 4-tile row) */
+    .social-row {
       display: flex;
       align-items: center;
       justify-content: center;
-      flex-direction: column;
-      padding: 0 45px;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .social-tile {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      background-color: var(--login-social-bg);
+      border: 1px solid var(--login-social-border);
+      color: var(--login-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+
+    .social-tile:hover {
+      background-color: var(--login-social-hover-bg);
+      border-color: var(--login-social-hover-bg);
+      color: var(--login-social-hover-color);
+      transform: translateY(-1px);
+    }
+
+    /* Bottom Create Account Prompt */
+    .card-bottom-prompt {
       text-align: center;
-      top: 0;
-      height: 100%;
-      width: 50%;
-      transform: translateX(0);
-      transition: transform 0.6s ease-in-out;
-    }
-
-    .overlay-left {
-      transform: translateX(-20%);
-    }
-
-    .container.right-panel-active .overlay-left {
-      transform: translateX(0);
-    }
-
-    .overlay-right {
-      right: 0;
-      transform: translateX(0);
-    }
-
-    .container.right-panel-active .overlay-right {
-      transform: translateX(20%);
-    }
-
-    .overlay-panel h1 {
-      color: #ffffff;
-      font-size: 28px;
-      font-weight: 800;
-      margin-bottom: 12px;
-    }
-
-    .overlay-panel p {
       font-size: 13px;
-      font-weight: 400;
-      line-height: 1.5;
-      letter-spacing: 0.3px;
-      margin: 0 0 20px;
-      color: rgba(255, 255, 255, 0.9);
-      max-width: 260px;
+      color: var(--login-text-main);
     }
 
-    .overlay-sub {
+    .card-bottom-prompt a {
+      color: var(--login-link);
+      font-weight: 600;
+      text-decoration: none;
+      margin-left: 4px;
+    }
+
+    .card-bottom-prompt a:hover {
+      color: var(--login-primary-hover);
+      text-decoration: underline;
+    }
+
+    /* Secondary On-Site Utility Footer below card */
+    .panel-footer-link {
+      margin-top: 18px;
       font-size: 12px;
-      color: rgba(255, 255, 255, 0.85);
+      color: var(--login-text-sub);
+      text-align: center;
+    }
+
+    .panel-footer-link a {
+      color: var(--login-link);
+      font-weight: 600;
+      text-decoration: none;
+      margin-left: 4px;
+    }
+
+    .panel-footer-link a:hover {
+      text-decoration: underline;
+    }
+
+    /* Staff Registration View (Admin Only) */
+    .auth-view {
+      display: block;
+    }
+
+    .auth-view.is-hidden {
+      display: none;
+    }
+
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
       margin-bottom: 14px;
     }
 
-    .btn-ghost-pill {
-      border-radius: 24px;
-      border: 1.5px solid #ffffff;
-      background-color: transparent;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 11px 40px;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      transition: all 0.2s ease;
-      cursor: pointer;
+    .input-plain,
+    .input-select {
+      width: 100%;
+      border: 1px solid var(--login-input-border);
+      border-radius: 4px;
+      background-color: var(--login-input-bg);
+      color: var(--login-text-main);
+      font-size: 13px;
       font-family: inherit;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
-    .btn-ghost-pill:hover {
-      background-color: #ffffff;
-      color: var(--brand-purple);
-      transform: translateY(-1px);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+    .input-plain:focus,
+    .input-select:focus {
+      border-color: var(--login-primary);
+      box-shadow: 0 0 0 3px var(--login-primary-ring);
     }
 
-    /* Admin Restricted vs Unlocked Controls */
-    .restricted-tag {
+    .admin-badge-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      padding: 5px 12px;
-      border-radius: 14px;
       font-size: 11px;
       font-weight: 600;
-      margin-bottom: 8px;
-      color: #ffffff;
-      letter-spacing: 0.3px;
+      color: var(--login-primary);
+      background: var(--login-primary-soft);
+      border: 1px solid var(--login-addon-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
     }
 
-    .btn-unlock-pill {
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      color: #ffffff;
-      padding: 8px 18px;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      font-family: inherit;
-      transition: all 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .btn-unlock-pill:hover {
-      background: rgba(255, 255, 255, 0.28);
-      border-color: #ffffff;
-      transform: translateY(-1px);
-    }
-
+    /* Modals (Admin PIN Verification & Mandatory Password Update) */
     .admin-pin-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -708,6 +817,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
       align-items: center;
       justify-content: center;
       z-index: 10000;
+      padding: 16px;
       animation: pinFadeIn 0.15s ease-out;
     }
 
@@ -718,21 +828,65 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
 
     .admin-pin-modal-card {
       background: var(--modal-card-bg);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      width: 360px;
-      max-width: 90vw;
-      padding: 22px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+      border: 1px solid var(--login-card-border);
+      border-radius: 8px;
+      width: 380px;
+      max-width: 100%;
+      padding: 24px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--login-text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .modal-close-btn {
+      background: none;
+      border: none;
+      font-size: 18px;
+      cursor: pointer;
+      color: var(--login-text-sub);
+      line-height: 1;
+      padding: 2px 4px;
+    }
+
+    .modal-close-btn:hover {
+      color: var(--login-text-main);
+    }
+
+    .modal-desc {
+      font-size: 12px;
+      color: var(--login-text-sub);
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .modal-actions-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
     }
 
     .btn-cancel-sm {
       background: var(--cancel-btn-bg);
-      border: 1px solid var(--border-color);
+      border: 1px solid var(--login-card-border);
       color: var(--cancel-btn-color);
       padding: 8px 16px;
-      border-radius: 6px;
-      font-size: 12px;
+      border-radius: 4px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       font-family: inherit;
@@ -740,330 +894,361 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     }
 
     .btn-cancel-sm:hover {
-      color: var(--text-main);
+      color: var(--login-text-main);
     }
 
     .btn-submit-sm {
-      background: var(--brand-purple);
+      background: var(--login-primary);
       border: none;
       color: #ffffff;
       padding: 8px 18px;
-      border-radius: 6px;
-      font-size: 12px;
+      border-radius: 4px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       font-family: inherit;
-      transition: all 0.12s;
+      transition: background-color 0.12s;
     }
 
     .btn-submit-sm:hover {
-      background: var(--brand-purple-hover);
+      background: var(--login-primary-hover);
     }
 
-    /* Form Fields Grid for Register */
-    .grid-2col {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      width: 100%;
-      margin-bottom: 8px;
-    }
-
-    .input-select {
-      background-color: var(--bg-input);
-      border: 1px solid var(--border-color);
-      padding: 10px 12px;
-      border-radius: 6px;
-      width: 100%;
-      font-size: 12px;
-      font-family: inherit;
-      color: var(--text-main);
-      outline: none;
-      transition: background-color 0.15s, border-color 0.15s;
-    }
-
-    .input-select:focus {
-      background-color: var(--bg-input-focus);
-      border-color: var(--brand-purple);
-    }
-
-    /* Responsive */
-    @media (max-width: 768px) {
-      .container {
-        width: 100%;
-        min-height: 580px;
+    /* Responsive Breakpoints */
+    @media (max-width: 992px) {
+      .login-split-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 220px 1fr;
       }
-      .sign-in-container, .sign-up-container {
-        width: 100%;
-        position: relative;
+
+      #loginWithImage,
+      .login-with-image {
+        min-height: 220px;
       }
-      .overlay-container {
-        display: none;
+
+      .login-form-panel {
+        min-height: calc(100vh - 220px);
+        padding: 60px 20px 32px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .login-card {
+        padding: 28px 22px 26px;
+      }
+
+      .grid-2col {
+        grid-template-columns: 1fr;
+      }
+
+      .panel-top-bar {
+        left: 16px;
+        right: 16px;
       }
     }
   </style>
 </head>
 <body>
 
-  <!-- Green Floating Toast Notification (Top Right — Matches Screenshot) -->
+  <!-- Floating Toast Notification (Top Right) -->
   <div class="toast-alert" id="toast-alert" role="status" aria-live="polite">
-    <span id="toast-text">Welcome back, Lorem Ipsum!</span>
+    <span id="toast-text">Welcome back!</span>
   </div>
 
-  <!-- Top Header Bar with Navigation & Theme Toggle -->
-  <div class="login-header-bar">
-    <a href="index.php" class="top-back-link">
-      &larr; Return to Gate Operations Dashboard
-    </a>
-    <button type="button" class="theme-toggle-pill" id="login-theme-toggle-btn" title="Toggle Light / Dark Mode">
-      <svg class="theme-sun-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="5"></circle>
-        <line x1="12" y1="1" x2="12" y2="3"></line>
-        <line x1="12" y1="21" x2="12" y2="23"></line>
-        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-        <line x1="1" y1="12" x2="3" y2="12"></line>
-        <line x1="21" y1="12" x2="23" y2="12"></line>
-        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-      </svg>
-      <svg class="theme-moon-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-      </svg>
-      <span id="login-theme-text">Dark Mode</span>
-    </button>
-  </div>
+  <!-- Split-Screen Login Shell -->
+  <div class="login-split-layout">
 
-  <!-- Active Operator Session Banner (if signed in) -->
-  <?php if (!empty($callerName)): ?>
-  <div style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.22); border-radius: 10px; padding: 12px 18px; margin-bottom: 16px; max-width: 780px; width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 13px; box-sizing: border-box;">
-    <div style="display: flex; align-items: center; gap: 10px;">
-      <span style="font-size: 22px;">👤</span>
-      <div>
-        <div style="font-weight: 700; color: #1e293b;">Active Operator Session: <strong><?php echo htmlspecialchars($callerName, ENT_QUOTES, 'UTF-8'); ?></strong></div>
-        <div style="font-size: 11px; color: #64748b;">Role: <code><?php echo htmlspecialchars($callerRole ?? 'staff', ENT_QUOTES, 'UTF-8'); ?></code> <?php if ($callerBadge): ?>&bull; Badge: <code><?php echo htmlspecialchars($callerBadge, ENT_QUOTES, 'UTF-8'); ?></code><?php endif; ?> &bull; Click any 1-Click Role below to switch test identity immediately.</div>
+    <!-- Left Panel: loginWithImage (uses image_2 as background image) -->
+    <section class="login-with-image" id="loginWithImage" aria-label="Workspace visual banner"></section>
+
+    <!-- Right Panel: Mint/Sage Backdrop + Centered White Login Card -->
+    <main class="login-form-panel">
+
+      <!-- Subtle Top Bar: Dashboard Back Link & Theme Switcher -->
+      <div class="panel-top-bar">
+        <a href="index.php" class="top-back-link">
+          &larr; Return to Dashboard
+        </a>
+        <button type="button" class="theme-toggle-pill" id="login-theme-toggle-btn" title="Toggle Light / Dark Mode">
+          <svg class="theme-sun-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg class="theme-moon-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span id="login-theme-text">Dark Mode</span>
+        </button>
       </div>
-    </div>
-    <div style="display: flex; gap: 8px;">
-      <a href="index.php" style="display: inline-flex; align-items: center; gap: 4px; padding: 7px 14px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 12px;">Launch Dashboard &rarr;</a>
-      <a href="login.php?logout=1" style="display: inline-flex; align-items: center; padding: 7px 12px; background: #fee2e2; color: #dc2626; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 12px;">Sign Out</a>
-    </div>
-  </div>
-  <?php endif; ?>
 
-  <!-- Main Sliding Container -->
-  <div class="container" id="auth-container">
-    
-    <!-- Sign Up Form Panel (Administrator Only) -->
-    <div class="form-container sign-up-container">
-      <form id="signup-form">
-        <h1>Create Account</h1>
-        <div class="social-container">
-          <a href="javascript:void(0)" class="social js-social" data-provider="Facebook" title="Sign up with Facebook">f</a>
-          <a href="javascript:void(0)" class="social js-social" data-provider="Google" title="Sign up with Google">G+</a>
-          <a href="javascript:void(0)" class="social js-social" data-provider="LinkedIn" title="Sign up with LinkedIn">in</a>
+      <!-- Active Operator Session Banner (if already signed in) -->
+      <?php if (!empty($callerName)): ?>
+      <div class="session-banner">
+        <div class="session-banner-info">
+          <div class="session-banner-title">Active Session: <?php echo htmlspecialchars($callerName, ENT_QUOTES, 'UTF-8'); ?></div>
+          <div class="session-banner-meta">
+            Role: <code><?php echo htmlspecialchars($callerRole ?? 'staff', ENT_QUOTES, 'UTF-8'); ?></code><?php if ($callerBadge): ?> &bull; Badge: <code><?php echo htmlspecialchars($callerBadge, ENT_QUOTES, 'UTF-8'); ?></code><?php endif; ?>
+          </div>
         </div>
-        <span class="form-subtitle">Administrator Staff &amp; Badge Provisioning</span>
-
-        <div class="input-field-wrap">
-          <input type="text" id="reg-name" class="input-field" placeholder="Full Name (e.g. Alice Mutoni)" required />
+        <div class="session-banner-actions">
+          <a href="index.php" class="session-btn-dash">Dashboard &rarr;</a>
+          <a href="login.php?logout=1" class="session-btn-out">Sign Out</a>
         </div>
+      </div>
+      <?php endif; ?>
 
-        <div class="grid-2col">
-          <input type="text" id="reg-username" class="input-field" placeholder="Username (e.g. alice)" required />
-          <input type="email" id="reg-email" class="input-field" placeholder="Email" required />
-        </div>
+      <!-- Centered Login / Create Account Card -->
+      <div class="login-card">
 
-        <div class="grid-2col">
-          <select id="reg-role" class="input-select">
-            <option value="technician">Technician (Tier L2)</option>
-            <option value="user">Venue Crew (Tier L1)</option>
-            <option value="driver">Logistics Driver (Tier L1)</option>
-            <option value="stock_controller">Stock Controller (Tier L3)</option>
-            <option value="stock_manager">Stock Manager (Tier L4)</option>
-            <option value="security">Security Officer (Tier L1)</option>
-            <option value="tech_lead">Tech Lead (Tier L4)</option>
-            <option value="admin">Administrator (Tier L4)</option>
-          </select>
-          <select id="reg-dept" class="input-select">
-            <option value="Audio">Audio</option>
-            <option value="Video">Video</option>
-            <option value="Lighting">Lighting</option>
-            <option value="Rigging">Rigging</option>
-            <option value="Warehouse">Warehouse</option>
-            <option value="Security">Security</option>
-            <option value="Executive">Executive</option>
-          </select>
-        </div>
+        <!-- Sign In View -->
+        <div id="signin-view" class="auth-view">
+          <div class="card-brand-row">
+            <img class="js-brand-logo-img" data-brand-logo="1" src="assets/rwanda-events-logo.png" alt="aBility" />
+            <span class="brand-name">aBility</span>
+          </div>
 
-        <div class="input-field-wrap">
-          <input type="password" id="reg-password" class="input-field has-eye" placeholder="Password (min. 4 characters)" required />
-          <button type="button" class="password-eye-btn js-toggle-pwd" data-target="reg-password" title="Show/Hide password">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </button>
-        </div>
+          <h1 class="login-title"><?php echo $ltHeading; ?></h1>
+          <p class="login-subtitle"><?php echo $ltSubtitle; ?></p>
 
-        <button type="submit" class="btn-submit-pill" id="reg-submit-btn">SIGN UP</button>
-      </form>
-    </div>
-
-    <!-- Sign In Form Panel (Standard for All Users) -->
-    <div class="form-container sign-in-container">
-      <form id="signin-form">
-        <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px;">
-          <img class="js-brand-logo-img" data-brand-logo="1" src="assets/rwanda-events-logo.png" alt="aBility" style="width:30px;height:30px;border-radius:7px;object-fit:contain;" />
-          <strong class="brand-name" style="font-size:15px;">aBility</strong>
-        </div>
-        <h1>Sign in</h1>
-        <div class="social-container">
-          <a href="javascript:void(0)" class="social js-social" data-provider="Facebook" title="Sign in with Facebook">f</a>
-          <a href="javascript:void(0)" class="social js-social" data-provider="Google" title="Sign in with Google">G+</a>
-          <a href="javascript:void(0)" class="social js-social" data-provider="LinkedIn" title="Sign in with LinkedIn">in</a>
-        </div>
-        <span class="form-subtitle">or use your account</span>
-
-        <div class="input-field-wrap">
-          <input
-            type="text"
-            id="signin-username"
-            class="input-field"
-            placeholder="Username or email (e.g. admin@ability.com)"
-            value=""
-            required
-            autocomplete="username"
-          />
-        </div>
-
-        <div class="input-field-wrap">
-          <input
-            type="password"
-            id="signin-password"
-            class="input-field has-eye"
-            placeholder="••••••••"
-            value=""
-            required
-            autocomplete="current-password"
-          />
-          <button type="button" class="password-eye-btn js-toggle-pwd" data-target="signin-password" title="Show/Hide password">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </button>
-        </div>
-
-        <a href="javascript:void(0)" class="forgot-link" id="forgot-password-link">Forgot your password?</a>
-
-        <label class="remember-wrap">
-          <input type="checkbox" id="remember-me" checked />
-          Remember me
-        </label>
-
-        <button type="submit" class="btn-submit-pill" id="signin-submit-btn">SIGN IN</button>
-        <div style="margin-top: 14px; font-size: 12px; color: var(--text-sub);">
-          Need to check who's on site?
-          <a href="onsite.php" style="color: var(--brand-purple); font-weight: 700; text-decoration: none; margin-left: 4px;">Open Technician On-Site Link →</a>
-        </div>
-      </form>
-    </div>
-
-    <!-- Overlay Sliding Panels -->
-    <div class="overlay-container">
-      <div class="overlay">
-        <!-- Overlay Left (Visible when Create Account is open) -->
-        <div class="overlay-panel overlay-left">
-          <h1>Hello, Friend!</h1>
-          <p>Enter your personal details and start your journey with us</p>
-          <span class="overlay-sub">Already have an account?</span>
-          <button type="button" class="btn-ghost-pill" id="signInBtn">SIGN IN</button>
-        </div>
-
-        <!-- Overlay Right (Visible when Sign In is open) -->
-        <div class="overlay-panel overlay-right">
-          <h1>Welcome Back!</h1>
-          <p>To keep connected with us please login with your personal info</p>
-
-          <!-- Non-Admin State: Only Sign In is allowed for standard crew -->
-          <div id="non-admin-section" style="<?php echo $isAdmin ? 'display: none;' : 'display: flex; flex-direction: column; align-items: center;'; ?>">
-            <div class="restricted-tag">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-              </svg>
-              <span>Restricted Registration</span>
+          <form id="signin-form" novalidate>
+            <div class="form-group">
+              <label class="form-label" for="signin-username">Email Address</label>
+              <div class="input-group">
+                <span class="input-group-addon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                  </svg>
+                </span>
+                <input
+                  type="text"
+                  id="signin-username"
+                  class="form-control"
+                  placeholder="admin@ability.com"
+                  value=""
+                  required
+                  autocomplete="username"
+                />
+              </div>
             </div>
-            <span class="overlay-sub" style="font-size: 11px; margin: 6px 0 14px; opacity: 0.85; max-width: 250px; line-height: 1.4;">
-              Staff accounts &amp; badges are provisioned exclusively by System Administrators.
-            </span>
-            <button type="button" class="btn-unlock-pill" id="adminUnlockTrigger">
-              🔑 Admin Toggle Unlock
-            </button>
+
+            <div class="form-group">
+              <label class="form-label" for="signin-password">Password</label>
+              <div class="input-group">
+                <span class="input-group-addon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                </span>
+                <input
+                  type="password"
+                  id="signin-password"
+                  class="form-control"
+                  placeholder="*********"
+                  value=""
+                  required
+                  autocomplete="current-password"
+                />
+                <button type="button" class="show-hide-btn js-toggle-pwd" data-target="signin-password" aria-label="Show password">Show</button>
+              </div>
+            </div>
+
+            <div class="form-options-row">
+              <label class="remember-check">
+                <input type="checkbox" id="remember-me" checked />
+                <span>Remember Password</span>
+              </label>
+              <a href="javascript:void(0)" class="link-teal" id="forgot-password-link">Forgot password?</a>
+            </div>
+
+            <div class="submit-row">
+              <button type="submit" class="btn-login-primary" id="signin-submit-btn"><?php echo $ltBtnLabel; ?></button>
+            </div>
+
+            <div class="login-divider">
+              <span>Sign in with</span>
+            </div>
+
+            <div class="social-row">
+              <a href="javascript:void(0)" class="social-tile js-social" data-provider="LinkedIn" title="Sign in with LinkedIn" aria-label="Sign in with LinkedIn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+                  <rect x="2" y="9" width="4" height="12"></rect>
+                  <circle cx="4" cy="4" r="2"></circle>
+                </svg>
+              </a>
+              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Twitter" title="Sign in with Twitter" aria-label="Sign in with Twitter">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"></path>
+                </svg>
+              </a>
+              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Facebook" title="Sign in with Facebook" aria-label="Sign in with Facebook">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+                </svg>
+              </a>
+              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Instagram" title="Sign in with Instagram" aria-label="Sign in with Instagram">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                </svg>
+              </a>
+            </div>
+
+            <div class="card-bottom-prompt">
+              Don't have account?<a href="javascript:void(0)" id="create-account-trigger">Create Account</a>
+            </div>
+          </form>
+        </div>
+
+        <!-- Create Account View (Administrator Staff & Badge Provisioning) -->
+        <div id="signup-view" class="auth-view is-hidden">
+          <div class="admin-badge-pill">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>Administrator Provisioning</span>
           </div>
 
-          <!-- Admin State: Shows the toggle button between Sign Up & Sign In (Matches Screenshot) -->
-          <div id="admin-section" style="<?php echo $isAdmin ? 'display: flex; flex-direction: column; align-items: center;' : 'display: none;'; ?>">
-            <span class="overlay-sub" style="margin-bottom: 14px; display: block; font-size: 13px; color: #ffffff;">No account yet?</span>
-            <button type="button" class="btn-ghost-pill" id="signUpBtn">SIGN UP</button>
-          </div>
+          <h1 class="login-title">Create Account</h1>
+          <p class="login-subtitle">Register staff credentials and issue an ID badge.</p>
+
+          <form id="signup-form" novalidate>
+            <div class="form-group">
+              <label class="form-label" for="reg-name">Full Name</label>
+              <input type="text" id="reg-name" class="input-plain" placeholder="Full Name (e.g. Alice Mutoni)" required />
+            </div>
+
+            <div class="grid-2col">
+              <div>
+                <label class="form-label" for="reg-username">Username</label>
+                <input type="text" id="reg-username" class="input-plain" placeholder="e.g. alice" required />
+              </div>
+              <div>
+                <label class="form-label" for="reg-email">Email Address</label>
+                <input type="email" id="reg-email" class="input-plain" placeholder="alice@ability.com" required />
+              </div>
+            </div>
+
+            <div class="grid-2col">
+              <div>
+                <label class="form-label" for="reg-role">Role</label>
+                <select id="reg-role" class="input-select">
+                  <option value="technician">Technician (Tier L2)</option>
+                  <option value="user">Venue Crew (Tier L1)</option>
+                  <option value="driver">Logistics Driver (Tier L1)</option>
+                  <option value="stock_controller">Stock Controller (Tier L3)</option>
+                  <option value="stock_manager">Stock Manager (Tier L4)</option>
+                  <option value="security">Security Officer (Tier L1)</option>
+                  <option value="tech_lead">Tech Lead (Tier L4)</option>
+                  <option value="admin">Administrator (Tier L4)</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="reg-dept">Department</label>
+                <select id="reg-dept" class="input-select">
+                  <option value="Audio">Audio</option>
+                  <option value="Video">Video</option>
+                  <option value="Lighting">Lighting</option>
+                  <option value="Rigging">Rigging</option>
+                  <option value="Warehouse">Warehouse</option>
+                  <option value="Security">Security</option>
+                  <option value="Executive">Executive</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-password">Password</label>
+              <div class="input-group">
+                <span class="input-group-addon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                </span>
+                <input type="password" id="reg-password" class="form-control" placeholder="Min. 4 characters" required />
+                <button type="button" class="show-hide-btn js-toggle-pwd" data-target="reg-password" aria-label="Show password">Show</button>
+              </div>
+            </div>
+
+            <div class="submit-row" style="margin-top: 20px; margin-bottom: 18px;">
+              <button type="submit" class="btn-login-primary" id="reg-submit-btn">CREATE ACCOUNT</button>
+            </div>
+
+            <div class="card-bottom-prompt">
+              Already have an account?<a href="javascript:void(0)" id="back-to-signin-trigger">Sign In</a>
+            </div>
+          </form>
         </div>
+
       </div>
-    </div>
+
+      <div class="panel-footer-link">
+        Need to check who's on site?
+        <a href="onsite.php">Open Technician On-Site Link &rarr;</a>
+      </div>
+
+    </main>
   </div>
 
-  <!-- Administrator PIN Verification Modal (to unlock Sign Up toggle) -->
+  <!-- Administrator PIN Verification Modal (to unlock Create Account view) -->
   <div class="admin-pin-modal-backdrop" id="admin-pin-modal" style="display: none;">
     <div class="admin-pin-modal-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <h3 style="font-size: 14px; font-weight: 700; color: #20212a; display: flex; align-items: center; gap: 6px;">
+      <div class="modal-header-row">
+        <h3 class="modal-title">
           <span>🔑</span> Administrator Verification
         </h3>
-        <button type="button" id="closeAdminPinModal" style="background: none; border: none; font-size: 18px; cursor: pointer; color: #718096; line-height: 1;">✕</button>
+        <button type="button" id="closeAdminPinModal" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
-      <p style="font-size: 11px; color: #718096; line-height: 1.4; margin-bottom: 12px;">
-        Enter Station Supervisor PIN or Admin password to unlock the staff registration toggle. (PIN: <strong>1234</strong> or <strong>admin123</strong>)
+      <p class="modal-desc">
+        Staff accounts &amp; badges are provisioned by System Administrators. Enter Supervisor PIN or Admin password to unlock account creation. (PIN: <strong>1234</strong> or <strong>admin123</strong>)
       </p>
-      <form id="admin-pin-form" style="padding: 0; text-align: left; align-items: stretch;">
-        <div class="input-field-wrap">
+      <form id="admin-pin-form">
+        <div class="form-group" style="margin-bottom: 6px;">
           <input
             type="password"
             id="admin-pin-input"
-            class="input-field"
+            class="input-plain"
             placeholder="Enter Supervisor PIN (1234)"
             required
             autocomplete="off"
-            style="height: 38px; font-size: 13px;"
           />
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+        <div class="modal-actions-row">
           <button type="button" class="btn-cancel-sm" id="cancelAdminPinBtn">Cancel</button>
-          <button type="submit" class="btn-submit-sm" id="confirmAdminPinBtn">Unlock Toggle</button>
+          <button type="submit" class="btn-submit-sm" id="confirmAdminPinBtn">Unlock Registration</button>
         </div>
       </form>
     </div>
   </div>
-
-
 
   <!-- Mandatory Password Update Modal (enforced when must_change_password = 1) -->
   <div class="admin-pin-modal-backdrop" id="force-pwd-modal" style="display: none;">
     <div class="admin-pin-modal-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <h3 style="font-size: 14px; font-weight: 700; color: #20212a;">🔐 Password Update Required</h3>
+      <div class="modal-header-row">
+        <h3 class="modal-title">🔐 Password Update Required</h3>
       </div>
-      <p style="font-size: 11px; color: #718096; line-height: 1.45; margin-bottom: 12px;">
+      <p class="modal-desc">
         Your account requires a personal password update before entering the operations console. Minimum 8 characters.
       </p>
-      <form id="force-pwd-form" style="padding: 0; text-align: left; align-items: stretch;">
-        <div class="input-field-wrap" style="margin-bottom:8px;">
-          <input type="password" id="force-new-pwd" class="input-field" placeholder="New password (min 8 chars)" required minlength="8" autocomplete="new-password" style="height:38px;font-size:13px;" />
+      <form id="force-pwd-form">
+        <div class="form-group" style="margin-bottom: 10px;">
+          <input type="password" id="force-new-pwd" class="input-plain" placeholder="New password (min 8 chars)" required minlength="8" autocomplete="new-password" />
         </div>
-        <div class="input-field-wrap">
-          <input type="password" id="force-confirm-pwd" class="input-field" placeholder="Confirm new password" required minlength="8" autocomplete="new-password" style="height:38px;font-size:13px;" />
+        <div class="form-group" style="margin-bottom: 6px;">
+          <input type="password" id="force-confirm-pwd" class="input-plain" placeholder="Confirm new password" required minlength="8" autocomplete="new-password" />
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+        <div class="modal-actions-row">
           <button type="submit" class="btn-submit-sm" id="force-pwd-submit">Update &amp; Continue</button>
         </div>
       </form>
@@ -1074,14 +1259,12 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
     (function () {
       'use strict';
 
-      const container = document.getElementById('auth-container');
-      const signUpBtn = document.getElementById('signUpBtn');
-      const signInBtn = document.getElementById('signInBtn');
+      const signinView = document.getElementById('signin-view');
+      const signupView = document.getElementById('signup-view');
+      const createAccountTrigger = document.getElementById('create-account-trigger');
+      const backToSigninTrigger = document.getElementById('back-to-signin-trigger');
       const toastEl = document.getElementById('toast-alert');
       const toastText = document.getElementById('toast-text');
-      const nonAdminSection = document.getElementById('non-admin-section');
-      const adminSection = document.getElementById('admin-section');
-      const adminUnlockTrigger = document.getElementById('adminUnlockTrigger');
       const adminPinModal = document.getElementById('admin-pin-modal');
       const closeAdminPinModal = document.getElementById('closeAdminPinModal');
       const cancelAdminPinBtn = document.getElementById('cancelAdminPinBtn');
@@ -1091,6 +1274,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
 
       // Initial admin state from server
       let isAdminActive = <?php echo $isAdmin ? 'true' : 'false'; ?>;
+      const defaultSigninBtnLabel = <?php echo $ltBtnLabelJs; ?>;
 
       function showToast(message, type = 'success', duration = 3200) {
         if (!toastEl) return;
@@ -1102,24 +1286,33 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
         }, duration);
       }
 
-      function enableAdminControls() {
-        isAdminActive = true;
-        if (nonAdminSection) nonAdminSection.style.display = 'none';
-        if (adminSection) adminSection.style.display = 'flex';
-        showToast('Administrator privileges verified. Toggle enabled!', 'success', 2800);
+      function showSignInView() {
+        if (signupView) signupView.classList.add('is-hidden');
+        if (signinView) signinView.classList.remove('is-hidden');
       }
 
-      function disableAdminControls() {
-        isAdminActive = false;
-        container.classList.remove('right-panel-active');
-        if (nonAdminSection) nonAdminSection.style.display = 'flex';
-        if (adminSection) adminSection.style.display = 'none';
+      function showSignUpView() {
+        if (signinView) signinView.classList.add('is-hidden');
+        if (signupView) signupView.classList.remove('is-hidden');
       }
 
-      // Check URL parameters (e.g. ?mode=signup or ?logout=1)
+      function openPinDialog() {
+        if (!adminPinModal) return;
+        adminPinModal.style.display = 'flex';
+        if (adminPinInput) {
+          adminPinInput.value = '';
+          adminPinInput.focus();
+        }
+      }
+
+      function closePinDialog() {
+        if (adminPinModal) adminPinModal.style.display = 'none';
+      }
+
+      // Check URL parameters (?mode=signup or ?logout=1)
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('mode') === 'signup' && isAdminActive) {
-        container.classList.add('right-panel-active');
+        showSignUpView();
       } else if (urlParams.get('mode') === 'signup' && !isAdminActive) {
         showToast('Staff registration is restricted to system administrators.', 'info', 3200);
       }
@@ -1128,57 +1321,49 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
         showToast('You have been signed out successfully.', 'info', 3000);
       }
 
-      // Sliding toggle buttons (Admin only)
-      if (signUpBtn) {
-        signUpBtn.addEventListener('click', () => {
+      // Toggle between Login and Create Account (Admin-gated)
+      if (createAccountTrigger) {
+        createAccountTrigger.addEventListener('click', (e) => {
+          e.preventDefault();
           if (isAdminActive) {
-            container.classList.add('right-panel-active');
+            showSignUpView();
           } else {
-            showToast('Only administrators can access staff registration.', 'error');
+            openPinDialog();
           }
         });
       }
 
-      if (signInBtn) {
-        signInBtn.addEventListener('click', () => {
-          container.classList.remove('right-panel-active');
+      if (backToSigninTrigger) {
+        backToSigninTrigger.addEventListener('click', (e) => {
+          e.preventDefault();
+          showSignInView();
         });
-      }
-
-      // Admin PIN Verification Modal Trigger
-      if (adminUnlockTrigger) {
-        adminUnlockTrigger.addEventListener('click', () => {
-          if (adminPinModal) {
-            adminPinModal.style.display = 'flex';
-            if (adminPinInput) {
-              adminPinInput.value = '';
-              adminPinInput.focus();
-            }
-          }
-        });
-      }
-
-      function closePinDialog() {
-        if (adminPinModal) adminPinModal.style.display = 'none';
       }
 
       if (closeAdminPinModal) closeAdminPinModal.addEventListener('click', closePinDialog);
       if (cancelAdminPinBtn) cancelAdminPinBtn.addEventListener('click', closePinDialog);
+      if (adminPinModal) {
+        adminPinModal.addEventListener('click', (e) => {
+          if (e.target === adminPinModal) closePinDialog();
+        });
+      }
 
       if (adminPinForm) {
         adminPinForm.addEventListener('submit', (e) => {
           e.preventDefault();
           const pin = adminPinInput ? adminPinInput.value.trim() : '';
           if (pin === '1234' || pin === 'admin123') {
+            isAdminActive = true;
             closePinDialog();
-            enableAdminControls();
+            showSignUpView();
+            showToast('Administrator privileges verified. Registration unlocked!', 'success', 2800);
           } else {
             showToast('Incorrect supervisor PIN or password.', 'error');
           }
         });
       }
 
-      // Password visibility toggle
+      // Password Show / Hide toggle
       document.querySelectorAll('.js-toggle-pwd').forEach((btn) => {
         btn.addEventListener('click', () => {
           const targetId = btn.getAttribute('data-target');
@@ -1186,23 +1371,26 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
           if (input) {
             const isPassword = input.type === 'password';
             input.type = isPassword ? 'text' : 'password';
-            btn.style.color = isPassword ? '#5c3dbb' : '#718096';
+            btn.textContent = isPassword ? 'Hide' : 'Show';
+            btn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
           }
         });
       });
 
       // Social icon helper
       document.querySelectorAll('.js-social').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
           const prov = btn.getAttribute('data-provider');
-          showToast(`Connecting ${prov} SSO token with aBility matrix...`, 'info', 2000);
+          showToast(`Connecting ${prov} SSO token with aBility matrix...`, 'info', 2200);
         });
       });
 
       // Forgot password hint
       const forgotLink = document.getElementById('forgot-password-link');
       if (forgotLink) {
-        forgotLink.addEventListener('click', () => {
+        forgotLink.addEventListener('click', (e) => {
+          e.preventDefault();
           showToast('Default terminal passwords: password123 (staff) or admin123 (executives).', 'info', 4000);
         });
       }
@@ -1217,7 +1405,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
           const submitBtn = document.getElementById('signin-submit-btn');
 
           if (!username || !password) {
-            showToast('Please enter your username/email and password.', 'error');
+            showToast('Please enter your email/username and password.', 'error');
             return;
           }
 
@@ -1233,7 +1421,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             const data = await res.json();
 
             if (data && data.ok) {
-              const name = (data.user && (data.user.full_name || data.user.username)) || 'Lorem Ipsum';
+              const name = (data.user && (data.user.full_name || data.user.username)) || 'User';
               const role = (data.user && data.user.role) ? data.user.role.toLowerCase() : '';
               const isGateOnly = (role === 'stock_controller' || role === 'technician');
               const targetUrl = isGateOnly ? 'index.php#pane-kiosk' : 'index.php';
@@ -1297,7 +1485,7 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
               }
 
               if (isGateOnly) {
-                showToast(`Welcome back, ${name}! Redirecting to Staff ID Badges & Gate Terminal (#pane-kiosk)...`, 'success', 3500);
+                showToast(`Welcome back, ${name}! Redirecting to Gate Terminal...`, 'success', 3500);
               } else {
                 showToast(`Welcome back, ${name}!`, 'success', 3500);
               }
@@ -1307,12 +1495,12 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             } else {
               showToast(data.error || 'Invalid username or password.', 'error');
               submitBtn.disabled = false;
-              submitBtn.textContent = 'SIGN IN';
+              submitBtn.textContent = defaultSigninBtnLabel;
             }
           } catch (err) {
             showToast('Unable to verify credentials. Check server or database connection.', 'error');
             submitBtn.disabled = false;
-            submitBtn.textContent = 'SIGN IN';
+            submitBtn.textContent = defaultSigninBtnLabel;
           }
         });
       }
@@ -1366,12 +1554,12 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
             } else {
               showToast(data.error || 'Registration failed.', 'error');
               submitBtn.disabled = false;
-              submitBtn.textContent = 'SIGN UP';
+              submitBtn.textContent = 'CREATE ACCOUNT';
             }
           } catch (err) {
             showToast('Unable to register account. Please verify your connection and Admin session.', 'error');
             submitBtn.disabled = false;
-            submitBtn.textContent = 'SIGN UP';
+            submitBtn.textContent = 'CREATE ACCOUNT';
           }
         });
       }
@@ -1434,11 +1622,9 @@ if (!empty($_COOKIE['ability_theme']) && in_array($_COOKIE['ability_theme'], ['d
         }
       });
 
-      // Synchronize with stored or initial theme
       const currentInitialTheme = document.documentElement.getAttribute('data-theme') || 'light';
       updateLoginThemeUI(currentInitialTheme);
 
-      // Cross-tab sync
       window.addEventListener('storage', (e) => {
         if (e.key === 'ability_theme' && (e.newValue === 'light' || e.newValue === 'dark')) {
           applyLoginTheme(e.newValue, true, false);

@@ -1919,6 +1919,200 @@ function renderBrandingHeadHtml(PDO $pdo): string
     return implode("\n", $lines);
 }
 
+function getDefaultLoginPageTheme(): array
+{
+    return [
+        'id' => 0,
+        'theme_name' => 'Default Split Code (Teal)',
+        'bg_image_path' => 'assets/login-bg.jpg',
+        'bg_position' => 'center center',
+        'overlay_color' => '#0a1218',
+        'overlay_opacity' => 0.18,
+        'panel_bg_color' => '#edf3f1',
+        'card_bg_color' => '#ffffff',
+        'primary_btn_color' => '#24695c',
+        'primary_btn_hover' => '#1b5247',
+        'primary_btn_text' => '#ffffff',
+        'link_color' => '#24695c',
+        'addon_bg_color' => '#edf4f2',
+        'heading_text' => 'Login',
+        'subtitle_text' => 'Welcome back! Log in to your account.',
+        'btn_label' => 'SIGN IN',
+        'is_system' => 1,
+        'is_active' => 1,
+    ];
+}
+
+function sanitizeLoginThemeHex(?string $val, string $fallback): string
+{
+    $v = trim((string) $val);
+    return preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? strtolower($v) : strtolower($fallback);
+}
+
+function resolveLoginThemeBgPath(?string $raw): string
+{
+    $clean = ltrim(str_replace('\\', '/', trim((string) $raw)), '/');
+    if ($clean === '' || strpos($clean, '..') !== false) {
+        return 'assets/login-bg.jpg';
+    }
+    $allowedPrefixes = ['uploads/branding/login/', 'assets/', 'imgs/'];
+    $okPrefix = false;
+    foreach ($allowedPrefixes as $pref) {
+        if (strpos($clean, $pref) === 0) {
+            $okPrefix = true;
+            break;
+        }
+    }
+    if (!$okPrefix) {
+        return 'assets/login-bg.jpg';
+    }
+    $abs = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+    return is_file($abs) ? $clean : 'assets/login-bg.jpg';
+}
+
+function ensureLoginPageThemesTable(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $ensured = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `login_page_themes` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `theme_name` VARCHAR(100) NOT NULL,
+                `bg_image_path` VARCHAR(255) NOT NULL DEFAULT 'assets/login-bg.jpg',
+                `bg_position` VARCHAR(40) NOT NULL DEFAULT 'center center',
+                `overlay_color` VARCHAR(16) NOT NULL DEFAULT '#0a1218',
+                `overlay_opacity` DECIMAL(3,2) NOT NULL DEFAULT 0.18,
+                `panel_bg_color` VARCHAR(16) NOT NULL DEFAULT '#edf3f1',
+                `card_bg_color` VARCHAR(16) NOT NULL DEFAULT '#ffffff',
+                `primary_btn_color` VARCHAR(16) NOT NULL DEFAULT '#24695c',
+                `primary_btn_hover` VARCHAR(16) NOT NULL DEFAULT '#1b5247',
+                `primary_btn_text` VARCHAR(16) NOT NULL DEFAULT '#ffffff',
+                `link_color` VARCHAR(16) NOT NULL DEFAULT '#24695c',
+                `addon_bg_color` VARCHAR(16) NOT NULL DEFAULT '#edf4f2',
+                `heading_text` VARCHAR(80) NOT NULL DEFAULT 'Login',
+                `subtitle_text` VARCHAR(160) NOT NULL DEFAULT 'Welcome back! Log in to your account.',
+                `btn_label` VARCHAR(40) NOT NULL DEFAULT 'SIGN IN',
+                `is_system` TINYINT(1) NOT NULL DEFAULT 0,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 0,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        ");
+
+        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM `login_page_themes`")->fetchColumn();
+        if ($cnt === 0) {
+            $d = getDefaultLoginPageTheme();
+            $pdo->prepare("
+                INSERT INTO `login_page_themes`
+                (`theme_name`, `bg_image_path`, `bg_position`, `overlay_color`, `overlay_opacity`,
+                 `panel_bg_color`, `card_bg_color`, `primary_btn_color`, `primary_btn_hover`,
+                 `primary_btn_text`, `link_color`, `addon_bg_color`,
+                 `heading_text`, `subtitle_text`, `btn_label`, `is_system`, `is_active`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
+            ")->execute([
+                $d['theme_name'], $d['bg_image_path'], $d['bg_position'], $d['overlay_color'], $d['overlay_opacity'],
+                $d['panel_bg_color'], $d['card_bg_color'], $d['primary_btn_color'], $d['primary_btn_hover'],
+                $d['primary_btn_text'], $d['link_color'], $d['addon_bg_color'],
+                $d['heading_text'], $d['subtitle_text'], $d['btn_label'],
+            ]);
+        } else {
+            $activeCnt = (int) $pdo->query("SELECT COUNT(*) FROM `login_page_themes` WHERE `is_active` = 1")->fetchColumn();
+            if ($activeCnt === 0) {
+                $firstId = (int) $pdo->query("SELECT `id` FROM `login_page_themes` ORDER BY `is_system` DESC, `id` ASC LIMIT 1")->fetchColumn();
+                if ($firstId > 0) {
+                    $pdo->prepare("UPDATE `login_page_themes` SET `is_active` = 1 WHERE `id` = ?")->execute([$firstId]);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function normalizeLoginPageThemeRow(array $r): array
+{
+    $d = getDefaultLoginPageTheme();
+    $allowedPositions = ['center center', 'left center', 'right center', 'center top', 'center bottom'];
+    $pos = trim((string) ($r['bg_position'] ?? $d['bg_position']));
+    if (!in_array($pos, $allowedPositions, true)) {
+        $pos = $d['bg_position'];
+    }
+    $opacity = isset($r['overlay_opacity']) ? round(max(0.0, min(0.85, (float) $r['overlay_opacity'])), 2) : (float) $d['overlay_opacity'];
+    return [
+        'id' => (int) ($r['id'] ?? 0),
+        'theme_name' => trim((string) ($r['theme_name'] ?? $d['theme_name'])) ?: $d['theme_name'],
+        'bg_image_path' => resolveLoginThemeBgPath($r['bg_image_path'] ?? $d['bg_image_path']),
+        'bg_position' => $pos,
+        'overlay_color' => sanitizeLoginThemeHex($r['overlay_color'] ?? '', $d['overlay_color']),
+        'overlay_opacity' => $opacity,
+        'panel_bg_color' => sanitizeLoginThemeHex($r['panel_bg_color'] ?? '', $d['panel_bg_color']),
+        'card_bg_color' => sanitizeLoginThemeHex($r['card_bg_color'] ?? '', $d['card_bg_color']),
+        'primary_btn_color' => sanitizeLoginThemeHex($r['primary_btn_color'] ?? '', $d['primary_btn_color']),
+        'primary_btn_hover' => sanitizeLoginThemeHex($r['primary_btn_hover'] ?? '', $d['primary_btn_hover']),
+        'primary_btn_text' => sanitizeLoginThemeHex($r['primary_btn_text'] ?? '', $d['primary_btn_text']),
+        'link_color' => sanitizeLoginThemeHex($r['link_color'] ?? '', $d['link_color']),
+        'addon_bg_color' => sanitizeLoginThemeHex($r['addon_bg_color'] ?? '', $d['addon_bg_color']),
+        'heading_text' => substr(trim((string) ($r['heading_text'] ?? $d['heading_text'])) ?: $d['heading_text'], 0, 80),
+        'subtitle_text' => substr(trim((string) ($r['subtitle_text'] ?? $d['subtitle_text'])) ?: $d['subtitle_text'], 0, 160),
+        'btn_label' => substr(trim((string) ($r['btn_label'] ?? $d['btn_label'])) ?: $d['btn_label'], 0, 40),
+        'is_system' => (int) ($r['is_system'] ?? 0),
+        'is_active' => (int) ($r['is_active'] ?? 0),
+        'updated_at' => (string) ($r['updated_at'] ?? ''),
+    ];
+}
+
+function getLoginPageThemesList(PDO $pdo): array
+{
+    ensureLoginPageThemesTable($pdo);
+    $rows = [];
+    try {
+        $st = $pdo->query("SELECT * FROM `login_page_themes` ORDER BY `is_active` DESC, `is_system` DESC, `id` ASC");
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $rows[] = normalizeLoginPageThemeRow($r);
+        }
+    } catch (Throwable $e) {
+    }
+    if (empty($rows)) {
+        $rows[] = getDefaultLoginPageTheme();
+    }
+    return $rows;
+}
+
+function getActiveLoginPageTheme(PDO $pdo): array
+{
+    ensureLoginPageThemesTable($pdo);
+    try {
+        $st = $pdo->query("SELECT * FROM `login_page_themes` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1");
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            return normalizeLoginPageThemeRow($row);
+        }
+        $st2 = $pdo->query("SELECT * FROM `login_page_themes` ORDER BY `is_system` DESC, `id` ASC LIMIT 1");
+        $row2 = $st2->fetch(PDO::FETCH_ASSOC);
+        if ($row2) {
+            return normalizeLoginPageThemeRow($row2);
+        }
+    } catch (Throwable $e) {
+    }
+    return getDefaultLoginPageTheme();
+}
+
+function hexToRgbTuple(string $hex): array
+{
+    $clean = ltrim(trim($hex), '#');
+    if (strlen($clean) !== 6 || !ctype_xdigit($clean)) {
+        return [10, 18, 24];
+    }
+    return [
+        hexdec(substr($clean, 0, 2)),
+        hexdec(substr($clean, 2, 2)),
+        hexdec(substr($clean, 4, 2)),
+    ];
+}
+
 function calculateHaversineMeters(float $lat1, float $lng1, float $lat2, float $lng2): float
 {
     $earthR = 6371000.0;

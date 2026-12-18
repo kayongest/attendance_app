@@ -191,6 +191,8 @@
     reliefTokens: [],
     sessionReliefUrls: {},
     brandingFonts: [],
+    loginThemes: [],
+    activeLoginTheme: null,
     brandingConfig: {
       brand_name: 'aBility',
       logo_path: '',
@@ -829,6 +831,12 @@
     }
     if (Array.isArray(data.brandingFonts)) {
       state.brandingFonts = data.brandingFonts;
+    }
+    if (Array.isArray(data.loginThemes)) {
+      state.loginThemes = data.loginThemes;
+    }
+    if (data.activeLoginTheme && typeof data.activeLoginTheme === 'object') {
+      state.activeLoginTheme = data.activeLoginTheme;
     }
     if (data.roleCapabilities && typeof data.roleCapabilities === 'object') {
       state.roleCapabilities = data.roleCapabilities;
@@ -19997,6 +20005,234 @@
         `;
       }).join('');
     }
+
+    renderSettingsLoginStudioSection();
+  }
+
+  let ltPreviewObjectUrl = null;
+  let ltFormHydratedOnce = false;
+
+  const LOGIN_THEME_DEFAULTS = {
+    id: 0,
+    theme_name: '',
+    bg_image_path: 'assets/login-bg.jpg',
+    bg_position: 'center center',
+    overlay_color: '#0a1218',
+    overlay_opacity: 0.18,
+    panel_bg_color: '#edf3f1',
+    card_bg_color: '#ffffff',
+    primary_btn_color: '#24695c',
+    primary_btn_hover: '#1b5247',
+    primary_btn_text: '#ffffff',
+    link_color: '#24695c',
+    addon_bg_color: '#edf4f2',
+    heading_text: 'Login',
+    subtitle_text: 'Welcome back! Log in to your account.',
+    btn_label: 'SIGN IN',
+  };
+
+  function hexToRgbaCss(hex, alpha) {
+    const clean = String(hex || '').replace('#', '').trim();
+    const a = Math.max(0, Math.min(1, Number(alpha ?? 0.18)));
+    if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${a.toFixed(2)})`;
+    }
+    return `rgba(10, 18, 24, ${a.toFixed(2)})`;
+  }
+
+  function readLoginThemeFormState() {
+    const val = (id, fb = '') => {
+      const el = document.getElementById(id);
+      return el ? String(el.value || '').trim() || fb : fb;
+    };
+    const hex = (id, fb) => {
+      const v = val(id, fb);
+      return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : fb;
+    };
+    return {
+      id: Number(val('lt-crud-id', '0')) || 0,
+      theme_name: val('lt-crud-name', ''),
+      bg_image_path: val('lt-crud-bg-path', LOGIN_THEME_DEFAULTS.bg_image_path),
+      bg_position: val('lt-crud-bg-pos', LOGIN_THEME_DEFAULTS.bg_position),
+      overlay_color: hex('lt-crud-overlay-color-hex', hex('lt-crud-overlay-color', LOGIN_THEME_DEFAULTS.overlay_color)),
+      overlay_opacity: Math.max(0, Math.min(0.85, parseFloat(val('lt-crud-overlay-opacity', '0.18')) || 0)),
+      panel_bg_color: hex('lt-crud-panel-bg-hex', hex('lt-crud-panel-bg', LOGIN_THEME_DEFAULTS.panel_bg_color)),
+      card_bg_color: hex('lt-crud-card-bg-hex', hex('lt-crud-card-bg', LOGIN_THEME_DEFAULTS.card_bg_color)),
+      primary_btn_color: hex('lt-crud-btn-color-hex', hex('lt-crud-btn-color', LOGIN_THEME_DEFAULTS.primary_btn_color)),
+      primary_btn_hover: hex('lt-crud-btn-hover-hex', hex('lt-crud-btn-hover', LOGIN_THEME_DEFAULTS.primary_btn_hover)),
+      primary_btn_text: hex('lt-crud-btn-text-hex', hex('lt-crud-btn-text', LOGIN_THEME_DEFAULTS.primary_btn_text)),
+      link_color: hex('lt-crud-link-color-hex', hex('lt-crud-link-color', LOGIN_THEME_DEFAULTS.link_color)),
+      addon_bg_color: hex('lt-crud-addon-bg-hex', hex('lt-crud-addon-bg', LOGIN_THEME_DEFAULTS.addon_bg_color)),
+      heading_text: val('lt-crud-heading', LOGIN_THEME_DEFAULTS.heading_text),
+      subtitle_text: val('lt-crud-subtitle', LOGIN_THEME_DEFAULTS.subtitle_text),
+      btn_label: val('lt-crud-btn-label', LOGIN_THEME_DEFAULTS.btn_label),
+      activate: Boolean(document.getElementById('lt-crud-activate')?.checked),
+    };
+  }
+
+  function updateLoginThemeLivePreview(overrideBgUrl = null) {
+    const t = readLoginThemeFormState();
+    const bgSrc = overrideBgUrl || ltPreviewObjectUrl || t.bg_image_path || 'assets/login-bg.jpg';
+
+    const leftEl = document.getElementById('lt-preview-left');
+    if (leftEl) {
+      leftEl.style.backgroundImage = `url('${bgSrc.replace(/'/g, "\\'")}')`;
+      leftEl.style.backgroundPosition = t.bg_position;
+    }
+    const ovEl = document.getElementById('lt-preview-overlay');
+    if (ovEl) {
+      ovEl.style.background = hexToRgbaCss(t.overlay_color, t.overlay_opacity);
+    }
+    const opLbl = document.getElementById('lt-crud-overlay-opacity-val');
+    if (opLbl) {
+      opLbl.textContent = `${Math.round(t.overlay_opacity * 100)}%`;
+    }
+    const rightEl = document.getElementById('lt-preview-right');
+    if (rightEl) rightEl.style.backgroundColor = t.panel_bg_color;
+    const cardEl = document.getElementById('lt-preview-card');
+    if (cardEl) cardEl.style.backgroundColor = t.card_bg_color;
+    const hEl = document.getElementById('lt-preview-heading');
+    if (hEl) hEl.textContent = t.heading_text;
+    const sEl = document.getElementById('lt-preview-subtitle');
+    if (sEl) sEl.textContent = t.subtitle_text;
+    const btnEl = document.getElementById('lt-preview-btn');
+    if (btnEl) {
+      btnEl.style.backgroundColor = t.primary_btn_color;
+      btnEl.style.color = t.primary_btn_text;
+      btnEl.textContent = t.btn_label;
+    }
+    document.querySelectorAll('.js-lt-preview-addon, .js-lt-preview-tile').forEach((el) => {
+      el.style.backgroundColor = t.addon_bg_color;
+      el.style.color = t.primary_btn_color;
+    });
+    document.querySelectorAll('.js-lt-preview-link').forEach((el) => {
+      el.style.color = t.link_color;
+    });
+  }
+
+  function populateLoginThemeForm(themeObj = null, isClone = false) {
+    const src = Object.assign({}, LOGIN_THEME_DEFAULTS, themeObj || {});
+    if (ltPreviewObjectUrl) {
+      try { URL.revokeObjectURL(ltPreviewObjectUrl); } catch (_) { }
+      ltPreviewObjectUrl = null;
+    }
+    const fileInp = document.getElementById('lt-crud-bg-file');
+    if (fileInp) fileInp.value = '';
+
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v ?? ''); };
+    const setColorPair = (baseId, v) => {
+      const c = /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toLowerCase() : '#24695c';
+      setVal(baseId, c);
+      setVal(`${baseId}-hex`, c);
+    };
+
+    const editingId = isClone ? 0 : (Number(src.id) || 0);
+    setVal('lt-crud-id', editingId);
+    setVal('lt-crud-name', isClone ? `${src.theme_name || 'Custom Theme'} (Copy)` : (src.theme_name || ''));
+    setVal('lt-crud-bg-path', src.bg_image_path || 'assets/login-bg.jpg');
+    const pathLbl = document.getElementById('lt-crud-bg-path-label');
+    if (pathLbl) pathLbl.textContent = src.bg_image_path || 'assets/login-bg.jpg';
+    setVal('lt-crud-bg-pos', src.bg_position || 'center center');
+    setColorPair('lt-crud-overlay-color', src.overlay_color || '#0a1218');
+    setVal('lt-crud-overlay-opacity', Number(src.overlay_opacity ?? 0.18).toFixed(2));
+
+    setColorPair('lt-crud-btn-color', src.primary_btn_color || '#24695c');
+    setColorPair('lt-crud-btn-hover', src.primary_btn_hover || '#1b5247');
+    setColorPair('lt-crud-btn-text', src.primary_btn_text || '#ffffff');
+    setColorPair('lt-crud-link-color', src.link_color || '#24695c');
+    setColorPair('lt-crud-panel-bg', src.panel_bg_color || '#edf3f1');
+    setColorPair('lt-crud-card-bg', src.card_bg_color || '#ffffff');
+    setColorPair('lt-crud-addon-bg', src.addon_bg_color || '#edf4f2');
+
+    setVal('lt-crud-heading', src.heading_text || 'Login');
+    setVal('lt-crud-subtitle', src.subtitle_text || 'Welcome back! Log in to your account.');
+    setVal('lt-crud-btn-label', src.btn_label || 'SIGN IN');
+
+    const actEl = document.getElementById('lt-crud-activate');
+    if (actEl) actEl.checked = editingId === 0 ? true : Number(src.is_active) === 1;
+
+    const saveBtn = document.getElementById('btn-save-login-theme');
+    const cancelBtn = document.getElementById('btn-cancel-login-theme');
+    if (saveBtn) saveBtn.textContent = editingId > 0 ? 'Update Login Theme' : 'Create Login Theme';
+    if (cancelBtn) cancelBtn.style.display = editingId > 0 ? 'inline-flex' : 'none';
+
+    updateLoginThemeLivePreview();
+  }
+
+  function renderSettingsLoginStudioSection() {
+    const isAdmin = isCurrentUserAdmin();
+    ['login-theme-crud-form', 'btn-reset-login-theme', 'btn-new-login-theme'].forEach((elId) => {
+      const el = document.getElementById(elId);
+      if (el) el.style.display = isAdmin ? '' : 'none';
+    });
+
+    const themes = Array.isArray(state.loginThemes) && state.loginThemes.length
+      ? state.loginThemes
+      : [Object.assign({}, LOGIN_THEME_DEFAULTS, { id: 0, theme_name: 'Default Split Code (Teal)', is_system: 1, is_active: 1 })];
+    const activeTheme = state.activeLoginTheme || themes.find((t) => Number(t.is_active) === 1) || themes[0];
+
+    if (!ltFormHydratedOnce && activeTheme) {
+      ltFormHydratedOnce = true;
+      populateLoginThemeForm(activeTheme, false);
+    }
+
+    const listEl = document.getElementById('login-themes-crud-list');
+    if (!listEl) return;
+
+    listEl.innerHTML = themes.map((t) => {
+      const isAct = Number(t.is_active) === 1;
+      const isSys = Number(t.is_system) === 1;
+      const tid = Number(t.id) || 0;
+      const bg = escapeHtml(t.bg_image_path || 'assets/login-bg.jpg');
+      const sw = (hex, title) => `<span title="${escapeHtml(title)}: ${escapeHtml(hex)}" style="width:16px;height:16px;border-radius:4px;border:1px solid rgba(0,0,0,0.16);background:${escapeHtml(hex)};display:inline-block;"></span>`;
+      return `
+        <div style="border:1px solid ${isAct ? 'var(--brand-primary, #24695c)' : 'var(--border-color)'};border-radius:10px;overflow:hidden;background:var(--surface-card, var(--bg-card));display:flex;flex-direction:column;">
+          <div style="display:grid;grid-template-columns:1.25fr 1fr;height:74px;border-bottom:1px solid var(--border-color);">
+            <div style="position:relative;background:url('${bg}') ${escapeHtml(t.bg_position || 'center center')} / cover no-repeat;">
+              <div style="position:absolute;inset:0;background:${escapeHtml(hexToRgbaCss(t.overlay_color, t.overlay_opacity))};"></div>
+            </div>
+            <div style="background:${escapeHtml(t.panel_bg_color || '#edf3f1')};display:flex;align-items:center;justify-content:center;padding:8px;">
+              <div style="width:100%;height:100%;background:${escapeHtml(t.card_bg_color || '#ffffff')};border-radius:3px;padding:6px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 2px 6px rgba(0,0,0,0.08);">
+                <div style="height:4px;width:48%;border-radius:2px;background:#cbd5e1;"></div>
+                <div style="height:6px;width:100%;border-radius:2px;background:${escapeHtml(t.addon_bg_color || '#edf4f2')};"></div>
+                <div style="display:flex;justify-content:flex-end;">
+                  <span style="display:inline-block;padding:2px 6px;border-radius:2px;font-size:7px;font-weight:700;background:${escapeHtml(t.primary_btn_color || '#24695c')};color:${escapeHtml(t.primary_btn_text || '#ffffff')};">${escapeHtml(t.btn_label || 'SIGN IN')}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:1;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:13px;">${escapeHtml(t.theme_name || 'Untitled Theme')}</strong>
+              <div style="display:flex;gap:4px;">
+                ${isAct ? '<span class="status-badge status-badge-green-sm">Active</span>' : ''}
+                <span class="status-badge ${isSys ? 'status-badge-blue-sm' : 'status-badge-amber-sm'}">${isSys ? 'Default' : 'Custom'}</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="display:flex;align-items:center;gap:5px;">
+                ${sw(t.primary_btn_color || '#24695c', 'Button')}
+                ${sw(t.primary_btn_hover || '#1b5247', 'Hover')}
+                ${sw(t.panel_bg_color || '#edf3f1', 'Backdrop')}
+                ${sw(t.card_bg_color || '#ffffff', 'Card')}
+                ${sw(t.link_color || '#24695c', 'Links')}
+              </div>
+              <span style="font-size:10.5px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;" title="${bg}">${bg}</span>
+            </div>
+            ${isAdmin && tid > 0 ? `
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:4px;border-top:1px solid var(--border-color);">
+              ${!isAct ? `<button type="button" class="btn btn-primary-32 js-lt-activate-btn" data-lt-id="${tid}" style="padding:4px 10px;height:26px;font-size:11px;" data-online-only="1">Activate</button>` : ''}
+              <button type="button" class="btn btn-secondary-32-sm js-lt-edit-btn" data-lt-id="${tid}">Edit</button>
+              <button type="button" class="btn btn-secondary-32-sm js-lt-clone-btn" data-lt-id="${tid}">Duplicate</button>
+              ${!isSys ? `<button type="button" class="btn btn-secondary-32-sm js-lt-delete-btn" data-lt-id="${tid}" data-lt-name="${escapeHtml(t.theme_name || '')}" style="color:#dc2626;margin-left:auto;" data-online-only="1">Delete</button>` : ''}
+            </div>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   async function renderSettingsAccountsOfflineSection() {
@@ -23746,6 +23982,276 @@
             }
           } catch (_) {
             showToast('Network error deleting font.');
+          } finally {
+            delBtn.disabled = false;
+          }
+        }
+      });
+    }
+
+    // Login Page Studio CRUD Handlers (Left Image + Right Colours)
+    [
+      'lt-crud-overlay-color',
+      'lt-crud-btn-color',
+      'lt-crud-btn-hover',
+      'lt-crud-btn-text',
+      'lt-crud-link-color',
+      'lt-crud-panel-bg',
+      'lt-crud-card-bg',
+      'lt-crud-addon-bg',
+    ].forEach((baseId) => {
+      const picker = document.getElementById(baseId);
+      const hexInp = document.getElementById(`${baseId}-hex`);
+      if (picker && hexInp) {
+        picker.addEventListener('input', () => {
+          hexInp.value = picker.value.toLowerCase();
+          updateLoginThemeLivePreview();
+        });
+        hexInp.addEventListener('input', () => {
+          const v = hexInp.value.trim();
+          if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+            picker.value = v.toLowerCase();
+            updateLoginThemeLivePreview();
+          }
+        });
+      }
+    });
+
+    ['lt-crud-bg-pos', 'lt-crud-overlay-opacity', 'lt-crud-heading', 'lt-crud-subtitle', 'lt-crud-btn-label'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => updateLoginThemeLivePreview());
+        el.addEventListener('change', () => updateLoginThemeLivePreview());
+      }
+    });
+
+    const ltBgFileInp = document.getElementById('lt-crud-bg-file');
+    if (ltBgFileInp) {
+      ltBgFileInp.addEventListener('change', () => {
+        if (ltPreviewObjectUrl) {
+          try { URL.revokeObjectURL(ltPreviewObjectUrl); } catch (_) { }
+          ltPreviewObjectUrl = null;
+        }
+        const f = ltBgFileInp.files && ltBgFileInp.files[0];
+        const pathLbl = document.getElementById('lt-crud-bg-path-label');
+        if (f) {
+          ltPreviewObjectUrl = URL.createObjectURL(f);
+          if (pathLbl) pathLbl.textContent = `Pending upload: ${f.name}`;
+          updateLoginThemeLivePreview(ltPreviewObjectUrl);
+        } else {
+          const hiddenPath = document.getElementById('lt-crud-bg-path')?.value || 'assets/login-bg.jpg';
+          if (pathLbl) pathLbl.textContent = hiddenPath;
+          updateLoginThemeLivePreview();
+        }
+      });
+    }
+
+    document.querySelectorAll('.js-lt-bg-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-bg-preset') || 'assets/login-bg.jpg';
+        if (ltPreviewObjectUrl) {
+          try { URL.revokeObjectURL(ltPreviewObjectUrl); } catch (_) { }
+          ltPreviewObjectUrl = null;
+        }
+        if (ltBgFileInp) ltBgFileInp.value = '';
+        const hiddenPath = document.getElementById('lt-crud-bg-path');
+        const pathLbl = document.getElementById('lt-crud-bg-path-label');
+        if (hiddenPath) hiddenPath.value = preset;
+        if (pathLbl) pathLbl.textContent = preset;
+        updateLoginThemeLivePreview();
+      });
+    });
+
+    const newLtBtn = document.getElementById('btn-new-login-theme');
+    if (newLtBtn) {
+      newLtBtn.addEventListener('click', () => {
+        populateLoginThemeForm(LOGIN_THEME_DEFAULTS, false);
+        const nameEl = document.getElementById('lt-crud-name');
+        if (nameEl) nameEl.focus();
+      });
+    }
+
+    const cancelLtBtn = document.getElementById('btn-cancel-login-theme');
+    if (cancelLtBtn) {
+      cancelLtBtn.addEventListener('click', () => {
+        populateLoginThemeForm(LOGIN_THEME_DEFAULTS, false);
+      });
+    }
+
+    const resetLtBtn = document.getElementById('btn-reset-login-theme');
+    if (resetLtBtn) {
+      resetLtBtn.addEventListener('click', async () => {
+        if (!isCurrentUserAdmin()) { showToast('Only Administrators can reset login page themes.', 'error'); return; }
+        if (!navigator.onLine) { showToast('Online Only: reconnect to reset login theme.'); return; }
+        const confirmed = typeof showConfirmDialog === 'function'
+          ? await showConfirmDialog('Reset the default login page theme back to the original code screen image and teal palette, and activate it?', 'Reset Default Login Theme')
+          : window.confirm('Reset default login page theme and activate it?');
+        if (!confirmed) return;
+        resetLtBtn.disabled = true;
+        try {
+          const res = await fetch('api.php?action=reset_login_theme_defaults', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && data.ok) {
+            state.loginThemes = data.loginThemes || [];
+            state.activeLoginTheme = data.activeLoginTheme || null;
+            if (state.activeLoginTheme) populateLoginThemeForm(state.activeLoginTheme, false);
+            renderSettingsLoginStudioSection();
+            showToast(data.message || 'Default login theme restored.', 'success');
+          } else {
+            showToast((data && data.error) || 'Failed to reset login theme.', 'error');
+          }
+        } catch (_) {
+          showToast('Network error resetting login theme.', 'error');
+        } finally {
+          resetLtBtn.disabled = false;
+        }
+      });
+    }
+
+    const ltCrudForm = document.getElementById('login-theme-crud-form');
+    if (ltCrudForm) {
+      ltCrudForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isCurrentUserAdmin()) { showToast('Only Administrators can save login page themes.', 'error'); return; }
+        if (!navigator.onLine) { showToast('Online Only: reconnect to save login theme.'); return; }
+        const t = readLoginThemeFormState();
+        if (!t.theme_name || t.theme_name.length < 2) {
+          showToast('Please enter a theme name (at least 2 characters).', 'error');
+          return;
+        }
+        const saveBtn = document.getElementById('btn-save-login-theme');
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          const fd = new FormData();
+          fd.append('id', String(t.id));
+          fd.append('theme_name', t.theme_name);
+          fd.append('bg_image_path', t.bg_image_path);
+          fd.append('bg_position', t.bg_position);
+          fd.append('overlay_color', t.overlay_color);
+          fd.append('overlay_opacity', String(t.overlay_opacity));
+          fd.append('panel_bg_color', t.panel_bg_color);
+          fd.append('card_bg_color', t.card_bg_color);
+          fd.append('primary_btn_color', t.primary_btn_color);
+          fd.append('primary_btn_hover', t.primary_btn_hover);
+          fd.append('primary_btn_text', t.primary_btn_text);
+          fd.append('link_color', t.link_color);
+          fd.append('addon_bg_color', t.addon_bg_color);
+          fd.append('heading_text', t.heading_text);
+          fd.append('subtitle_text', t.subtitle_text);
+          fd.append('btn_label', t.btn_label);
+          fd.append('activate', t.activate ? '1' : '0');
+          if (ltBgFileInp && ltBgFileInp.files && ltBgFileInp.files[0]) {
+            fd.append('bg_image', ltBgFileInp.files[0]);
+          }
+          const res = await fetch('api.php?action=save_login_theme', { method: 'POST', body: fd });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && data.ok) {
+            state.loginThemes = data.loginThemes || [];
+            state.activeLoginTheme = data.activeLoginTheme || null;
+            const savedItem = state.loginThemes.find((x) => Number(x.id) === Number(data.theme_id)) || state.activeLoginTheme;
+            if (savedItem) populateLoginThemeForm(savedItem, false);
+            renderSettingsLoginStudioSection();
+            showToast(data.message || 'Login theme saved.', 'success');
+          } else {
+            showToast((data && data.error) || 'Failed to save login theme.', 'error');
+          }
+        } catch (_) {
+          showToast('Network error saving login theme.', 'error');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
+
+    const ltCrudListEl = document.getElementById('login-themes-crud-list');
+    if (ltCrudListEl) {
+      ltCrudListEl.addEventListener('click', async (e) => {
+        const actBtn = e.target.closest('.js-lt-activate-btn');
+        if (actBtn) {
+          if (!isCurrentUserAdmin()) { showToast('Only Administrators can activate login themes.', 'error'); return; }
+          if (!navigator.onLine) { showToast('Online Only: reconnect to activate theme.'); return; }
+          const tid = Number(actBtn.getAttribute('data-lt-id'));
+          actBtn.disabled = true;
+          try {
+            const res = await fetch('api.php?action=activate_login_theme', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: tid }),
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+              state.loginThemes = data.loginThemes || [];
+              state.activeLoginTheme = data.activeLoginTheme || null;
+              if (state.activeLoginTheme) populateLoginThemeForm(state.activeLoginTheme, false);
+              renderSettingsLoginStudioSection();
+              showToast(data.message || 'Login theme activated.', 'success');
+            } else {
+              showToast((data && data.error) || 'Could not activate login theme.', 'error');
+            }
+          } catch (_) {
+            showToast('Network error activating login theme.', 'error');
+          } finally {
+            actBtn.disabled = false;
+          }
+          return;
+        }
+
+        const editBtn = e.target.closest('.js-lt-edit-btn');
+        if (editBtn) {
+          const tid = Number(editBtn.getAttribute('data-lt-id'));
+          const item = (state.loginThemes || []).find((x) => Number(x.id) === tid);
+          if (!item) return;
+          populateLoginThemeForm(item, false);
+          document.getElementById('settings-login-studio-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+
+        const cloneBtn = e.target.closest('.js-lt-clone-btn');
+        if (cloneBtn) {
+          const tid = Number(cloneBtn.getAttribute('data-lt-id'));
+          const item = (state.loginThemes || []).find((x) => Number(x.id) === tid);
+          if (!item) return;
+          populateLoginThemeForm(item, true);
+          const nameEl = document.getElementById('lt-crud-name');
+          if (nameEl) { nameEl.focus(); nameEl.select(); }
+          return;
+        }
+
+        const delBtn = e.target.closest('.js-lt-delete-btn');
+        if (delBtn) {
+          if (!isCurrentUserAdmin()) { showToast('Only Administrators can delete login themes.', 'error'); return; }
+          if (!navigator.onLine) { showToast('Online Only: reconnect to delete theme.'); return; }
+          const tid = Number(delBtn.getAttribute('data-lt-id'));
+          const tname = delBtn.getAttribute('data-lt-name') || 'this theme';
+          const confirmed = typeof showConfirmDialog === 'function'
+            ? await showConfirmDialog(`Delete custom login page theme "${tname}"?`, 'Delete Login Theme')
+            : window.confirm(`Delete custom login page theme "${tname}"?`);
+          if (!confirmed) return;
+          delBtn.disabled = true;
+          try {
+            const res = await fetch('api.php?action=delete_login_theme', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: tid }),
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+              state.loginThemes = data.loginThemes || [];
+              state.activeLoginTheme = data.activeLoginTheme || null;
+              if (Number(document.getElementById('lt-crud-id')?.value) === tid && state.activeLoginTheme) {
+                populateLoginThemeForm(state.activeLoginTheme, false);
+              }
+              renderSettingsLoginStudioSection();
+              showToast(data.message || 'Login theme deleted.', 'success');
+            } else {
+              showToast((data && data.error) || 'Could not delete login theme.', 'error');
+            }
+          } catch (_) {
+            showToast('Network error deleting login theme.', 'error');
           } finally {
             delBtn.disabled = false;
           }
