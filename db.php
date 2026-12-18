@@ -12,12 +12,13 @@ date_default_timezone_set('Africa/Kigali');
 if (!function_exists('getSessionCsrfToken')) {
     function getSessionCsrfToken(): string
     {
+        if (!empty($_SESSION['csrf_token']) && is_string($_SESSION['csrf_token'])) {
+            return $_SESSION['csrf_token'];
+        }
         if (session_status() !== PHP_SESSION_ACTIVE) {
             return '';
         }
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         return (string) $_SESSION['csrf_token'];
     }
 }

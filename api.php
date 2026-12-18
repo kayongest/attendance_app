@@ -3009,12 +3009,13 @@ function verifyTerminalPinSecret(string $inputPin, string $storedSecret): bool
 if (!function_exists('getSessionCsrfToken')) {
     function getSessionCsrfToken(): string
     {
+        if (!empty($_SESSION['csrf_token']) && is_string($_SESSION['csrf_token'])) {
+            return $_SESSION['csrf_token'];
+        }
         if (session_status() !== PHP_SESSION_ACTIVE) {
             return '';
         }
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         return (string) $_SESSION['csrf_token'];
     }
 }
@@ -5091,7 +5092,11 @@ try {
         'redeem_venue_checkin_qr',
     ];
     if (!in_array($action, $sessionWriteActions, true) && session_status() === PHP_SESSION_ACTIVE) {
-        if (function_exists('getSessionCsrfToken') && (!empty($_SESSION['auth_user_id']) || $action === 'bootstrap' || $action === 'auth_status')) {
+        if (function_exists('getSessionCsrfToken') && (
+            !empty($_SESSION['auth_user_id'])
+            || !empty($_SESSION['standalone_gate_auth'])
+            || in_array($action, ['bootstrap', 'auth_status', 'standalone_gate_feed', 'standalone_gate_scan', 'issue_venue_checkin_qr', 'get_venue_checkin_info', 'get_relief_token_info'], true)
+        )) {
             getSessionCsrfToken();
         }
         @session_write_close();
