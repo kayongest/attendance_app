@@ -2002,6 +2002,121 @@ function saveBrandingConfig(PDO $pdo, array $in): array
     return $next;
 }
 
+function getDefaultHeroBannerConfig(): array
+{
+    return [
+        'layout' => 'classic_split',       // classic_split | compact_strip | qr_left | centered_spotlight
+        'theme_preset' => 'emerald',       // emerald | royal_indigo | obsidian | plum | crimson | amber_dusk | custom
+        'bg_start' => '#0d4a35',
+        'bg_end' => '#082c20',
+        'accent_color' => '#2a835f',
+        'pattern' => 'grid',               // grid | dots | clean | diagonal
+        'border_radius' => 16,             // 10 | 16 | 22
+        'greeting_prefix' => 'Welcome back,',
+        'custom_subtitle' => '',
+        'show_chips' => true,
+        'show_stats' => true,
+        'show_identity' => true,
+        'show_date' => true,
+        'show_qr_tile' => true,
+        'show_actions' => true,
+        'show_glow' => true,
+    ];
+}
+
+function getHeroBannerConfig(PDO $pdo): array
+{
+    $defaults = getDefaultHeroBannerConfig();
+    try {
+        $st = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'hero_banner_config' LIMIT 1");
+        $st->execute();
+        $raw = $st->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec)) {
+                $safeHex = static fn($v, $fb) => (is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', trim($v))) ? strtolower(trim($v)) : $fb;
+                $allowedLayouts = ['classic_split', 'compact_strip', 'qr_left', 'centered_spotlight'];
+                $allowedThemes = ['emerald', 'royal_indigo', 'obsidian', 'plum', 'crimson', 'amber_dusk', 'custom'];
+                $allowedPatterns = ['grid', 'dots', 'clean', 'diagonal'];
+                $radius = (int) ($dec['border_radius'] ?? $defaults['border_radius']);
+                $radius = max(8, min(28, $radius));
+                return [
+                    'layout' => in_array($dec['layout'] ?? '', $allowedLayouts, true) ? (string) $dec['layout'] : $defaults['layout'],
+                    'theme_preset' => in_array($dec['theme_preset'] ?? '', $allowedThemes, true) ? (string) $dec['theme_preset'] : $defaults['theme_preset'],
+                    'bg_start' => $safeHex($dec['bg_start'] ?? '', $defaults['bg_start']),
+                    'bg_end' => $safeHex($dec['bg_end'] ?? '', $defaults['bg_end']),
+                    'accent_color' => $safeHex($dec['accent_color'] ?? '', $defaults['accent_color']),
+                    'pattern' => in_array($dec['pattern'] ?? '', $allowedPatterns, true) ? (string) $dec['pattern'] : $defaults['pattern'],
+                    'border_radius' => $radius,
+                    'greeting_prefix' => substr(trim((string) ($dec['greeting_prefix'] ?? $defaults['greeting_prefix'])), 0, 48),
+                    'custom_subtitle' => substr(trim((string) ($dec['custom_subtitle'] ?? '')), 0, 200),
+                    'show_chips' => array_key_exists('show_chips', $dec) ? (bool) $dec['show_chips'] : $defaults['show_chips'],
+                    'show_stats' => array_key_exists('show_stats', $dec) ? (bool) $dec['show_stats'] : $defaults['show_stats'],
+                    'show_identity' => array_key_exists('show_identity', $dec) ? (bool) $dec['show_identity'] : $defaults['show_identity'],
+                    'show_date' => array_key_exists('show_date', $dec) ? (bool) $dec['show_date'] : $defaults['show_date'],
+                    'show_qr_tile' => array_key_exists('show_qr_tile', $dec) ? (bool) $dec['show_qr_tile'] : $defaults['show_qr_tile'],
+                    'show_actions' => array_key_exists('show_actions', $dec) ? (bool) $dec['show_actions'] : $defaults['show_actions'],
+                    'show_glow' => array_key_exists('show_glow', $dec) ? (bool) $dec['show_glow'] : $defaults['show_glow'],
+                ];
+            }
+        }
+    } catch (Throwable $e) {}
+    return $defaults;
+}
+
+function saveHeroBannerConfig(PDO $pdo, array $in): array
+{
+    $defaults = getDefaultHeroBannerConfig();
+    if (!empty($in['reset_defaults'])) {
+        $next = $defaults;
+    } else {
+        $cur = getHeroBannerConfig($pdo);
+        $safeHex = static fn($v, $fb) => (is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', trim($v))) ? strtolower(trim($v)) : $fb;
+        $allowedLayouts = ['classic_split', 'compact_strip', 'qr_left', 'centered_spotlight'];
+        $allowedThemes = ['emerald', 'royal_indigo', 'obsidian', 'plum', 'crimson', 'amber_dusk', 'custom'];
+        $allowedPatterns = ['grid', 'dots', 'clean', 'diagonal'];
+        $toBool = static function ($key, $fallback) use ($in): bool {
+            if (!array_key_exists($key, $in)) return (bool) $fallback;
+            $v = $in[$key];
+            if (is_bool($v)) return $v;
+            return in_array(strtolower(trim((string) $v)), ['1', 'true', 'yes', 'on'], true);
+        };
+        $radius = max(8, min(28, (int) ($in['border_radius'] ?? $cur['border_radius'])));
+        $next = [
+            'layout' => in_array($in['layout'] ?? '', $allowedLayouts, true) ? (string) $in['layout'] : $cur['layout'],
+            'theme_preset' => in_array($in['theme_preset'] ?? '', $allowedThemes, true) ? (string) $in['theme_preset'] : $cur['theme_preset'],
+            'bg_start' => $safeHex($in['bg_start'] ?? '', $cur['bg_start']),
+            'bg_end' => $safeHex($in['bg_end'] ?? '', $cur['bg_end']),
+            'accent_color' => $safeHex($in['accent_color'] ?? '', $cur['accent_color']),
+            'pattern' => in_array($in['pattern'] ?? '', $allowedPatterns, true) ? (string) $in['pattern'] : $cur['pattern'],
+            'border_radius' => $radius,
+            'greeting_prefix' => array_key_exists('greeting_prefix', $in)
+                ? substr(trim((string) $in['greeting_prefix']), 0, 48)
+                : $cur['greeting_prefix'],
+            'custom_subtitle' => array_key_exists('custom_subtitle', $in)
+                ? substr(trim((string) $in['custom_subtitle']), 0, 200)
+                : $cur['custom_subtitle'],
+            'show_chips' => $toBool('show_chips', $cur['show_chips']),
+            'show_stats' => $toBool('show_stats', $cur['show_stats']),
+            'show_identity' => $toBool('show_identity', $cur['show_identity']),
+            'show_date' => $toBool('show_date', $cur['show_date']),
+            'show_qr_tile' => $toBool('show_qr_tile', $cur['show_qr_tile']),
+            'show_actions' => $toBool('show_actions', $cur['show_actions']),
+            'show_glow' => $toBool('show_glow', $cur['show_glow']),
+        ];
+    }
+
+    try {
+        $pdo->prepare("
+            INSERT INTO `app_settings` (`setting_key`, `setting_value`)
+            VALUES ('hero_banner_config', ?)
+            ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)
+        ")->execute([json_encode($next)]);
+    } catch (Throwable $e) {}
+
+    return $next;
+}
+
 function renderBrandingHeadHtml(PDO $pdo): string
 {
     $b = getBrandingConfig($pdo);

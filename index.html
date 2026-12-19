@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261218_v77" />
+  <link rel="stylesheet" href="styles.css?v=20261218_v78" />
 </head>
 
 <body>
@@ -3912,9 +3912,10 @@
                 aria-label="Settings Section">
                 <option value="controls">1. Navigation &amp; Widgets</option>
                 <option value="branding">2. Branding &amp; Theme</option>
-                <option value="flow">3. Security &amp; Roles / Clearance</option>
-                <option value="accounts">4. System &amp; Offline / PWA</option>
-                <option value="links_hub">5. Wi-Fi / Hosted Links Hub (links.php ↗)</option>
+                <option value="hero_banner">3. Hero Banner Layout</option>
+                <option value="flow">4. Security &amp; Roles / Clearance</option>
+                <option value="accounts">5. System &amp; Offline / PWA</option>
+                <option value="links_hub">6. Wi-Fi / Hosted Links Hub (links.php ↗)</option>
               </select>
               <span class="settings-crumb-sep settings-flow-subsep" id="settings-flow-subsep">&rsaquo;</span>
               <select id="settings-flow-subselect" class="form-input settings-breadcrumb-select settings-flow-subselect"
@@ -3928,6 +3929,10 @@
               <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-branding"
                 data-settings-tab="branding">
                 <span>Branding &amp; Theme</span>
+              </button>
+              <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-hero_banner"
+                data-settings-tab="hero_banner">
+                <span>Hero Banner Layout</span>
               </button>
               <button type="button" class="btn btn-secondary-32 js-settings-tab-btn" id="settings-tab-flow"
                 data-settings-tab="flow">
@@ -4719,6 +4724,202 @@
             <div id="login-themes-crud-list"
               style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;"></div>
           </section>
+        </div>
+
+        <!-- TAB: HERO BANNER LAYOUT STUDIO -->
+        <div id="settings-pane-hero_banner" style="display: none; margin-top: 14px;">
+          <!-- Live Real-Time Preview -->
+          <section class="directory-card" style="padding: 20px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+              <div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <h2 class="directory-title-18" style="margin: 0;">Hero Banner Layout Studio</h2>
+                  <span class="status-badge status-badge-green-sm">Live Preview</span>
+                </div>
+                <p class="directory-desc" style="margin: 4px 0 0;">Customize the Personal Digital ID Pass hero banner across Crew &amp; Badges and Technician Workspaces. Changes preview instantly below.</p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary-32" id="hb-reset-defaults-btn" data-online-only="1">Reset Default</button>
+                <button type="button" class="btn btn-primary-32" id="hb-save-config-btn" data-online-only="1">Save Hero Banner Layout</button>
+              </div>
+            </div>
+
+            <div class="hb-preview-stage">
+              <div class="crew-digital-pass-card" id="hero-banner-live-preview" style="margin-bottom: 0;"></div>
+            </div>
+          </section>
+
+          <!-- Configuration Controls Grid -->
+          <div class="hb-studio-grid">
+            <!-- Left Column: Layout Structure + Color Presets + Pattern -->
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <section class="directory-card" style="padding: 20px;">
+                <h3 class="directory-title-17" style="margin: 0 0 4px;">1. Layout Structure</h3>
+                <p class="directory-desc" style="margin: 0 0 14px;">Choose how the greeting, stats strip, action buttons, and 30s QR tile are arranged.</p>
+                <div class="hb-layout-cards" id="hb-layout-cards" role="radiogroup" aria-label="Hero Banner Layout Structure">
+                  <button type="button" class="hb-layout-card is-active" data-hb-layout="classic_split">
+                    <div class="hb-layout-thumb is-classic">
+                      <span class="hb-th-l"><i style="width:65%;"></i><i style="width:90%;opacity:.55;"></i><i style="width:80%;opacity:.4;"></i></span>
+                      <span class="hb-th-r"><b class="hb-th-qr"></b></span>
+                    </div>
+                    <strong>Classic Hero · QR Right</strong>
+                    <span>Greeting &amp; stats left, buttons &amp; QR right</span>
+                  </button>
+                  <button type="button" class="hb-layout-card" data-hb-layout="compact_strip">
+                    <div class="hb-layout-thumb is-compact">
+                      <span class="hb-th-l"><i style="width:55%;"></i><i style="width:75%;opacity:.5;"></i></span>
+                      <span class="hb-th-r"><b class="hb-th-qr is-sm"></b></span>
+                    </div>
+                    <strong>Compact Strip</strong>
+                    <span>Tighter low-height bar for dense screens</span>
+                  </button>
+                  <button type="button" class="hb-layout-card" data-hb-layout="qr_left">
+                    <div class="hb-layout-thumb is-qr-left">
+                      <span class="hb-th-r"><b class="hb-th-qr"></b></span>
+                      <span class="hb-th-l"><i style="width:65%;"></i><i style="width:90%;opacity:.55;"></i><i style="width:80%;opacity:.4;"></i></span>
+                    </div>
+                    <strong>QR-First · Left Spotlight</strong>
+                    <span>Live QR &amp; rotate actions pinned on left</span>
+                  </button>
+                  <button type="button" class="hb-layout-card" data-hb-layout="centered_spotlight">
+                    <div class="hb-layout-thumb is-centered">
+                      <span class="hb-th-c"><i style="width:48%;"></i><i style="width:68%;opacity:.5;"></i><b class="hb-th-qr is-sm"></b></span>
+                    </div>
+                    <strong>Centered Spotlight</strong>
+                    <span>Centered hero ideal for gate tablets</span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="directory-card" style="padding: 20px;">
+                <h3 class="directory-title-17" style="margin: 0 0 4px;">2. Color Theme &amp; Backdrop</h3>
+                <p class="directory-desc" style="margin: 0 0 14px;">Pick a curated theme preset or dial in your own custom gradient palette.</p>
+
+                <div class="hb-swatch-grid" id="hb-theme-swatches">
+                  <button type="button" class="hb-swatch-btn is-active" data-hb-theme="emerald" data-bg-start="#0d4a35" data-bg-end="#082c20" data-accent="#2a835f">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #0d4a35, #082c20);"></span>
+                    <span>Emerald Forest</span>
+                  </button>
+                  <button type="button" class="hb-swatch-btn" data-hb-theme="royal_indigo" data-bg-start="#2e2a72" data-bg-end="#0f172a" data-accent="#6366f1">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #2e2a72, #0f172a);"></span>
+                    <span>Royal Indigo</span>
+                  </button>
+                  <button type="button" class="hb-swatch-btn" data-hb-theme="obsidian" data-bg-start="#1e293b" data-bg-end="#090d16" data-accent="#38bdf8">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #1e293b, #090d16);"></span>
+                    <span>Midnight Slate</span>
+                  </button>
+                  <button type="button" class="hb-swatch-btn" data-hb-theme="plum" data-bg-start="#500071" data-bg-end="#240033" data-accent="#a855f7">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #500071, #240033);"></span>
+                    <span>Confirmed Plum</span>
+                  </button>
+                  <button type="button" class="hb-swatch-btn" data-hb-theme="crimson" data-bg-start="#830000" data-bg-end="#3b0000" data-accent="#ef4444">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #830000, #3b0000);"></span>
+                    <span>Event Crimson</span>
+                  </button>
+                  <button type="button" class="hb-swatch-btn" data-hb-theme="amber_dusk" data-bg-start="#8a4c09" data-bg-end="#331704" data-accent="#f59e0b">
+                    <span class="hb-swatch-chip" style="background: linear-gradient(135deg, #8a4c09, #331704);"></span>
+                    <span>Amber Dusk</span>
+                  </button>
+                </div>
+
+                <div class="hb-custom-colors-row">
+                  <div class="form-field">
+                    <label class="form-label" for="hb-bg-start">Gradient Start</label>
+                    <div class="hb-color-pair">
+                      <input type="color" id="hb-bg-start" value="#0d4a35" aria-label="Gradient Start Color" />
+                      <input type="text" id="hb-bg-start-hex" class="form-input" value="#0d4a35" maxlength="7" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="hb-bg-end">Gradient End</label>
+                    <div class="hb-color-pair">
+                      <input type="color" id="hb-bg-end" value="#082c20" aria-label="Gradient End Color" />
+                      <input type="text" id="hb-bg-end-hex" class="form-input" value="#082c20" maxlength="7" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="form-label" for="hb-accent-color">Accent / Bar</label>
+                    <div class="hb-color-pair">
+                      <input type="color" id="hb-accent-color" value="#2a835f" aria-label="Accent Color" />
+                      <input type="text" id="hb-accent-color-hex" class="form-input" value="#2a835f" maxlength="7" />
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end; margin-top: 14px; flex-wrap: wrap;">
+                  <div class="form-field" style="margin: 0;">
+                    <label class="form-label">Surface Pattern</label>
+                    <div class="hb-pill-row" id="hb-pattern-pills">
+                      <button type="button" class="hb-pill-btn is-active" data-hb-pattern="grid">Blueprint Grid</button>
+                      <button type="button" class="hb-pill-btn" data-hb-pattern="dots">Dot Matrix</button>
+                      <button type="button" class="hb-pill-btn" data-hb-pattern="diagonal">Diagonal Lines</button>
+                      <button type="button" class="hb-pill-btn" data-hb-pattern="clean">Clean Gradient</button>
+                    </div>
+                  </div>
+                  <div class="form-field" style="margin: 0;">
+                    <label class="form-label" for="hb-border-radius">Corner Radius</label>
+                    <select id="hb-border-radius" class="form-input" style="min-width: 135px;">
+                      <option value="10">Sharp (10px)</option>
+                      <option value="16" selected>Rounded (16px)</option>
+                      <option value="22">Soft Pill (22px)</option>
+                    </select>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- Right Column: Copy + Visibility Switches -->
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <section class="directory-card" style="padding: 20px;">
+                <h3 class="directory-title-17" style="margin: 0 0 4px;">3. Greeting Copy &amp; Subtext</h3>
+                <p class="directory-desc" style="margin: 0 0 14px;">Customize the headline prefix or provide an announcement line (leave blank for automatic status summary).</p>
+                <div class="form-field" style="margin-bottom: 12px;">
+                  <label class="form-label" for="hb-greeting-prefix">Greeting Prefix (before first name)</label>
+                  <input type="text" id="hb-greeting-prefix" class="form-input" value="Welcome back," maxlength="48" placeholder="Welcome back," />
+                  <span style="font-size: 11px; color: var(--text-muted); margin-top: 3px; display: block;">Examples: <code>Welcome back,</code> · <code>On Duty:</code> · <code>Hello,</code> (leave empty to show full name only)</span>
+                </div>
+                <div class="form-field" style="margin-bottom: 0;">
+                  <label class="form-label" for="hb-custom-subtitle">Custom Banner Subtitle (optional)</label>
+                  <textarea id="hb-custom-subtitle" class="form-input" rows="2" maxlength="200" placeholder="Leave blank for live dynamic status, clearance &amp; checkpoint summary..." style="height: auto; padding: 8px 10px;"></textarea>
+                </div>
+              </section>
+
+              <section class="directory-card" style="padding: 20px;">
+                <h3 class="directory-title-17" style="margin: 0 0 4px;">4. Visible Elements</h3>
+                <p class="directory-desc" style="margin: 0 0 14px;">Toggle individual sections inside the hero banner on or off.</p>
+                <div class="hb-toggle-list">
+                  <label class="hb-toggle-row">
+                    <span><strong>Top Status Chips</strong><small>30s Anti-Shadowing timer pill &amp; live attendance status</small></span>
+                    <input type="checkbox" id="hb-show-chips" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Divided Stats Strip</strong><small>Clearance, Checkpoint &amp; Bound Devices columns</small></span>
+                    <input type="checkbox" id="hb-show-stats" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Avatar &amp; Role Caption</strong><small>Operator photo/initials with role &amp; department</small></span>
+                    <input type="checkbox" id="hb-show-identity" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Formatted Date</strong><small>Displays today's weekday, month, day &amp; year</small></span>
+                    <input type="checkbox" id="hb-show-date" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Live 30s QR Pass Tile</strong><small>White scannable QR card with badge code &amp; progress bar</small></span>
+                    <input type="checkbox" id="hb-show-qr-tile" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Quick Action Buttons</strong><small>Rebind Phone &amp; Rotate QR buttons on the banner</small></span>
+                    <input type="checkbox" id="hb-show-actions" checked />
+                  </label>
+                  <label class="hb-toggle-row">
+                    <span><strong>Decorative Corner Glow</strong><small>Soft ambient radial highlights behind the grid</small></span>
+                    <input type="checkbox" id="hb-show-glow" checked />
+                  </label>
+                </div>
+              </section>
+            </div>
+          </div>
         </div>
 
         <!-- TAB 7 (ITEM 5): ACCOUNTS & ACCESSIBILITY | OFFLINE VS ONLY ONLINE -->
@@ -8575,7 +8776,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261218_v77"></script>
+  <script src="app.js?v=20261218_v78"></script>
 </body>
 
 </html>

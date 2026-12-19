@@ -2692,6 +2692,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
         case 'delete_department':
         case 'manage_navigation':
         case 'save_branding_config':
+        case 'save_hero_banner_config':
         case 'save_branding_font':
         case 'delete_branding_font':
         case 'upload_branding_logo':
@@ -4564,6 +4565,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         'eventDispatchLogs' => $eventDispatchLogs,
         'eventDeptConfirmations' => $eventDeptConfirmations,
         'brandingConfig' => getBrandingConfig($pdo),
+        'heroBannerConfig' => getHeroBannerConfig($pdo),
         'brandingFonts' => getBrandingFontsList($pdo),
         'loginThemes' => getLoginPageThemesList($pdo),
         'activeLoginTheme' => getActiveLoginPageTheme($pdo),
@@ -11397,6 +11399,39 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'message' => 'Branding theme configuration saved and applied.',
             'brandingConfig' => $saved,
             'brandingFonts' => getBrandingFontsList($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'get_hero_banner_config') {
+        echo json_encode([
+            'ok' => true,
+            'heroBannerConfig' => getHeroBannerConfig($pdo),
+        ]);
+        exit;
+    }
+
+    if ($action === 'save_hero_banner_config') {
+        if (strtoupper((string) $method) !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+            exit;
+        }
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_hero_banner_config', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $payloadIn = !empty($jsonBody) ? $jsonBody : $_POST;
+        $saved = saveHeroBannerConfig($pdo, $payloadIn);
+        echo json_encode([
+            'ok' => true,
+            'message' => !empty($payloadIn['reset_defaults'])
+                ? 'Hero banner layout reset to defaults.'
+                : 'Hero banner layout saved and applied across all workspaces.',
+            'heroBannerConfig' => $saved,
         ]);
         exit;
     }

@@ -9954,6 +9954,10 @@ html.theme-transitioning *::after {
 }
 
 .crew-digital-pass-card {
+  --hero-bg-start: #0d4a35;
+  --hero-bg-end: #082c20;
+  --hero-accent: #2a835f;
+  --hero-radius: 16px;
   position: relative;
   overflow: hidden;
   display: grid;
@@ -9961,19 +9965,110 @@ html.theme-transitioning *::after {
   gap: 24px;
   align-items: start;
   padding: 24px 26px;
-  border-radius: 16px;
+  border-radius: var(--hero-radius);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 12px 30px rgba(6, 40, 28, 0.25);
   margin-bottom: 18px;
-  background-color: #0b3b2b;
+  background-color: var(--hero-bg-end);
   background-image:
     radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.10) 0 90px, transparent 91px),
-    radial-gradient(circle at 6% 100%, rgba(190, 160, 60, 0.22), transparent 38%),
+    radial-gradient(circle at 6% 100%, rgba(190, 160, 60, 0.20), transparent 38%),
     linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(135deg, #0d4a35 0%, #0b3b2b 55%, #082c20 100%);
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
   background-size: auto, auto, 32px 32px, 32px 32px, auto;
+}
+.crew-digital-pass-card.hero-pattern-dots {
+  background-image:
+    radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.10) 0 90px, transparent 91px),
+    radial-gradient(circle at 6% 100%, rgba(190, 160, 60, 0.18), transparent 38%),
+    radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: auto, auto, 20px 20px, auto;
+}
+.crew-digital-pass-card.hero-pattern-diagonal {
+  background-image:
+    radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.10) 0 90px, transparent 91px),
+    radial-gradient(circle at 6% 100%, rgba(190, 160, 60, 0.18), transparent 38%),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 16px),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: auto, auto, auto, auto;
+}
+.crew-digital-pass-card.hero-pattern-clean {
+  background-image:
+    radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.10) 0 90px, transparent 91px),
+    radial-gradient(circle at 6% 100%, rgba(190, 160, 60, 0.18), transparent 38%),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: auto, auto, auto;
+}
+.crew-digital-pass-card.is-no-glow {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: 32px 32px, 32px 32px, auto;
+}
+.crew-digital-pass-card.is-no-glow.hero-pattern-dots {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: 20px 20px, auto;
+}
+.crew-digital-pass-card.is-no-glow.hero-pattern-diagonal {
+  background-image:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 16px),
+    linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: auto, auto;
+}
+.crew-digital-pass-card.is-no-glow.hero-pattern-clean {
+  background-image: linear-gradient(135deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
+  background-size: auto;
+}
+.crew-digital-pass-card.hero-layout-compact_strip {
+  padding: 16px 20px;
+  gap: 16px;
+  align-items: center;
+}
+.crew-digital-pass-card.hero-layout-compact_strip .crew-hero-title {
+  font-size: 20px;
+}
+.crew-digital-pass-card.hero-layout-compact_strip .crew-hero-desc {
+  font-size: 12.5px;
+}
+.crew-digital-pass-card.hero-layout-compact_strip .crew-hero-left {
+  gap: 8px;
+}
+.crew-digital-pass-card.hero-layout-compact_strip .crew-hero-qr-box {
+  width: 64px;
+  height: 64px;
+}
+.crew-digital-pass-card.hero-layout-compact_strip .crew-hero-stat-value {
+  font-size: 14.5px;
+}
+.crew-digital-pass-card.hero-layout-qr_left {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.crew-digital-pass-card.hero-layout-qr_left .crew-hero-right {
+  order: -1;
+  align-items: flex-start;
+}
+.crew-digital-pass-card.hero-layout-centered_spotlight {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+}
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-left,
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-right {
+  align-items: center;
+}
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-chips,
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-stats,
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-actions {
+  justify-content: center;
+}
+.crew-digital-pass-card.hero-layout-centered_spotlight .crew-hero-qr-meta {
+  text-align: left;
 }
 .crew-hero-left {
   display: flex;
@@ -10088,7 +10183,7 @@ html.theme-transitioning *::after {
   border-radius: 50%;
   overflow: hidden;
   border: 2px solid rgba(255, 255, 255, 0.35);
-  background: #2A835F;
+  background: var(--hero-accent, #2A835F);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10142,7 +10237,7 @@ html.theme-transitioning *::after {
 }
 .crew-hero-btn.is-solid {
   background: #ffffff;
-  color: #0b3b2b;
+  color: var(--hero-bg-end, #0b3b2b);
   border: 1px solid #ffffff;
 }
 .crew-hero-btn.is-solid:hover {
@@ -10183,7 +10278,7 @@ html.theme-transitioning *::after {
   font-family: var(--font-mono);
   font-size: 13.5px;
   font-weight: 700;
-  color: #0b3b2b;
+  color: var(--hero-bg-end, #0b3b2b);
 }
 .crew-hero-qr-token {
   font-size: 10.5px;
@@ -10200,12 +10295,16 @@ html.theme-transitioning *::after {
 }
 .crew-hero-qr-progress-fill {
   height: 100%;
-  background: #2A835F;
+  background: var(--hero-accent, #2A835F);
   transition: width 0.9s linear;
 }
 @media (max-width: 900px) {
-  .crew-digital-pass-card {
+  .crew-digital-pass-card,
+  .crew-digital-pass-card.hero-layout-qr_left {
     grid-template-columns: 1fr;
+  }
+  .crew-digital-pass-card.hero-layout-qr_left .crew-hero-right {
+    order: 0;
   }
   .crew-hero-right {
     align-items: flex-start;
@@ -10216,6 +10315,227 @@ html.theme-transitioning *::after {
   }
   .crew-hero-identity {
     padding-left: 0;
+  }
+}
+
+/* ============================================================================
+   SETTINGS: HERO BANNER LAYOUT STUDIO
+   ============================================================================ */
+.hb-preview-stage {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-color);
+}
+.hb-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+.hb-layout-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.hb-layout-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.hb-layout-card:hover {
+  border-color: var(--brand-primary, #2A835F);
+}
+.hb-layout-card.is-active {
+  border-color: #2A835F;
+  background: rgba(42, 131, 95, 0.07);
+  box-shadow: 0 0 0 2px rgba(42, 131, 95, 0.15);
+}
+.hb-layout-card strong {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.hb-layout-card span {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.hb-layout-thumb {
+  width: 100%;
+  height: 44px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #0d4a35, #082c20);
+  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.hb-layout-thumb.is-centered {
+  justify-content: center;
+}
+.hb-th-l {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.hb-th-c {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.hb-th-l i, .hb-th-c i {
+  display: block;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.hb-th-qr {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: #ffffff;
+}
+.hb-th-qr.is-sm {
+  width: 18px;
+  height: 14px;
+}
+.hb-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.hb-swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hb-swatch-btn:hover {
+  border-color: #2A835F;
+}
+.hb-swatch-btn.is-active {
+  border-color: #2A835F;
+  background: rgba(42, 131, 95, 0.08);
+}
+.hb-swatch-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.hb-custom-colors-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.hb-color-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hb-color-pair input[type="color"] {
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.hb-color-pair input[type="text"] {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  height: 34px;
+}
+.hb-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hb-pill-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hb-pill-btn.is-active {
+  background: #2A835F;
+  border-color: #2A835F;
+  color: #ffffff;
+}
+.hb-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hb-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: pointer;
+}
+.hb-toggle-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hb-toggle-row strong {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.hb-toggle-row small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.hb-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #2A835F;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+@media (max-width: 980px) {
+  .hb-studio-grid {
+    grid-template-columns: 1fr;
+  }
+  .hb-swatch-grid,
+  .hb-custom-colors-row {
+    grid-template-columns: 1fr;
   }
 }
 .crew-pass-badge-code {

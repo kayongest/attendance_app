@@ -208,6 +208,24 @@
       text_align: 'left',
       default_theme: 'system',
     },
+    heroBannerConfig: {
+      layout: 'classic_split',
+      theme_preset: 'emerald',
+      bg_start: '#0d4a35',
+      bg_end: '#082c20',
+      accent_color: '#2a835f',
+      pattern: 'grid',
+      border_radius: 16,
+      greeting_prefix: 'Welcome back,',
+      custom_subtitle: '',
+      show_chips: true,
+      show_stats: true,
+      show_identity: true,
+      show_date: true,
+      show_qr_tile: true,
+      show_actions: true,
+      show_glow: true,
+    },
     rosterDeptFilter: 'all',
     deferredPwaPrompt: null,
 
@@ -906,6 +924,12 @@
       } else {
         applyBrandingConfigClient(data.brandingConfig, fontsPayload);
         applyAccessibilityPreferences();
+      }
+    }
+    if (data.heroBannerConfig && typeof data.heroBannerConfig === 'object') {
+      state.heroBannerConfig = Object.assign({}, state.heroBannerConfig, data.heroBannerConfig);
+      if (state.activeScreen === 'settings' && state.settingsTab === 'hero_banner' && typeof renderSettingsHeroBannerSection === 'function') {
+        renderSettingsHeroBannerSection();
       }
     }
 
@@ -7219,6 +7243,149 @@
     pendingWithdrawAssignment = null;
   }
 
+  function getNormalizedHeroBannerConfig(override = null) {
+    const base = {
+      layout: 'classic_split',
+      theme_preset: 'emerald',
+      bg_start: '#0d4a35',
+      bg_end: '#082c20',
+      accent_color: '#2a835f',
+      pattern: 'grid',
+      border_radius: 16,
+      greeting_prefix: 'Welcome back,',
+      custom_subtitle: '',
+      show_chips: true,
+      show_stats: true,
+      show_identity: true,
+      show_date: true,
+      show_qr_tile: true,
+      show_actions: true,
+      show_glow: true,
+    };
+    const merged = Object.assign({}, base, state.heroBannerConfig || {}, override || {});
+    const allowedLayouts = ['classic_split', 'compact_strip', 'qr_left', 'centered_spotlight'];
+    const allowedPatterns = ['grid', 'dots', 'clean', 'diagonal'];
+    merged.layout = allowedLayouts.includes(merged.layout) ? merged.layout : 'classic_split';
+    merged.pattern = allowedPatterns.includes(merged.pattern) ? merged.pattern : 'grid';
+    merged.border_radius = Math.max(8, Math.min(28, Number(merged.border_radius) || 16));
+    return merged;
+  }
+
+  function applyHeroBannerClassesAndVars(container, cfg) {
+    if (!container || !cfg) return;
+    const layouts = ['classic_split', 'compact_strip', 'qr_left', 'centered_spotlight'];
+    const patterns = ['grid', 'dots', 'clean', 'diagonal'];
+    layouts.forEach((l) => container.classList.remove(`hero-layout-${l}`));
+    patterns.forEach((p) => container.classList.remove(`hero-pattern-${p}`));
+    container.classList.add(`hero-layout-${cfg.layout}`);
+    container.classList.add(`hero-pattern-${cfg.pattern}`);
+    container.classList.toggle('is-no-glow', !cfg.show_glow);
+    container.style.setProperty('--hero-bg-start', cfg.bg_start || '#0d4a35');
+    container.style.setProperty('--hero-bg-end', cfg.bg_end || '#082c20');
+    container.style.setProperty('--hero-accent', cfg.accent_color || '#2a835f');
+    container.style.setProperty('--hero-radius', `${cfg.border_radius || 16}px`);
+  }
+
+  function buildCrewHeroBannerMarkup(cfg, meCrew, isTechSelf) {
+    const fullName = meCrew.full_name || state.currentUser?.full_name || 'Crew Member';
+    const initials = meCrew.initials || fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'CR';
+    const roleLabel = meCrew.role_display || meCrew.role || 'Field Crew';
+    const dept = meCrew.department || 'Operations';
+    const badgeCode = meCrew.badge_code || `REW-BADGE-${String(meCrew.id || 0).padStart(4, '0')}`;
+    const rfidUid = meCrew.rfid_uid || 'RFID-UNASSIGNED';
+    const clearance = meCrew.clearance_label || meCrew.clearance_level || 'L2 Technician';
+    const cpName = meCrew.assigned_checkpoint_name || meCrew.last_checkpoint_name || state.activeCheckpoint?.name || 'Any Authorized Gate';
+    const dailyState = meCrew.daily_state || '';
+    const statusLabel = dailyState === 'checked_in'
+      ? 'Checked In · On Site'
+      : (dailyState === 'checked_out' ? 'Checked Out · Transit' : 'Standby / Ready');
+    const kicker = isTechSelf ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS';
+    const avatarHtml = meCrew.photo_url || meCrew.profile_image_url
+      ? `<img src="${escapeHtml(meCrew.photo_url || meCrew.profile_image_url)}" alt="${escapeHtml(fullName)}" />`
+      : escapeHtml(initials);
+    const devCount = Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0);
+    const firstName = String(fullName).trim().split(/\s+/)[0] || 'Crew';
+    const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const statusTone = dailyState === 'checked_in' ? 'is-in' : (dailyState === 'checked_out' ? 'is-out' : 'is-standby');
+    const prefix = String(cfg.greeting_prefix ?? 'Welcome back,').trim();
+    const headingText = prefix ? `${prefix} ${firstName}` : fullName;
+    const customSub = String(cfg.custom_subtitle || '').trim();
+    const descHtml = customSub
+      ? escapeHtml(customSub)
+      : `Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`;
+
+    const chipsHtml = cfg.show_chips
+      ? `
+        <div class="crew-hero-chips">
+          <span class="crew-hero-chip">✦ <span class="js-crew-pass-rotate-label">Anti-Shadowing 30s QR</span></span>
+          <span class="crew-hero-chip ${statusTone}"><span class="crew-hero-dot"></span>${escapeHtml(statusLabel)}</span>
+        </div>
+      `
+      : '';
+
+    const statsItemsHtml = cfg.show_stats
+      ? `
+        <div class="crew-hero-stat"><span class="crew-hero-stat-label">Clearance</span><span class="crew-hero-stat-value">${escapeHtml(clearance)}</span></div>
+        <div class="crew-hero-stat"><span class="crew-hero-stat-label">Checkpoint</span><span class="crew-hero-stat-value">${escapeHtml(cpName)}</span></div>
+        <div class="crew-hero-stat"><span class="crew-hero-stat-label">Bound Devices</span><span class="crew-hero-stat-value"><span class="crew-hero-dot ${devCount > 0 ? 'is-in' : 'is-standby'}"></span>${devCount > 0 ? devCount : 'Auto-bind'}</span></div>
+      `
+      : '';
+
+    const identityHtml = cfg.show_identity
+      ? `
+        <div class="crew-hero-identity"${!cfg.show_stats ? ' style="padding-left:0;"' : ''}>
+          <span class="crew-hero-avatar">${avatarHtml}</span>
+          <span class="crew-hero-identity-text">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</span>
+        </div>
+      `
+      : '';
+
+    const statsRowHtml = (cfg.show_stats || cfg.show_identity)
+      ? `<div class="crew-hero-stats">${statsItemsHtml}${identityHtml}</div>`
+      : '';
+
+    const actionsHtml = cfg.show_actions
+      ? `
+        <div class="crew-hero-actions">
+          <button type="button" class="crew-hero-btn is-ghost js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone</span></button>
+          <button type="button" class="crew-hero-btn is-solid js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR</span></button>
+        </div>
+      `
+      : '';
+
+    const dateHtml = cfg.show_date
+      ? `<div class="crew-hero-date">${escapeHtml(todayLabel)}</div>`
+      : '';
+
+    const qrTileHtml = cfg.show_qr_tile
+      ? `
+        <div class="crew-hero-qr-tile">
+          <div class="crew-hero-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
+          <div class="crew-hero-qr-meta">
+            <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
+            <span class="crew-hero-qr-token js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
+            <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill js-crew-pass-progress" style="width:100%;"></div></div>
+          </div>
+        </div>
+      `
+      : '';
+
+    const hasRight = Boolean(cfg.show_actions || cfg.show_date || cfg.show_qr_tile);
+    const rightColHtml = hasRight
+      ? `<div class="crew-hero-right">${actionsHtml}${dateHtml}${qrTileHtml}</div>`
+      : '';
+
+    return `
+      <div class="crew-hero-left">
+        ${chipsHtml}
+        <h2 class="crew-hero-title">${escapeHtml(headingText)}</h2>
+        <p class="crew-hero-desc">${descHtml}</p>
+        ${statsRowHtml}
+      </div>
+      ${rightColHtml}
+    `;
+  }
+
   function renderCrewDigitalPassCard() {
     const card = document.getElementById('crew-digital-pass-card');
     const wsCard = document.getElementById('pane-kiosk-tech-pass-card');
@@ -7248,64 +7415,8 @@
     }
 
     const meCrew = (state.crew || []).find((c) => Number(c.id) === Number(state.currentUser.id)) || state.currentUser;
-    const fullName = meCrew.full_name || state.currentUser.full_name || 'Crew Member';
-    const initials = meCrew.initials || fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'CR';
-    const roleLabel = meCrew.role_display || meCrew.role || 'Field Crew';
-    const dept = meCrew.department || 'Operations';
-    const badgeCode = meCrew.badge_code || `REW-BADGE-${String(meCrew.id || 0).padStart(4, '0')}`;
-    const rfidUid = meCrew.rfid_uid || 'RFID-UNASSIGNED';
-    const clearance = meCrew.clearance_label || meCrew.clearance_level || 'L2 Technician';
-    const cpName = meCrew.assigned_checkpoint_name || meCrew.last_checkpoint_name || state.activeCheckpoint?.name || 'Any Authorized Gate';
-    const dailyState = meCrew.daily_state || '';
-    const statusLabel = dailyState === 'checked_in'
-      ? 'Checked In · On Site'
-      : (dailyState === 'checked_out' ? 'Checked Out · Transit' : 'Standby / Ready');
-    const statusClass = dailyState === 'checked_in'
-      ? 'status-in'
-      : (dailyState === 'checked_out' ? 'status-out' : '');
-    const kicker = isTechSelf ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS';
-    const avatarHtml = meCrew.photo_url || meCrew.profile_image_url
-      ? `<img src="${escapeHtml(meCrew.photo_url || meCrew.profile_image_url)}" alt="${escapeHtml(fullName)}" />`
-      : escapeHtml(initials);
-    const devCount = Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0);
-    const firstName = String(fullName).trim().split(/\s+/)[0] || 'Crew';
-    const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    const statusTone = dailyState === 'checked_in' ? 'is-in' : (dailyState === 'checked_out' ? 'is-out' : 'is-standby');
-
-    const passMarkup = `
-      <div class="crew-hero-left">
-        <div class="crew-hero-chips">
-          <span class="crew-hero-chip">✦ <span class="js-crew-pass-rotate-label">Anti-Shadowing 30s QR</span></span>
-          <span class="crew-hero-chip ${statusTone}"><span class="crew-hero-dot"></span>${escapeHtml(statusLabel)}</span>
-        </div>
-        <h2 class="crew-hero-title">Welcome back, ${escapeHtml(firstName)}</h2>
-        <p class="crew-hero-desc">Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.</p>
-        <div class="crew-hero-stats">
-          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Clearance</span><span class="crew-hero-stat-value">${escapeHtml(clearance)}</span></div>
-          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Checkpoint</span><span class="crew-hero-stat-value">${escapeHtml(cpName)}</span></div>
-          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Bound Devices</span><span class="crew-hero-stat-value"><span class="crew-hero-dot ${devCount > 0 ? 'is-in' : 'is-standby'}"></span>${devCount > 0 ? devCount : 'Auto-bind'}</span></div>
-          <div class="crew-hero-identity">
-            <span class="crew-hero-avatar">${avatarHtml}</span>
-            <span class="crew-hero-identity-text">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</span>
-          </div>
-        </div>
-      </div>
-      <div class="crew-hero-right">
-        <div class="crew-hero-actions">
-          <button type="button" class="crew-hero-btn is-ghost js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone</span></button>
-          <button type="button" class="crew-hero-btn is-solid js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR</span></button>
-        </div>
-        <div class="crew-hero-date">${escapeHtml(todayLabel)}</div>
-        <div class="crew-hero-qr-tile">
-          <div class="crew-hero-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
-          <div class="crew-hero-qr-meta">
-            <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
-            <span class="crew-hero-qr-token js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
-            <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill js-crew-pass-progress" style="width:100%;"></div></div>
-          </div>
-        </div>
-      </div>
-    `;
+    const heroCfg = getNormalizedHeroBannerConfig();
+    const passMarkup = buildCrewHeroBannerMarkup(heroCfg, meCrew, isTechSelf);
 
     const bindPassActions = (container) => {
       if (!container) return;
@@ -7340,12 +7451,14 @@
 
     if (card) {
       card.style.display = 'grid';
+      applyHeroBannerClassesAndVars(card, heroCfg);
       card.innerHTML = passMarkup;
       bindPassActions(card);
     }
     if (wsCard) {
       if (isTechSelf) {
         wsCard.style.display = 'grid';
+        applyHeroBannerClassesAndVars(wsCard, heroCfg);
         wsCard.innerHTML = passMarkup;
         bindPassActions(wsCard);
       } else {
@@ -13016,6 +13129,7 @@
   const DEFAULT_SETTINGS_SUBSECTIONS = [
     { key: 'controls', label: 'Navigation & Widgets' },
     { key: 'branding', label: 'Branding & Theme' },
+    { key: 'hero_banner', label: 'Hero Banner Layout' },
     { key: 'flow', label: 'Security & Clearance' },
     { key: 'accounts', label: 'System & Offline/PWA' },
   ];
@@ -17148,7 +17262,7 @@
     },
   ];
 
-  const SETTINGS_SECTIONS = ['controls', 'branding', 'flow', 'accounts'];
+  const SETTINGS_SECTIONS = ['controls', 'branding', 'hero_banner', 'flow', 'accounts'];
 
   function renderSvgQrInto(el, text) {
     if (!el) return;
@@ -20379,6 +20493,7 @@
     });
 
     if (activeTab === 'branding') renderSettingsBrandingSection();
+    if (activeTab === 'hero_banner' && typeof window.renderSettingsHeroBannerSection === 'function') window.renderSettingsHeroBannerSection();
     if (activeTab === 'accounts') {
       renderSettingsAccountsOfflineSection();
       renderSettingsPwaSection();
@@ -23751,6 +23866,195 @@
         applyAccessibilityPreferences();
         renderSettingsBrandingSection();
         showToast('Preview reset to default theme.');
+      });
+    }
+
+    // Settings Tab: Hero Banner Layout Studio
+    const readHeroBannerForm = () => {
+      const activeLayoutBtn = document.querySelector('#hb-layout-cards .hb-layout-card.is-active');
+      const activeThemeBtn = document.querySelector('#hb-theme-swatches .hb-swatch-btn.is-active');
+      const activePatBtn = document.querySelector('#hb-pattern-pills .hb-pill-btn.is-active');
+      return getNormalizedHeroBannerConfig({
+        layout: activeLayoutBtn?.getAttribute('data-hb-layout') || 'classic_split',
+        theme_preset: activeThemeBtn?.getAttribute('data-hb-theme') || 'custom',
+        bg_start: document.getElementById('hb-bg-start-hex')?.value.trim() || '#0d4a35',
+        bg_end: document.getElementById('hb-bg-end-hex')?.value.trim() || '#082c20',
+        accent_color: document.getElementById('hb-accent-color-hex')?.value.trim() || '#2a835f',
+        pattern: activePatBtn?.getAttribute('data-hb-pattern') || 'grid',
+        border_radius: Number(document.getElementById('hb-border-radius')?.value || 16),
+        greeting_prefix: document.getElementById('hb-greeting-prefix')?.value ?? 'Welcome back,',
+        custom_subtitle: document.getElementById('hb-custom-subtitle')?.value ?? '',
+        show_chips: Boolean(document.getElementById('hb-show-chips')?.checked),
+        show_stats: Boolean(document.getElementById('hb-show-stats')?.checked),
+        show_identity: Boolean(document.getElementById('hb-show-identity')?.checked),
+        show_date: Boolean(document.getElementById('hb-show-date')?.checked),
+        show_qr_tile: Boolean(document.getElementById('hb-show-qr-tile')?.checked),
+        show_actions: Boolean(document.getElementById('hb-show-actions')?.checked),
+        show_glow: Boolean(document.getElementById('hb-show-glow')?.checked),
+      });
+    };
+
+    const paintHeroBannerPreviewFromForm = (explicitCfg = null) => {
+      const previewEl = document.getElementById('hero-banner-live-preview');
+      if (!previewEl) return;
+      const cfg = explicitCfg ? getNormalizedHeroBannerConfig(explicitCfg) : readHeroBannerForm();
+      const meCrew = (state.crew || []).find((c) => Number(c.id) === Number(state.currentUser?.id)) || state.currentUser || {
+        full_name: 'Amelia Operator',
+        role_display: 'Administrator',
+        department: 'Operations',
+        clearance_label: 'L4_ALL_ACCESS',
+        badge_code: 'REW-BADGE-0001',
+        daily_state: 'checked_in',
+      };
+      applyHeroBannerClassesAndVars(previewEl, cfg);
+      previewEl.innerHTML = buildCrewHeroBannerMarkup(cfg, meCrew, false);
+      renderCrewDigitalPassQrOnly();
+    };
+
+    window.renderSettingsHeroBannerSection = () => {
+      const cfg = getNormalizedHeroBannerConfig();
+      document.querySelectorAll('#hb-layout-cards .hb-layout-card').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-hb-layout') === cfg.layout);
+      });
+      document.querySelectorAll('#hb-theme-swatches .hb-swatch-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-hb-theme') === cfg.theme_preset);
+      });
+      document.querySelectorAll('#hb-pattern-pills .hb-pill-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-hb-pattern') === cfg.pattern);
+      });
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+      setVal('hb-bg-start', cfg.bg_start);
+      setVal('hb-bg-start-hex', cfg.bg_start);
+      setVal('hb-bg-end', cfg.bg_end);
+      setVal('hb-bg-end-hex', cfg.bg_end);
+      setVal('hb-accent-color', cfg.accent_color);
+      setVal('hb-accent-color-hex', cfg.accent_color);
+      setVal('hb-border-radius', String(cfg.border_radius || 16));
+      setVal('hb-greeting-prefix', cfg.greeting_prefix ?? 'Welcome back,');
+      setVal('hb-custom-subtitle', cfg.custom_subtitle ?? '');
+      setChk('hb-show-chips', cfg.show_chips);
+      setChk('hb-show-stats', cfg.show_stats);
+      setChk('hb-show-identity', cfg.show_identity);
+      setChk('hb-show-date', cfg.show_date);
+      setChk('hb-show-qr-tile', cfg.show_qr_tile);
+      setChk('hb-show-actions', cfg.show_actions);
+      setChk('hb-show-glow', cfg.show_glow);
+      paintHeroBannerPreviewFromForm(cfg);
+    };
+
+    document.querySelectorAll('#hb-layout-cards .hb-layout-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#hb-layout-cards .hb-layout-card').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        paintHeroBannerPreviewFromForm();
+      });
+    });
+
+    document.querySelectorAll('#hb-theme-swatches .hb-swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#hb-theme-swatches .hb-swatch-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        const bgS = btn.getAttribute('data-bg-start') || '#0d4a35';
+        const bgE = btn.getAttribute('data-bg-end') || '#082c20';
+        const acc = btn.getAttribute('data-accent') || '#2a835f';
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('hb-bg-start', bgS); setVal('hb-bg-start-hex', bgS);
+        setVal('hb-bg-end', bgE); setVal('hb-bg-end-hex', bgE);
+        setVal('hb-accent-color', acc); setVal('hb-accent-color-hex', acc);
+        paintHeroBannerPreviewFromForm();
+      });
+    });
+
+    document.querySelectorAll('#hb-pattern-pills .hb-pill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#hb-pattern-pills .hb-pill-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        paintHeroBannerPreviewFromForm();
+      });
+    });
+
+    const syncHbColorPair = (pickerId, hexId) => {
+      const pEl = document.getElementById(pickerId);
+      const hEl = document.getElementById(hexId);
+      if (pEl && hEl) {
+        pEl.addEventListener('input', () => {
+          hEl.value = pEl.value;
+          document.querySelectorAll('#hb-theme-swatches .hb-swatch-btn').forEach((b) => b.classList.remove('is-active'));
+          paintHeroBannerPreviewFromForm();
+        });
+        hEl.addEventListener('input', () => {
+          if (/^#[0-9a-fA-F]{6}$/.test(hEl.value)) pEl.value = hEl.value;
+          document.querySelectorAll('#hb-theme-swatches .hb-swatch-btn').forEach((b) => b.classList.remove('is-active'));
+          paintHeroBannerPreviewFromForm();
+        });
+      }
+    };
+    syncHbColorPair('hb-bg-start', 'hb-bg-start-hex');
+    syncHbColorPair('hb-bg-end', 'hb-bg-end-hex');
+    syncHbColorPair('hb-accent-color', 'hb-accent-color-hex');
+
+    ['hb-border-radius', 'hb-greeting-prefix', 'hb-custom-subtitle', 'hb-show-chips', 'hb-show-stats', 'hb-show-identity', 'hb-show-date', 'hb-show-qr-tile', 'hb-show-actions', 'hb-show-glow'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => paintHeroBannerPreviewFromForm());
+        el.addEventListener('change', () => paintHeroBannerPreviewFromForm());
+      }
+    });
+
+    const saveHbBtn = document.getElementById('hb-save-config-btn');
+    if (saveHbBtn) {
+      saveHbBtn.addEventListener('click', async () => {
+        const payload = readHeroBannerForm();
+        const origTxt = saveHbBtn.textContent;
+        saveHbBtn.disabled = true;
+        saveHbBtn.textContent = 'Saving...';
+        try {
+          const res = await fetch('api.php?action=save_hero_banner_config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok || !data || !data.ok) {
+            throw new Error((data && data.error) || 'Could not save hero banner layout.');
+          }
+          state.heroBannerConfig = Object.assign({}, state.heroBannerConfig, data.heroBannerConfig || payload);
+          renderCrewDigitalPassCard();
+          if (typeof window.renderSettingsHeroBannerSection === 'function') window.renderSettingsHeroBannerSection();
+          showToast(data.message || 'Hero banner layout saved!');
+        } catch (err) {
+          showToast(err.message || 'Failed to save hero banner layout.');
+        } finally {
+          saveHbBtn.disabled = false;
+          saveHbBtn.textContent = origTxt;
+        }
+      });
+    }
+
+    const resetHbBtn = document.getElementById('hb-reset-defaults-btn');
+    if (resetHbBtn) {
+      resetHbBtn.addEventListener('click', async () => {
+        resetHbBtn.disabled = true;
+        try {
+          const res = await fetch('api.php?action=save_hero_banner_config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reset_defaults: true }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data || !data.ok) {
+            throw new Error((data && data.error) || 'Could not reset hero banner layout.');
+          }
+          state.heroBannerConfig = data.heroBannerConfig;
+          renderCrewDigitalPassCard();
+          if (typeof window.renderSettingsHeroBannerSection === 'function') window.renderSettingsHeroBannerSection();
+          showToast(data.message || 'Hero banner reset to default Emerald Hero.');
+        } catch (err) {
+          showToast(err.message || 'Failed to reset hero banner layout.');
+        } finally {
+          resetHbBtn.disabled = false;
+        }
       });
     }
     const brandingForm = document.getElementById('branding-config-form');
