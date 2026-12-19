@@ -1,0 +1,2339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RE_LOCATE — WHAT, HOW &amp; WHY We Need This App | Executive Briefing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       EXACT A4 LANDSCAPE PRINT & EXECUTIVE DECK DESIGN SYSTEM
+       ===================================================================== */
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+
+    :root {
+      --ink-950: #09131e;
+      --ink-900: #0f172a;
+      --ink-700: #334155;
+      --ink-500: #64748b;
+      --ink-400: #94a3b8;
+      --surface-page: #f8fafc;
+      --surface-card: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border-soft: #e2e8f0;
+      --border-mid: #cbd5e1;
+
+      /* Rwanda Events & RE_LOCATE Brand Palette */
+      --emerald-950: #062118;
+      --emerald-900: #082c20;
+      --emerald-800: #0d4a35;
+      --emerald-700: #116247;
+      --emerald-600: #0f766e;
+      --emerald-500: #10b981;
+      --emerald-100: #d1fae5;
+      --emerald-50: #ecfdf5;
+
+      --re-blue-900: #103763;
+      --re-blue-700: #1e5c9b;
+      --re-blue-50: #eff6ff;
+      --re-blue-100: #dbeafe;
+
+      --re-red-700: #b91c1c;
+      --re-red-600: #dc2626;
+      --re-red-50: #fef2f2;
+      --re-red-100: #fee2e2;
+
+      --amber-700: #b45309;
+      --amber-600: #d97706;
+      --amber-50: #fffbeb;
+      --amber-100: #fef3c7;
+
+      --violet-700: #6d28d9;
+      --violet-50: #f5f3ff;
+      --violet-100: #ede9fe;
+
+      --font-sans: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      color: var(--ink-900);
+      -webkit-font-smoothing: antialiased;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* =====================================================================
+       ON-SCREEN PRESENTATION STUDIO SHELL
+       ===================================================================== */
+    @media screen {
+      body {
+        background: radial-gradient(circle at 20% 0%, #112233 0%, #09101a 55%, #060a12 100%);
+        min-height: 100vh;
+        padding: 76px 24px 48px;
+      }
+
+      .deck-toolbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 58px;
+        z-index: 1000;
+        background: rgba(9, 17, 29, 0.92);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 22px;
+        gap: 14px;
+        color: #f8fafc;
+      }
+
+      .tb-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+
+      .tb-brand img {
+        height: 28px;
+        width: auto;
+        display: block;
+      }
+
+      .tb-brand span.sub {
+        font-weight: 500;
+        color: #94a3b8;
+        font-size: 12px;
+        letter-spacing: 0;
+      }
+
+      .tb-nav {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        overflow-x: auto;
+        max-width: 58%;
+      }
+
+      .tb-pill {
+        appearance: none;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(30, 41, 59, 0.65);
+        color: #cbd5e1;
+        font-family: var(--font-sans);
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+
+      .tb-pill:hover {
+        background: rgba(16, 185, 129, 0.18);
+        border-color: rgba(16, 185, 129, 0.5);
+        color: #ffffff;
+      }
+
+      .tb-pill.active {
+        background: #0d6e52;
+        border-color: #10b981;
+        color: #ffffff;
+      }
+
+      .tb-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+      }
+
+      .tb-btn {
+        appearance: none;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f8fafc;
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 600;
+        padding: 7px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s ease;
+      }
+
+      .tb-btn:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+
+      .tb-btn-primary {
+        background: linear-gradient(135deg, #10b981 0%, #0d6e52 100%);
+        border-color: #34d399;
+        color: #ffffff;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+      }
+
+      .tb-btn-primary:hover {
+        filter: brightness(1.07);
+      }
+
+      .deck-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 28px;
+      }
+
+      .slide {
+        border-radius: 10px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+
+      /* Present Mode: single slide centered in viewport */
+      body.present-mode {
+        padding: 66px 16px 20px;
+        overflow: hidden;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      body.present-mode .deck-stage {
+        width: 100%;
+        height: 100%;
+        justify-content: center;
+        gap: 0;
+      }
+
+      body.present-mode .slide {
+        display: none;
+        transform-origin: center center;
+      }
+
+      body.present-mode .slide.is-current {
+        display: flex;
+      }
+
+      .present-arrows {
+        display: none;
+      }
+
+      body.present-mode .present-arrows {
+        position: fixed;
+        bottom: 18px;
+        right: 24px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        z-index: 1001;
+        background: rgba(9, 17, 29, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        padding: 6px 10px;
+        border-radius: 999px;
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 700;
+      }
+    }
+
+    /* =====================================================================
+       EXACT PRINT GEOMETRY (1 SLIDE = 1 FULL-BLEED A4 LANDSCAPE PAGE)
+       ===================================================================== */
+    .slide {
+      width: 297mm;
+      height: 210mm;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-page);
+      page-break-after: always;
+      break-after: page;
+      flex-shrink: 0;
+    }
+
+    .slide:last-of-type {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 297mm;
+      }
+      .deck-toolbar,
+      .present-arrows {
+        display: none !important;
+      }
+      .deck-stage {
+        display: block !important;
+        gap: 0 !important;
+      }
+      .slide {
+        display: flex !important;
+        transform: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+    }
+
+    /* =====================================================================
+       SHARED LIGHT SLIDE CHROME (HEADER / BODY / FOOTER)
+       ===================================================================== */
+    .slide-light {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      padding: 11mm 14mm 9mm 14mm;
+    }
+
+    .slide-top-accent {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--emerald-800) 0%, var(--emerald-500) 55%, var(--re-blue-700) 100%);
+    }
+
+    .slide-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .eyebrow-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .section-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 3.5px 10px;
+      border-radius: 999px;
+    }
+
+    .tag-what {
+      background: var(--re-blue-100);
+      color: var(--re-blue-900);
+    }
+
+    .tag-how {
+      background: var(--emerald-100);
+      color: var(--emerald-900);
+    }
+
+    .tag-why {
+      background: var(--amber-100);
+      color: #92400e;
+    }
+
+    .tag-red {
+      background: var(--re-red-100);
+      color: var(--re-red-700);
+    }
+
+    .eyebrow-sub {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-500);
+    }
+
+    .slide-title {
+      margin: 0;
+      font-size: 23px;
+      line-height: 1.15;
+      font-weight: 900;
+      letter-spacing: -0.025em;
+      color: var(--ink-950);
+    }
+
+    .slide-subtitle {
+      margin: 4px 0 0;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--ink-700);
+      max-width: 780px;
+    }
+
+    .header-brand-chip {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 12px 6px 8px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      flex-shrink: 0;
+    }
+
+    .header-brand-chip img {
+      height: 26px;
+      width: auto;
+      display: block;
+    }
+
+    .header-brand-chip .hb-text {
+      line-height: 1.15;
+    }
+
+    .header-brand-chip .hb-name {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--ink-950);
+    }
+
+    .header-brand-chip .hb-org {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--ink-500);
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .slide-footer {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--ink-500);
+    }
+
+    .slide-footer .pg-num {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      color: var(--ink-900);
+    }
+
+    /* =====================================================================
+       SLIDE 1: DARK EMERALD EXECUTIVE COVER
+       ===================================================================== */
+    .slide-dark {
+      background: radial-gradient(circle at 84% 18%, rgba(42, 131, 95, 0.34) 0%, transparent 45%),
+                  radial-gradient(circle at 12% 88%, rgba(30, 92, 155, 0.26) 0%, transparent 48%),
+                  linear-gradient(135deg, #0b3c2b 0%, #07271c 52%, #071925 100%);
+      color: #ffffff;
+      padding: 13mm 15mm 11mm 15mm;
+    }
+
+    .dark-grid-overlay {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 28px 28px;
+      pointer-events: none;
+    }
+
+    .cover-inner {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .cover-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .cover-logo-lockup {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .cover-logo-badge {
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 12px;
+      padding: 7px 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .cover-logo-badge img {
+      height: 36px;
+      width: auto;
+      display: block;
+    }
+
+    .cover-brand-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+    }
+
+    .cover-brand-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a7f3d0;
+      letter-spacing: 0.04em;
+      margin-top: 2px;
+    }
+
+    .cover-doc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(167, 243, 208, 0.3);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #d1fae5;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 10px #34d399;
+    }
+
+    .cover-hero {
+      margin: 14px 0 8px;
+      max-width: 900px;
+    }
+
+    .cover-kicker {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #6ee7b7;
+      margin-bottom: 10px;
+    }
+
+    .cover-h1 {
+      margin: 0;
+      font-size: 46px;
+      line-height: 1.04;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+
+    .cover-h1 .accent-word {
+      color: #6ee7b7;
+    }
+
+    .cover-h1 .sub-line {
+      display: block;
+      font-size: 32px;
+      font-weight: 700;
+      color: rgba(241, 245, 249, 0.92);
+      margin-top: 6px;
+      letter-spacing: -0.02em;
+    }
+
+    .cover-lead {
+      margin: 14px 0 0;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: rgba(226, 232, 240, 0.88);
+      max-width: 760px;
+      font-weight: 400;
+    }
+
+    .cover-pillars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .cover-pillar {
+      background: rgba(255, 255, 255, 0.075);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 15px 16px;
+      backdrop-filter: blur(8px);
+    }
+
+    .cp-num {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #6ee7b7;
+      margin-bottom: 7px;
+    }
+
+    .cp-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0 0 5px;
+    }
+
+    .cp-desc {
+      margin: 0;
+      font-size: 11.2px;
+      line-height: 1.45;
+      color: rgba(226, 232, 240, 0.82);
+    }
+
+    .cover-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 10.5px;
+      color: rgba(203, 213, 225, 0.82);
+      font-weight: 500;
+    }
+
+    .cover-footer strong {
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    /* =====================================================================
+       SLIDE 2: WHAT — DEFINITION + 6 MODULES + FOOTPRINT
+       ===================================================================== */
+    .def-banner {
+      background: linear-gradient(135deg, #0b3c2b 0%, #103763 100%);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 13px;
+    }
+
+    .def-banner p {
+      margin: 0;
+      font-size: 12.6px;
+      line-height: 1.45;
+      color: rgba(241, 245, 249, 0.96);
+    }
+
+    .def-banner p strong {
+      color: #6ee7b7;
+      font-weight: 800;
+    }
+
+    .def-stats {
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .def-stat {
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 9px;
+      padding: 7px 12px;
+      text-align: center;
+      min-width: 78px;
+    }
+
+    .def-stat .num {
+      font-size: 17px;
+      font-weight: 900;
+      color: #6ee7b7;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .def-stat .lbl {
+      font-size: 8.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(226, 232, 240, 0.85);
+      margin-top: 2px;
+    }
+
+    .module-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 11px;
+      flex: 1;
+    }
+
+    .module-card {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .mc-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 7px;
+    }
+
+    .mc-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ico-emerald { background: var(--emerald-50); color: var(--emerald-700); border: 1px solid var(--emerald-100); }
+    .ico-blue { background: var(--re-blue-50); color: var(--re-blue-700); border: 1px solid var(--re-blue-100); }
+    .ico-amber { background: var(--amber-50); color: var(--amber-700); border: 1px solid var(--amber-100); }
+    .ico-violet { background: var(--violet-50); color: var(--violet-700); border: 1px solid var(--violet-100); }
+    .ico-red { background: var(--re-red-50); color: var(--re-red-700); border: 1px solid var(--re-red-100); }
+
+    .mc-title {
+      margin: 0;
+      font-size: 12.2px;
+      font-weight: 800;
+      color: var(--ink-950);
+      line-height: 1.2;
+    }
+
+    .mc-desc {
+      margin: 0;
+      font-size: 10.6px;
+      line-height: 1.44;
+      color: var(--ink-700);
+      flex: 1;
+    }
+
+    .mc-foot {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border-soft);
+      font-size: 9.4px;
+      font-weight: 700;
+      color: var(--emerald-700);
+    }
+
+    .footprint-strip {
+      margin-top: 11px;
+      background: #f1f5f9;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .fp-label {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-700);
+      white-space: nowrap;
+    }
+
+    .fp-chips {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .fp-chip {
+      background: #ffffff;
+      border: 1px solid var(--border-mid);
+      border-radius: 999px;
+      padding: 3.5px 10px;
+      font-size: 9.8px;
+      font-weight: 700;
+      color: var(--ink-900);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .fp-chip .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald-500);
+    }
+
+    /* =====================================================================
+       SLIDE 3: HOW (PART 1) — 5-TIER FORK-JOIN + 4-TIER CLEARANCE
+       ===================================================================== */
+    .flow-diagram-box {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px 16px 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+      margin-bottom: 12px;
+    }
+
+    .flow-caption-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .flow-caption-bar h3 {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--ink-950);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+
+    .flow-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 9.6px;
+      font-weight: 700;
+      color: var(--ink-700);
+      white-space: nowrap;
+    }
+
+    .flow-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .lg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 3px;
+    }
+
+    .tier-matrix-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .panel-card {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-title {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-900);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .clearance-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      flex: 1;
+    }
+
+    .cl-item {
+      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface-page);
+    }
+
+    .cl-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+
+    .cl-badge {
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #ffffff;
+    }
+
+    .cl-l1 { background: #059669; }
+    .cl-l2 { background: #1e5c9b; }
+    .cl-l3 { background: #d97706; }
+    .cl-l4 { background: #0f172a; }
+
+    .cl-name {
+      font-size: 10.6px;
+      font-weight: 800;
+      color: var(--ink-950);
+    }
+
+    .cl-desc {
+      margin: 0;
+      font-size: 9.6px;
+      line-height: 1.38;
+      color: var(--ink-700);
+    }
+
+    .isolation-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+    }
+
+    .isolation-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 10.4px;
+      line-height: 1.38;
+      color: var(--ink-700);
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: var(--surface-page);
+      border-left: 3px solid var(--emerald-600);
+    }
+
+    .isolation-list li strong {
+      color: var(--ink-950);
+    }
+
+    /* =====================================================================
+       SLIDE 4: HOW (PART 2) — 3 OPERATING PILLARS
+       ===================================================================== */
+    .pillars-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 13px;
+      flex: 1;
+    }
+
+    .op-pillar {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.035);
+    }
+
+    .op-pillar-head {
+      padding: 13px 15px 11px;
+      color: #ffffff;
+    }
+
+    .oph-emerald { background: linear-gradient(135deg, #0d4a35 0%, #0f766e 100%); }
+    .oph-blue { background: linear-gradient(135deg, #103763 0%, #1e5c9b 100%); }
+    .oph-slate { background: linear-gradient(135deg, #0f172a 0%, #334155 100%); }
+
+    .op-pillar-kicker {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.85;
+      margin-bottom: 4px;
+    }
+
+    .op-pillar-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .op-pillar-body {
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .op-feature {
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .op-feature:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .op-feature h4 {
+      margin: 0 0 4px;
+      font-size: 11.8px;
+      font-weight: 800;
+      color: var(--ink-950);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .op-feature p {
+      margin: 0;
+      font-size: 10.6px;
+      line-height: 1.48;
+      color: var(--ink-700);
+    }
+
+    .check-dot {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      font-weight: 900;
+      flex-shrink: 0;
+      background: var(--emerald-100);
+      color: var(--emerald-800);
+    }
+
+    .tech-strip {
+      margin-top: 11px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 9px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 10.2px;
+    }
+
+    .tech-strip strong {
+      color: #6ee7b7;
+    }
+
+    /* =====================================================================
+       SLIDE 5: WHY (PART 1) — STATUS QUO VS RE_LOCATE TABLE
+       ===================================================================== */
+    .compare-table-wrap {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      overflow: hidden;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      flex: 1;
+    }
+
+    .compare-table thead th {
+      padding: 10px 13px;
+      font-size: 10.2px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      text-align: left;
+      border-bottom: 2px solid var(--border-soft);
+    }
+
+    .compare-table thead th.col-risk {
+      width: 22%;
+      background: #f8fafc;
+      color: var(--ink-900);
+    }
+
+    .compare-table thead th.col-before {
+      width: 37%;
+      background: var(--re-red-50);
+      color: var(--re-red-700);
+    }
+
+    .compare-table thead th.col-after {
+      width: 41%;
+      background: var(--emerald-50);
+      color: var(--emerald-800);
+    }
+
+    .compare-table tbody td {
+      padding: 9.5px 13px;
+      font-size: 10.6px;
+      line-height: 1.4;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+
+    .compare-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .compare-table tbody tr:nth-child(even) td.col-risk {
+      background: #fcfdff;
+    }
+
+    .risk-name {
+      font-weight: 800;
+      color: var(--ink-950);
+      display: block;
+      margin-bottom: 2px;
+      font-size: 11px;
+    }
+
+    .risk-tag {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--ink-500);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .td-before {
+      color: #7f1d1d;
+      background: rgba(254, 242, 242, 0.45);
+    }
+
+    .td-after {
+      color: #064e3b;
+      background: rgba(236, 253, 245, 0.5);
+      font-weight: 500;
+    }
+
+    .td-after strong {
+      color: #065f46;
+      font-weight: 800;
+    }
+
+    /* =====================================================================
+       SLIDE 6: WHY (PART 2) — STRATEGIC BUSINESS IMPACT & ROI
+       ===================================================================== */
+    .impact-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      flex: 1;
+    }
+
+    .impact-card {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-top: 4px solid var(--emerald-700);
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.035);
+    }
+
+    .impact-card.blue-top { border-top-color: var(--re-blue-700); }
+    .impact-card.amber-top { border-top-color: var(--amber-600); }
+    .impact-card.slate-top { border-top-color: var(--ink-900); }
+
+    .ic-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .ic-kicker {
+      font-size: 9.2px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--emerald-700);
+      margin-bottom: 3px;
+    }
+
+    .impact-card.blue-top .ic-kicker { color: var(--re-blue-700); }
+    .impact-card.amber-top .ic-kicker { color: var(--amber-700); }
+    .impact-card.slate-top .ic-kicker { color: var(--ink-700); }
+
+    .ic-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--ink-950);
+    }
+
+    .ic-metric-pill {
+      background: var(--surface-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 5px 9px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .ic-metric-pill .big {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--ink-950);
+      display: block;
+      line-height: 1.1;
+    }
+
+    .ic-metric-pill .sm {
+      font-size: 8.6px;
+      font-weight: 700;
+      color: var(--ink-500);
+      text-transform: uppercase;
+    }
+
+    .ic-bullets {
+      margin: 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11.2px;
+      line-height: 1.48;
+      color: var(--ink-700);
+    }
+
+    .ic-bullets strong {
+      color: var(--ink-950);
+    }
+
+    .stakeholder-bar {
+      margin-top: 11px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .sh-card {
+      background: #f1f5f9;
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+
+    .sh-role {
+      font-size: 10.2px;
+      font-weight: 800;
+      color: var(--ink-950);
+      margin-bottom: 3px;
+    }
+
+    .sh-win {
+      font-size: 9.6px;
+      line-height: 1.35;
+      color: var(--ink-700);
+      margin: 0;
+    }
+
+    /* =====================================================================
+       SLIDE 7: CLOSING — SUMMARY RECAP & 3-PHASE ROLLOUT
+       ===================================================================== */
+    .closing-recap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 13px;
+      margin-top: 12px;
+    }
+
+    .recap-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 13px;
+      padding: 14px 16px;
+    }
+
+    .recap-box .rb-tag {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(110, 231, 183, 0.18);
+      color: #6ee7b7;
+      margin-bottom: 8px;
+    }
+
+    .recap-box h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .recap-box p {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.46;
+      color: rgba(226, 232, 240, 0.86);
+    }
+
+    .rollout-box {
+      margin-top: 14px;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--ink-900);
+      border-radius: 14px;
+      padding: 15px 18px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+    }
+
+    .rollout-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 11px;
+    }
+
+    .rollout-head h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--emerald-900);
+    }
+
+    .rollout-head .rh-pill {
+      font-size: 10px;
+      font-weight: 800;
+      background: var(--emerald-100);
+      color: var(--emerald-900);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .rollout-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .rs-step {
+      position: relative;
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+
+    .rs-num {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald-700);
+      margin-bottom: 4px;
+    }
+
+    .rs-title {
+      margin: 0 0 4px;
+      font-size: 12.2px;
+      font-weight: 800;
+      color: var(--ink-950);
+    }
+
+    .rs-desc {
+      margin: 0;
+      font-size: 10.3px;
+      line-height: 1.42;
+      color: var(--ink-700);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       ON-SCREEN FLOATING PRESENTATION BAR (HIDDEN ON PRINT / PDF)
+       ======================================================================= -->
+  <nav class="deck-toolbar" aria-label="Presentation Controls">
+    <div class="tb-brand">
+      <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+      <div>RE_LOCATE <span class="sub">· Executive Briefing</span></div>
+    </div>
+
+    <div class="tb-nav" id="slideNavPills">
+      <button type="button" class="tb-pill active" data-slide="0">1. Cover</button>
+      <button type="button" class="tb-pill" data-slide="1">2. WHAT</button>
+      <button type="button" class="tb-pill" data-slide="2">3. HOW · Flow</button>
+      <button type="button" class="tb-pill" data-slide="3">4. HOW · Controls</button>
+      <button type="button" class="tb-pill" data-slide="4">5. WHY · Status Quo</button>
+      <button type="button" class="tb-pill" data-slide="5">6. WHY · ROI</button>
+      <button type="button" class="tb-pill" data-slide="6">7. Rollout</button>
+    </div>
+
+    <div class="tb-actions">
+      <button type="button" class="tb-btn" id="togglePresentBtn" title="Switch between Scroll View and Presentation Mode">
+        Present Mode
+      </button>
+      <button type="button" class="tb-btn tb-btn-primary" onclick="window.print()" title="Print or Save as A4 Landscape PDF">
+        Print / Export PDF
+      </button>
+    </div>
+  </nav>
+
+  <div class="present-arrows" aria-label="Slide Navigation">
+    <button type="button" class="tb-btn" id="prevSlideBtn" style="padding:4px 10px;">← Prev</button>
+    <span id="slideCounter">1 / 7</span>
+    <button type="button" class="tb-btn" id="nextSlideBtn" style="padding:4px 10px;">Next →</button>
+  </div>
+
+  <main class="deck-stage" id="deckStage">
+
+    <!-- =====================================================================
+         SLIDE 1: EXECUTIVE COVER
+         ===================================================================== -->
+    <section class="slide slide-dark is-current" data-slide-index="0">
+      <div class="dark-grid-overlay"></div>
+      <div class="cover-inner">
+        <div class="cover-topbar">
+          <div class="cover-logo-lockup">
+            <div class="cover-logo-badge">
+              <img src="assets/rwanda-events-logo.png" alt="Rwanda Events Logo" onerror="this.parentElement.style.display='none'" />
+            </div>
+            <div>
+              <div class="cover-brand-title">RE_LOCATE</div>
+              <div class="cover-brand-sub">RWANDA EVENTS (REAV) · LIVE OPERATIONS COMMAND</div>
+            </div>
+          </div>
+          <div class="cover-doc-pill">
+            <span class="live-dot"></span>
+            Executive Leadership Briefing
+          </div>
+        </div>
+
+        <div class="cover-hero">
+          <div class="cover-kicker">Strategic Operations &amp; Workforce Accountability</div>
+          <h1 class="cover-h1">
+            <span class="accent-word">WHAT, HOW &amp; WHY</span>
+            <span class="sub-line">We Need RE_LOCATE Across Every Event &amp; Site</span>
+          </h1>
+          <p class="cover-lead">
+            A unified live-event operations platform replacing scattered spreadsheets, WhatsApp check-ins, and paper waybills with role-scoped crew dispatch, anti-shadowing QR gate access, real-time punctuality scoring, and equipment custody control.
+          </p>
+        </div>
+
+        <div class="cover-pillars">
+          <div class="cover-pillar">
+            <div class="cp-num">01 · WHAT IT IS</div>
+            <h2 class="cp-title">One Command Center</h2>
+            <p class="cp-desc">Unites event dispatch, 1-tap WhatsApp crew confirmation, rotating Digital ID passes, gate terminals, random roll-call, and gear custody in a single web platform.</p>
+          </div>
+          <div class="cover-pillar">
+            <div class="cp-num">02 · HOW IT WORKS</div>
+            <h2 class="cp-title">5-Tier Fork-Join Flow</h2>
+            <p class="cp-desc">One Project Manager brief forks cleanly into parallel Technical and Security tracks—converging at PIN-locked venue gates with 30-second rotating QR verification.</p>
+          </div>
+          <div class="cover-pillar">
+            <div class="cp-num">03 · WHY WE NEED IT</div>
+            <h2 class="cp-title">Accountability &amp; ROI</h2>
+            <p class="cp-desc">Stops call-time delays, ghost attendance, payroll disputes, equipment shrinkage, and multi-site blind spots across Ndera, KCC, BK Arena, and client venues.</p>
+          </div>
+        </div>
+
+        <div class="cover-footer">
+          <div>Prepared for <strong>Executive Leadership &amp; Management</strong> · Rwanda Events (REAV)</div>
+          <div>Platform Status: <strong>Built &amp; Operational</strong> · December 2026</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 2: 01 · WHAT — WHAT IS RE_LOCATE?
+         ===================================================================== -->
+    <section class="slide slide-light" data-slide-index="1">
+      <div class="slide-top-accent"></div>
+      <header class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="section-tag tag-what">01 · WHAT</span>
+            <span class="eyebrow-sub">Platform Definition &amp; Operational Scope</span>
+          </div>
+          <h2 class="slide-title">What Is RE_LOCATE?</h2>
+          <p class="slide-subtitle">Purpose-built for live production—not a generic 9-to-5 HR clock-in app. RE_LOCATE connects crew readiness, physical perimeter security, and high-value asset movement across concurrent venues.</p>
+        </div>
+        <div class="header-brand-chip">
+          <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+          <div class="hb-text">
+            <div class="hb-name">RE_LOCATE</div>
+            <div class="hb-org">Rwanda Events · REAV</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="slide-body">
+        <div class="def-banner">
+          <p>
+            <strong>Executive Definition:</strong> RE_LOCATE is Rwanda Events' centralized operations, crew dispatch, and gate access command system—giving leadership real-time visibility from the moment an event brief is created until the last technician and flight case check out.
+          </p>
+          <div class="def-stats">
+            <div class="def-stat">
+              <div class="num">6</div>
+              <div class="lbl">Core Hubs</div>
+            </div>
+            <div class="def-stat">
+              <div class="num">5-Tier</div>
+              <div class="lbl">Dispatch Flow</div>
+            </div>
+            <div class="def-stat">
+              <div class="num">30s</div>
+              <div class="lbl">Rotating QR</div>
+            </div>
+            <div class="def-stat">
+              <div class="num">L1–L4</div>
+              <div class="lbl">Clearance Tiers</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="module-grid">
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-emerald">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              </span>
+              <h3 class="mc-title">Role-Scoped Command Dashboard</h3>
+            </div>
+            <p class="mc-desc">Live on-site headcount KPIs, a 4-stage Event Dispatch Board, and collaborative Event Lifecycle Timers (Countdown + Overtime, Stopwatch, and Run-of-Show phase laps).</p>
+            <div class="mc-foot">Instant situational awareness for directors &amp; PMs</div>
+          </article>
+
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-blue">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+              </span>
+              <h3 class="mc-title">5-Tier Fork-Join Dispatch Engine</h3>
+            </div>
+            <p class="mc-desc">Standardizes event staffing from PM Brief to simultaneous Technical Lead and Security Manager rosters—eliminating sequential handoff delays across Audio, Video, Lighting, Rigging, Electrical, and Support.</p>
+            <div class="mc-foot">Parallel tech + security readiness tracking</div>
+          </article>
+
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-emerald">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              </span>
+              <h3 class="mc-title">1-Click WhatsApp &amp; 1-Tap Confirm</h3>
+            </div>
+            <p class="mc-desc">Dispatches personal HMAC-signed links via WhatsApp so crew view call times, venue details, and confirm or decline deployment in one tap—without needing to remember a password on mobile.</p>
+            <div class="mc-foot">Zero-friction confirmation + group call-sheet broadcast</div>
+          </article>
+
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-violet">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h6"/></svg>
+              </span>
+              <h3 class="mc-title">Anti-Shadowing Digital ID Pass</h3>
+            </div>
+            <p class="mc-desc">Every confirmed crew member carries a dynamic Digital ID hero pass featuring a cryptographic QR code that regenerates every 30 seconds—rendering shared screenshots immediately invalid.</p>
+            <div class="mc-foot">Kills buddy-punching &amp; badge sharing at the source</div>
+          </article>
+
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-amber">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <h3 class="mc-title">PIN-Locked Gate &amp; Venue Terminals</h3>
+            </div>
+            <p class="mc-desc">Dedicated gate portals for warehouses and live venues with 1-second Face-Match verification, automated Early/On-Time/Late call-time scoring, and instant Wi-Fi LAN ↔ Hosted link switching.</p>
+            <div class="mc-foot">Runs on tablets, laptops, or mobile QR scanners</div>
+          </article>
+
+          <article class="module-card">
+            <div class="mc-head">
+              <span class="mc-icon ico-red">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+              </span>
+              <h3 class="mc-title">Random Roll-Call &amp; Gear Custody</h3>
+            </div>
+            <p class="mc-desc">Triggers live on-site presence audits, displays emergency safety manifests (blood group &amp; emergency contact), manages shift relief handoffs, and binds equipment batches to verified technician badges.</p>
+            <div class="mc-foot">Protects both personnel safety &amp; high-value inventory</div>
+          </article>
+        </div>
+
+        <div class="footprint-strip">
+          <span class="fp-label">Active Multi-Site Footprint</span>
+          <div class="fp-chips" style="flex-wrap:nowrap;">
+            <span class="fp-chip"><span class="dot"></span>Ndera Warehouse (STK-01)</span>
+            <span class="fp-chip"><span class="dot"></span>KCC Stock · Convention Centre (STK-02)</span>
+            <span class="fp-chip"><span class="dot"></span>BK Arena Stock · Remera (STK-03)</span>
+            <span class="fp-chip"><span class="dot" style="background:#1e5c9b;"></span>Dynamic Event Venue Gates</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="slide-footer">
+        <span>RE_LOCATE · Rwanda Events (REAV) Executive Pitch</span>
+        <span>01 · WHAT — Platform Scope</span>
+        <span class="pg-num">02 / 07</span>
+      </footer>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 3: 02 · HOW (PART 1) — 5-TIER FORK-JOIN WORKFLOW & CLEARANCE
+         ===================================================================== -->
+    <section class="slide slide-light" data-slide-index="2">
+      <div class="slide-top-accent"></div>
+      <header class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="section-tag tag-how">02 · HOW IT WORKS</span>
+            <span class="eyebrow-sub">End-to-End Operational Lifecycle</span>
+          </div>
+          <h2 class="slide-title">How Every Event Flows: The 5-Tier Fork-Join Engine</h2>
+          <p class="slide-subtitle">A single event brief launches two parallel leadership tracks—Technical Production and Ground Security—that converge automatically into verified gate readiness before load-in begins.</p>
+        </div>
+        <div class="header-brand-chip">
+          <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+          <div class="hb-text">
+            <div class="hb-name">RE_LOCATE</div>
+            <div class="hb-org">5-Tier Fork-Join</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="slide-body">
+        <div class="flow-diagram-box">
+          <div class="flow-caption-bar">
+            <h3>Live Operational Architecture · Brief to Check-Out</h3>
+            <div class="flow-legend">
+              <span><i class="lg-dot" style="background:#6d28d9;"></i>Tier 1 Command</span>
+              <span><i class="lg-dot" style="background:#1e5c9b;"></i>Technical Track (T2→T3)</span>
+              <span><i class="lg-dot" style="background:#d97706;"></i>Support Track (T4)</span>
+              <span><i class="lg-dot" style="background:#0d6e52;"></i>Gate Join &amp; Live Ops (T5)</span>
+            </div>
+          </div>
+
+          <!-- Crisp Inline Vector Fork-Join Diagram (100% print-sharp) -->
+          <svg viewBox="0 0 1000 225" width="100%" height="205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="5-Tier Fork-Join Dispatch Flow">
+            <defs>
+              <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e5c9b"/>
+              </marker>
+              <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+              </marker>
+              <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d6e52"/>
+              </marker>
+            </defs>
+
+            <!-- Connectors: Fork from T1 to T2 (top) & T4 (bottom) -->
+            <path d="M 205 112 L 236 112 L 236 55 L 266 55" fill="none" stroke="#1e5c9b" stroke-width="2.6" marker-end="url(#arrBlue)" />
+            <path d="M 205 112 L 236 112 L 236 170 L 266 170" fill="none" stroke="#d97706" stroke-width="2.6" marker-end="url(#arrAmber)" />
+            <rect x="217" y="99" width="38" height="24" rx="12" fill="#0f172a"/>
+            <text x="236" y="114.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800" font-family="Inter, Segoe UI, sans-serif">FORK</text>
+
+            <!-- Connector: T2 to T3 -->
+            <line x1="470" y1="55" x2="508" y2="55" stroke="#1e5c9b" stroke-width="2.6" marker-end="url(#arrBlue)" />
+
+            <!-- Connectors: Join from T3 (top) & T4 (bottom) into T5 -->
+            <path d="M 718 55 L 748 55 L 748 112 L 778 112" fill="none" stroke="#0d6e52" stroke-width="2.6" marker-end="url(#arrEmerald)" />
+            <path d="M 718 170 L 748 170 L 748 112 L 778 112" fill="none" stroke="#0d6e52" stroke-width="2.6" marker-end="url(#arrEmerald)" />
+            <rect x="729" y="99" width="38" height="24" rx="12" fill="#0d6e52"/>
+            <text x="748" y="114.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800" font-family="Inter, Segoe UI, sans-serif">JOIN</text>
+
+            <!-- TIER 1 BOX -->
+            <rect x="6" y="42" width="198" height="140" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.8"/>
+            <rect x="6" y="42" width="198" height="28" rx="11" fill="#6d28d9"/>
+            <rect x="6" y="59" width="198" height="11" fill="#6d28d9"/>
+            <text x="18" y="60" fill="#ffffff" font-size="10.5" font-weight="800" font-family="Inter, Segoe UI, sans-serif">TIER 1 · COMMAND BRIEF</text>
+            <text x="18" y="88" fill="#0f172a" font-size="12" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Project Manager</text>
+            <text x="18" y="105" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Sets venue, dates &amp; Call Time</text>
+            <text x="18" y="121" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Defines dept headcounts</text>
+            <text x="18" y="137" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Sets security support quota</text>
+            <text x="18" y="164" fill="#6d28d9" font-size="9.5" font-weight="800" font-family="Inter, Segoe UI, sans-serif">→ Instant dual-track alert</text>
+
+            <!-- TIER 2 BOX (TOP LEFT) -->
+            <rect x="272" y="8" width="198" height="94" rx="11" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+            <rect x="272" y="8" width="198" height="24" rx="10" fill="#1e5c9b"/>
+            <rect x="272" y="22" width="198" height="10" fill="#1e5c9b"/>
+            <text x="283" y="24" fill="#ffffff" font-size="10" font-weight="800" font-family="Inter, Segoe UI, sans-serif">TIER 2 · TECHNICAL LEAD</text>
+            <text x="283" y="49" fill="#0f172a" font-size="11.2" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Approve &amp; Assign Crew</text>
+            <text x="283" y="65" fill="#334155" font-size="9.8" font-family="Inter, Segoe UI, sans-serif">Audio, Video, Lighting, Rigging,</text>
+            <text x="283" y="79" fill="#334155" font-size="9.8" font-family="Inter, Segoe UI, sans-serif">Electrical &amp; Furniture specialists.</text>
+            <text x="283" y="94" fill="#1e5c9b" font-size="9.2" font-weight="800" font-family="Inter, Segoe UI, sans-serif">1-Click WhatsApp Dispatch →</text>
+
+            <!-- TIER 3 BOX (TOP RIGHT) -->
+            <rect x="514" y="8" width="204" height="94" rx="11" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8"/>
+            <rect x="514" y="8" width="204" height="24" rx="10" fill="#059669"/>
+            <rect x="514" y="22" width="204" height="10" fill="#059669"/>
+            <text x="525" y="24" fill="#ffffff" font-size="10" font-weight="800" font-family="Inter, Segoe UI, sans-serif">TIER 3 · FIELD TECHNICIANS</text>
+            <text x="525" y="49" fill="#0f172a" font-size="11.2" font-weight="800" font-family="Inter, Segoe UI, sans-serif">1-Tap Confirm + Live QR</text>
+            <text x="525" y="65" fill="#334155" font-size="9.8" font-family="Inter, Segoe UI, sans-serif">Confirms shift via signed link;</text>
+            <text x="525" y="79" fill="#334155" font-size="9.8" font-family="Inter, Segoe UI, sans-serif">unlocks 30s Rotating Digital ID.</text>
+            <text x="525" y="94" fill="#047857" font-size="9.2" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Anti-shadowing pass active ✓</text>
+
+            <!-- TIER 4 BOX (BOTTOM WIDE — PARALLEL TRACK) -->
+            <rect x="272" y="123" width="446" height="94" rx="11" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8"/>
+            <rect x="272" y="123" width="446" height="24" rx="10" fill="#d97706"/>
+            <rect x="272" y="137" width="446" height="10" fill="#d97706"/>
+            <text x="284" y="139" fill="#ffffff" font-size="10" font-weight="800" font-family="Inter, Segoe UI, sans-serif">TIER 4 · SECURITY MANAGER — PARALLEL SUPPORT TRACK (RUNS SIMULTANEOUSLY)</text>
+            <text x="284" y="164" fill="#0f172a" font-size="11.2" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Zero Handoff Bottleneck for Ground Support &amp; Perimeter Teams</text>
+            <text x="284" y="181" fill="#334155" font-size="9.5" font-family="Inter, Segoe UI, sans-serif">• Approves support quota &amp; assigns runners, drivers &amp; perimeter crew alongside Tech Lead</text>
+            <text x="284" y="196" fill="#334155" font-size="9.5" font-family="Inter, Segoe UI, sans-serif">• Sends 1-tap WhatsApp links &amp; clears gate access rosters before trucks leave the warehouse</text>
+            <text x="284" y="210" fill="#b45309" font-size="9" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Runs concurrently with Tiers 2 &amp; 3 — cuts pre-event preparation time dramatically</text>
+
+            <!-- TIER 5 BOX (RIGHT) -->
+            <rect x="784" y="22" width="210" height="180" rx="12" fill="#ecfdf5" stroke="#0d6e52" stroke-width="2"/>
+            <rect x="784" y="22" width="210" height="28" rx="11" fill="#0d4a35"/>
+            <rect x="784" y="39" width="210" height="11" fill="#0d4a35"/>
+            <text x="796" y="40" fill="#ffffff" font-size="10.5" font-weight="800" font-family="Inter, Segoe UI, sans-serif">TIER 5 · GATE READY &amp; LIVE</text>
+            <text x="796" y="68" fill="#0f172a" font-size="12" font-weight="800" font-family="Inter, Segoe UI, sans-serif">Gate Terminal &amp; Roll-Call</text>
+            <text x="796" y="86" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• PIN-unlocked Gate / Venue scan</text>
+            <text x="796" y="102" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• 1-second Face-Match &amp; L1–L4</text>
+            <text x="796" y="118" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Auto Early / On-Time / Late log</text>
+            <text x="796" y="134" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Equipment batch dual sign-off</text>
+            <text x="796" y="150" fill="#334155" font-size="10" font-family="Inter, Segoe UI, sans-serif">• Live Timer &amp; Random Roll-Call</text>
+            <text x="796" y="176" fill="#0d4a35" font-size="9.6" font-weight="800" font-family="Inter, Segoe UI, sans-serif">→ Audit-ready CSV &amp; payroll log</text>
+          </svg>
+        </div>
+
+        <div class="tier-matrix-grid">
+          <div class="panel-card">
+            <h3 class="panel-title">
+              <span>4-Tier Physical Clearance Matrix</span>
+              <span style="font-size:9.2px;color:#0d6e52;white-space:nowrap;">Enforced at Every Gate</span>
+            </h3>
+            <div class="clearance-list">
+              <div class="cl-item">
+                <div class="cl-head"><span class="cl-badge cl-l1">L1</span><span class="cl-name">Event Venue Crew</span></div>
+                <p class="cl-desc">Runners, drivers, decorators &amp; general support. Strictly limited to assigned event venues—blocked from stock vaults.</p>
+              </div>
+              <div class="cl-item">
+                <div class="cl-head"><span class="cl-badge cl-l2">L2</span><span class="cl-name">Technical &amp; Stage Crew</span></div>
+                <p class="cl-desc">Certified Audio, Video, Lighting, Rigging &amp; Electrical techs. Assigned venues plus designated equipment dispatch zones.</p>
+              </div>
+              <div class="cl-item">
+                <div class="cl-head"><span class="cl-badge cl-l3">L3</span><span class="cl-name">Stock Controllers</span></div>
+                <p class="cl-desc">Full warehouse terminal control across Ndera, KCC Stock &amp; BK Arena Stock; authorized to approve equipment batch releases.</p>
+              </div>
+              <div class="cl-item">
+                <div class="cl-head"><span class="cl-badge cl-l4">L4</span><span class="cl-name">Executive &amp; Command</span></div>
+                <p class="cl-desc">Directors, PMs, Tech Leads, Stock &amp; Security Managers. 24/7 cross-site visibility, overrides, and live audit exports.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3 class="panel-title">
+              <span>Role-Isolated Workspaces</span>
+              <span style="font-size:9.2px;color:#1e5c9b;">Zero Clutter</span>
+            </h3>
+            <ul class="isolation-list">
+              <li><span><strong>Project Managers</strong> focus strictly on briefs, call times, timers &amp; readiness—never buried in IT settings.</span></li>
+              <li><span><strong>Tech Leads &amp; Security Managers</strong> operate in parallel lanes without overwriting each other's rosters.</span></li>
+              <li><span><strong>Technicians &amp; Support Staff</strong> see only their own shifts, WhatsApp confirmation, and personal rotating QR pass.</span></li>
+              <li><span><strong>Administrators</strong> retain full governance, Supervisor PIN locks, branding studios &amp; compliance logs.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <footer class="slide-footer">
+        <span>RE_LOCATE · Rwanda Events (REAV) Executive Pitch</span>
+        <span>02 · HOW — 5-Tier Fork-Join &amp; Clearance Architecture</span>
+        <span class="pg-num">03 / 07</span>
+      </footer>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 4: 02 · HOW (PART 2) — FIELD SPEED, SECURITY & GOVERNANCE
+         ===================================================================== -->
+    <section class="slide slide-light" data-slide-index="3">
+      <div class="slide-top-accent"></div>
+      <header class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="section-tag tag-how">02 · HOW IT DELIVERS</span>
+            <span class="eyebrow-sub">Built for Fast Venues &amp; Strict Accountability</span>
+          </div>
+          <h2 class="slide-title">How RE_LOCATE Balances Field Speed with Ironclad Control</h2>
+          <p class="slide-subtitle">Enterprise attendance systems usually fail on the ground because they slow crews down. RE_LOCATE pairs one-tap mobile workflows with cryptographic gate verification.</p>
+        </div>
+        <div class="header-brand-chip">
+          <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+          <div class="hb-text">
+            <div class="hb-name">RE_LOCATE</div>
+            <div class="hb-org">Field &amp; Security</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="slide-body">
+        <div class="pillars-3">
+          <!-- Pillar 1 -->
+          <article class="op-pillar">
+            <div class="op-pillar-head oph-emerald">
+              <div class="op-pillar-kicker">Pillar 01 · Adoption</div>
+              <h3 class="op-pillar-title">Zero-Friction Field Speed</h3>
+            </div>
+            <div class="op-pillar-body">
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>1-Tap WhatsApp Dispatch</h4>
+                <p>No app-store installs or forgotten passwords. Crew tap their personal signed WhatsApp link to view event details and confirm or decline in seconds.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Built-In Mobile &amp; Tablet Scanners</h4>
+                <p>Gate operators scan badges using any phone, tablet, or laptop camera via dedicated venue check-in portals—no proprietary hardware lock-in.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Wi-Fi LAN ↔ Online Switching</h4>
+                <p>The Dedicated Links Hub switches all gate &amp; venue URLs cleanly between local venue Wi-Fi (LAN) and hosted cloud URLs, backed by offline PWA caching.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Bulk Excel Crew Onboarding</h4>
+                <p>Import entire technical teams, clearances, phone numbers, and emergency details in minutes using the built-in Excel template.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Pillar 2 -->
+          <article class="op-pillar">
+            <div class="op-pillar-head oph-blue">
+              <div class="op-pillar-kicker">Pillar 02 · Security</div>
+              <h3 class="op-pillar-title">Anti-Fraud &amp; Perimeter Control</h3>
+            </div>
+            <div class="op-pillar-body">
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>30-Second Rotating QR Pass</h4>
+                <p>Time-bound cryptographic QR tokens expire every 30 seconds, permanently defeating forwarded screenshots and proxy sign-ins.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>PIN-Locked Gates + Face-Match</h4>
+                <p>Each site gate requires an operator PIN to unlock and displays full-screen photo &amp; clearance-tier verification in under 1 second per scan.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Unscheduled Random Roll-Calls</h4>
+                <p>Supervisors launch live mid-event presence checks to confirm checked-in technicians are still physically on site, flagging missing staff immediately.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Dual-Sign Equipment &amp; Shift Relief</h4>
+                <p>Equipment batches tie directly to technician badges + Stock Controller sign-off; shift replacements require formal relief handoff logging.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Pillar 3 -->
+          <article class="op-pillar">
+            <div class="op-pillar-head oph-slate">
+              <div class="op-pillar-kicker">Pillar 03 · Governance</div>
+              <h3 class="op-pillar-title">Executive Visibility &amp; Auditability</h3>
+            </div>
+            <div class="op-pillar-body">
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Automated Call-Time Engine</h4>
+                <p>Every scan is benchmarked to the exact second against the venue or warehouse Call Time, auto-scoring Early, On-Time, and Late arrivals.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Live Event Lifecycle Timers</h4>
+                <p>Role-aware countdown, overtime (+OT), and run-of-show phase timers (Load-In → Soundcheck → Show Live → Strike) sync across dashboards.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>Immutable Audit Trails &amp; Exports</h4>
+                <p>Every dispatch approval, WhatsApp tap, gate scan, timer pause, and roll-call resolution is timestamped in SQL and exportable to CSV/Excel.</p>
+              </div>
+              <div class="op-feature">
+                <h4><span class="check-dot">✓</span>White-Label Brand &amp; Access Studios</h4>
+                <p>Built-in Settings studios let admins control company branding, Login Page themes, Hero Banner layouts, and 11 granular role permissions.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="tech-strip">
+          <div><strong>Deployment Flexibility:</strong> Lightweight PHP + MySQL + PWA stack runs on existing XAMPP/LAN hardware today and scales seamlessly to HTTPS cloud hosting with zero per-seat SaaS license fees.</div>
+          <div style="white-space:nowrap;font-weight:800;color:#ffffff;">Owned In-House · Zero Vendor Lock-In</div>
+        </div>
+      </div>
+
+      <footer class="slide-footer">
+        <span>RE_LOCATE · Rwanda Events (REAV) Executive Pitch</span>
+        <span>02 · HOW — Field Speed, Security &amp; Governance</span>
+        <span class="pg-num">04 / 07</span>
+      </footer>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 5: 03 · WHY (PART 1) — COST OF STATUS QUO VS RE_LOCATE
+         ===================================================================== -->
+    <section class="slide slide-light" data-slide-index="4">
+      <div class="slide-top-accent"></div>
+      <header class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="section-tag tag-red">03 · WHY WE NEED IT</span>
+            <span class="eyebrow-sub">Closing Six Critical Operational Risks</span>
+          </div>
+          <h2 class="slide-title">Why We Need This App Now: Status Quo vs. RE_LOCATE</h2>
+          <p class="slide-subtitle">As Rwanda Events runs larger and concurrent productions across KCC, BK Arena, and Ndera, informal paper lists and chat threads create unacceptable operational, financial, and safety exposure.</p>
+        </div>
+        <div class="header-brand-chip">
+          <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+          <div class="hb-text">
+            <div class="hb-name">RE_LOCATE</div>
+            <div class="hb-org">Risk Elimination</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="slide-body">
+        <div class="compare-table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th class="col-risk">Operational Risk Area</th>
+                <th class="col-before">✕ Today Without RE_LOCATE (Status Quo)</th>
+                <th class="col-after">✓ With RE_LOCATE (Controlled Operations)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">1. Call-Time Domino Delays</span>
+                  <span class="risk-tag">Schedule &amp; Client SLA</span>
+                </td>
+                <td class="td-before">If riggers or AV leads arrive 30 minutes late, lighting, audio, and soundcheck cascade behind schedule—often discovered too late via frantic radio calls.</td>
+                <td class="td-after"><strong>Automated Call-Time Engine</strong> scores every check-in down to the second (Early / On-Time / Late) and surfaces late or missing crew live on the command dashboard.</td>
+              </tr>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">2. Ghost Crew &amp; Buddy-Punching</span>
+                  <span class="risk-tag">Integrity &amp; Payroll</span>
+                </td>
+                <td class="td-before">Paper sign-in sheets let absent staff get signed in by peers; static ID cards or QR screenshots can be forwarded via WhatsApp without physical presence.</td>
+                <td class="td-after"><strong>30-second rotating QR + Gate Face-Match + Random Roll-Call</strong> prove the exact assigned person entered the perimeter and remained on site.</td>
+              </tr>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">3. Multi-Site Blind Spots</span>
+                  <span class="risk-tag">Executive Visibility</span>
+                </td>
+                <td class="td-before">Leadership has no unified view of who is loading trusses at Ndera Warehouse versus who has checked in on-site at KCC or BK Arena.</td>
+                <td class="td-after"><strong>Single live command board</strong> unifies Ndera, KCC Stock, BK Arena Stock, and every active client venue with real-time headcounts and timers.</td>
+              </tr>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">4. Equipment Shrinkage</span>
+                  <span class="risk-tag">Asset Protection</span>
+                </td>
+                <td class="td-before">High-value audio consoles, moving lights, LED processors, and flight cases move on paper waybills that get lost or signed illegibly during late-night strikes.</td>
+                <td class="td-after"><strong>Badge-linked Equipment Batch Custody</strong> requires authenticated Technician + Stock Controller dual sign-off before gear leaves a warehouse or enters a gate.</td>
+              </tr>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">5. Unconfirmed Call Sheets</span>
+                  <span class="risk-tag">Dispatch Readiness</span>
+                </td>
+                <td class="td-before">Group chat messages get buried; Project Managers and Tech Leads spend hours chasing phone calls to know who actually confirmed tomorrow's shift.</td>
+                <td class="td-after"><strong>5-Tier Fork-Join + 1-Tap WhatsApp Confirm</strong> track every acceptance and decline in real time, unlocking Gate Ready status only when rosters are locked.</td>
+              </tr>
+              <tr>
+                <td class="col-risk">
+                  <span class="risk-name">6. Payroll &amp; Safety Exposure</span>
+                  <span class="risk-tag">Compliance &amp; Duty of Care</span>
+                </td>
+                <td class="td-before">Daily-rate contractor disputes over actual shift hours and overtime; no accurate headcount or medical manifest if an on-site venue emergency occurs.</td>
+                <td class="td-after"><strong>Timestamped check-in/out &amp; overtime logs</strong> back payroll with hard proof; <strong>Emergency Roll-Call</strong> instantly lists on-site blood groups &amp; emergency contacts.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <footer class="slide-footer">
+        <span>RE_LOCATE · Rwanda Events (REAV) Executive Pitch</span>
+        <span>03 · WHY — Eliminating Operational Blind Spots</span>
+        <span class="pg-num">05 / 07</span>
+      </footer>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 6: 03 · WHY (PART 2) — STRATEGIC BUSINESS IMPACT & ROI
+         ===================================================================== -->
+    <section class="slide slide-light" data-slide-index="5">
+      <div class="slide-top-accent"></div>
+      <header class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="section-tag tag-why">03 · WHY IT MATTERS TO LEADERSHIP</span>
+            <span class="eyebrow-sub">Business Case &amp; Strategic Value</span>
+          </div>
+          <h2 class="slide-title">Strategic Business Impact &amp; Executive Return</h2>
+          <p class="slide-subtitle">RE_LOCATE turns workforce discipline from an ad-hoc burden into a measurable competitive advantage for Rwanda Events.</p>
+        </div>
+        <div class="header-brand-chip">
+          <img src="assets/rwanda-events-logo.png" alt="Rwanda Events" onerror="this.style.display='none'" />
+          <div class="hb-text">
+            <div class="hb-name">RE_LOCATE</div>
+            <div class="hb-org">Executive Value</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="slide-body">
+        <div class="impact-grid">
+          <article class="impact-card">
+            <div>
+              <div class="ic-top">
+                <div>
+                  <div class="ic-kicker">Value Pillar 01</div>
+                  <h3 class="ic-title">On-Time Show Delivery</h3>
+                </div>
+                <div class="ic-metric-pill">
+                  <span class="big">Parallel Flow</span>
+                  <span class="sm">Zero Handoff Lag</span>
+                </div>
+              </div>
+              <ul class="ic-bullets">
+                <li><strong>Eliminates pre-show chaos:</strong> Technical and Security tracks prepare simultaneously from a single PM brief.</li>
+                <li><strong>Protects run-of-show schedules:</strong> Automated call-time tracking and live show phase timers catch slippage before doors open.</li>
+                <li><strong>Objective crew scoring:</strong> Gives management factual punctuality history for contractor retention, bonuses, and tier promotions.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="impact-card blue-top">
+            <div>
+              <div class="ic-top">
+                <div>
+                  <div class="ic-kicker">Value Pillar 02</div>
+                  <h3 class="ic-title">Cost &amp; Asset Protection</h3>
+                </div>
+                <div class="ic-metric-pill">
+                  <span class="big">100% Audited</span>
+                  <span class="sm">Hours &amp; Gear</span>
+                </div>
+              </div>
+              <ul class="ic-bullets">
+                <li><strong>Stops payroll leakage:</strong> Verified scan-in/scan-out durations and logged overtime prevent inflated freelance billing and labor disputes.</li>
+                <li><strong>Cuts equipment loss:</strong> Dual-signed batch custody holds specific technicians and stock controllers accountable for high-value gear.</li>
+                <li><strong>Zero recurring SaaS tax:</strong> In-house web platform eliminates expensive per-user monthly enterprise attendance subscriptions.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="impact-card amber-top">
+            <div>
+              <div class="ic-top">
+                <div>
+                  <div class="ic-kicker">Value Pillar 03</div>
+                  <h3 class="ic-title">Security &amp; Duty-of-Care Compliance</h3>
+                </div>
+                <div class="ic-metric-pill">
+                  <span class="big">L1–L4 Matrix</span>
+                  <span class="sm">Hard Perimeter</span>
+                </div>
+              </div>
+              <ul class="ic-bullets">
+                <li><strong>High-security venue readiness:</strong> Critical for diplomatic summits, government forums, and VIP conferences at KCC and BK Arena.</li>
+                <li><strong>Instant emergency manifest:</strong> Safety officers pull real-time on-site headcounts with blood groups and emergency contacts in one click.</li>
+                <li><strong>Enforced zone boundaries:</strong> Prevents unqualified or unassigned personnel from entering restricted stock vaults or FOH control zones.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="impact-card slate-top">
+            <div>
+              <div class="ic-top">
+                <div>
+                  <div class="ic-kicker">Value Pillar 04</div>
+                  <h3 class="ic-title">Enterprise Client Confidence &amp; Scale</h3>
+                </div>
+                <div class="ic-metric-pill">
+                  <span class="big">Multi-Venue</span>
+                  <span class="sm">Built to Scale</span>
+                </div>
+              </div>
+              <ul class="ic-bullets">
+                <li><strong>Proof of operational maturity:</strong> Branded digital ID passes, live terminals, and audit CSV reports signal world-class execution to institutional clients.</li>
+                <li><strong>Run multiple shows concurrently:</strong> Role-isolated dashboards allow leadership to oversee parallel events without losing command control.</li>
+                <li><strong>Institutional memory:</strong> Replaces tribal knowledge in personal WhatsApp chats with a searchable, company-owned operational database.</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+
+        <div class="stakeholder-bar">
+          <div class="sh-card">
+            <div class="sh-role">Executive Directors</div>
+            <p class="sh-win">Live multi-site visibility, reduced asset risk, and enterprise audit readiness.</p>
+          </div>
+          <div class="sh-card">
+            <div class="sh-role">Project Managers</div>
+            <p class="sh-win">One brief launches full staffing; real-time readiness &amp; live event timers.</p>
+          </div>
+          <div class="sh-card">
+            <div class="sh-role">Tech &amp; Security Leads</div>
+            <p class="sh-win">Parallel autonomy, 1-click WhatsApp dispatch, and instant roll-call audits.</p>
+          </div>
+          <div class="sh-card">
+            <div class="sh-role">Stock &amp; Finance Teams</div>
+            <p class="sh-win">Dual-signed gear custody and exact timestamped logs for payroll sign-off.</p>
+          </div>
+        </div>
+      </div>
+
+      <footer class="slide-footer">
+        <span>RE_LOCATE · Rwanda Events (REAV) Executive Pitch</span>
+        <span>03 · WHY — Strategic Impact &amp; ROI</span>
+        <span class="pg-num">06 / 07</span>
+      </footer>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 7: CLOSING — EXECUTIVE SUMMARY & 3-PHASE ROLLOUT
+         ===================================================================== -->
+    <section class="slide slide-dark" data-slide-index="6">
+      <div class="dark-grid-overlay"></div>
+      <div class="cover-inner">
+        <div class="cover-topbar">
+          <div class="cover-logo-lockup">
+            <div class="cover-logo-badge">
+              <img src="assets/rwanda-events-logo.png" alt="Rwanda Events Logo" onerror="this.parentElement.style.display='none'" />
+            </div>
+            <div>
+              <div class="cover-brand-title">EXECUTIVE SUMMARY &amp; NEXT STEPS</div>
+              <div class="cover-brand-sub">RE_LOCATE IS BUILT, VERIFIED &amp; READY FOR ROLLOUT</div>
+            </div>
+          </div>
+          <div class="cover-doc-pill">
+            <span class="live-dot"></span>
+            Decision &amp; Rollout Plan
+          </div>
+        </div>
+
+        <div style="margin-top:8px;">
+          <h2 style="margin:0;font-size:31px;font-weight:900;letter-spacing:-0.025em;line-height:1.12;color:#ffffff;">
+            The Case in One Glance: <span style="color:#6ee7b7;">WHAT, HOW &amp; WHY</span>
+          </h2>
+          <div class="closing-recap-grid">
+            <div class="recap-box">
+              <span class="rb-tag">WHAT</span>
+              <h3>Unified Event Command Platform</h3>
+              <p>One Rwanda Events platform combining 5-tier crew dispatch, 1-tap WhatsApp confirmation, 30s rotating QR passes, PIN-locked gate terminals, random roll-call, and equipment batch custody.</p>
+            </div>
+            <div class="recap-box">
+              <span class="rb-tag">HOW</span>
+              <h3>Parallel Speed + Hard Security</h3>
+              <p>PM brief forks cleanly into parallel Technical &amp; Security tracks, converging at fast 1-second Face-Match gates with automated call-time scoring and full SQL audit trails.</p>
+            </div>
+            <div class="recap-box">
+              <span class="rb-tag">WHY</span>
+              <h3>Zero Blind Spots, Full Accountability</h3>
+              <p>Protects show schedules, eliminates ghost attendance and payroll disputes, prevents equipment shrinkage, strengthens VIP venue security, and positions Rwanda Events to scale cleanly.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="rollout-box">
+          <div class="rollout-head">
+            <h3>Recommended 3-Phase Executive Rollout Path</h3>
+            <span class="rh-pill">No External Software Procurement Needed</span>
+          </div>
+          <div class="rollout-steps">
+            <div class="rs-step">
+              <div class="rs-num">Phase 01 · Week 1</div>
+              <h4 class="rs-title">Activate Core Facilities &amp; Roster</h4>
+              <p class="rs-desc">Finalize staff directory via bulk Excel import, assign L1–L4 clearances &amp; site PINs, and place gate terminals live at Ndera Warehouse, KCC Stock, and BK Arena Stock.</p>
+            </div>
+            <div class="rs-step">
+              <div class="rs-num">Phase 02 · Weeks 2–3</div>
+              <h4 class="rs-title">Pilot on One Flagship Live Event</h4>
+              <p class="rs-desc">Run the full 5-Tier Fork-Join Dispatch, 1-tap WhatsApp confirmation, Event Lifecycle Timer, Venue QR Scanner, and one live Random Roll-Call end-to-end.</p>
+            </div>
+            <div class="rs-step">
+              <div class="rs-num">Phase 03 · Month 2+</div>
+              <h4 class="rs-title">Standardize Fleet-Wide + Cloud HTTPS</h4>
+              <p class="rs-desc">Mandate rotating QR gate check-ins &amp; batch custody across all productions, enable automated SQL backups + production HTTPS, and integrate CSV logs with payroll.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="cover-footer">
+          <div><strong>Approval Requested:</strong> Authorize Phase 1 Facility Activation &amp; Pilot Event Selection</div>
+          <div><strong>RE_LOCATE</strong> · Rwanda Events (REAV) · <span style="color:#6ee7b7;font-weight:800;">07 / 07</span></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const pills = Array.from(document.querySelectorAll('.tb-pill'));
+      const toggleBtn = document.getElementById('togglePresentBtn');
+      const prevBtn = document.getElementById('prevSlideBtn');
+      const nextBtn = document.getElementById('nextSlideBtn');
+      const counterEl = document.getElementById('slideCounter');
+      let currentIdx = 0;
+      let presentMode = false;
+
+      function updateActiveIndicators(idx) {
+        currentIdx = Math.max(0, Math.min(slides.length - 1, idx));
+        slides.forEach((s, i) => s.classList.toggle('is-current', i === currentIdx));
+        pills.forEach((p, i) => p.classList.toggle('active', i === currentIdx));
+        if (counterEl) counterEl.textContent = (currentIdx + 1) + ' / ' + slides.length;
+        fitPresentSlide();
+      }
+
+      function fitPresentSlide() {
+        slides.forEach((s) => { s.style.transform = ''; });
+        if (!presentMode) return;
+        const cur = slides[currentIdx];
+        if (!cur) return;
+        const availW = window.innerWidth - 36;
+        const availH = window.innerHeight - 92;
+        const rect = cur.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const scale = Math.min(availW / rect.width, availH / rect.height, 1.25);
+          cur.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        }
+      }
+
+      function goToSlide(idx) {
+        updateActiveIndicators(idx);
+        if (!presentMode && slides[currentIdx]) {
+          slides[currentIdx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          goToSlide(Number(pill.dataset.slide || 0));
+        });
+      });
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          presentMode = !presentMode;
+          document.body.classList.toggle('present-mode', presentMode);
+          toggleBtn.textContent = presentMode ? 'Scroll View' : 'Present Mode';
+          updateActiveIndicators(currentIdx);
+        });
+      }
+
+      if (prevBtn) prevBtn.addEventListener('click', () => goToSlide(currentIdx - 1));
+      if (nextBtn) nextBtn.addEventListener('click', () => goToSlide(currentIdx + 1));
+
+      document.addEventListener('keydown', (e) => {
+        if (!presentMode) return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+          e.preventDefault();
+          goToSlide(currentIdx + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goToSlide(currentIdx - 1);
+        } else if (e.key === 'Escape') {
+          presentMode = false;
+          document.body.classList.remove('present-mode');
+          if (toggleBtn) toggleBtn.textContent = 'Present Mode';
+          fitPresentSlide();
+        }
+      });
+
+      window.addEventListener('resize', fitPresentSlide);
+
+      // Update active nav pill while scrolling in Scroll View
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          if (presentMode) return;
+          entries.forEach((entry) => {
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+              const idx = Number(entry.target.dataset.slideIndex || 0);
+              currentIdx = idx;
+              pills.forEach((p, i) => p.classList.toggle('active', i === idx));
+              if (counterEl) counterEl.textContent = (idx + 1) + ' / ' + slides.length;
+            }
+          });
+        }, { threshold: 0.5 });
+        slides.forEach((s) => io.observe(s));
+      }
+    })();
+  </script>
+</body>
+</html>
