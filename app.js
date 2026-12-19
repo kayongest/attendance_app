@@ -6990,7 +6990,7 @@
     if (state.passQrTimer) return;
     state.passQrTimer = setInterval(() => {
       if (document.hidden || !state.currentUser) return;
-      const inlineBox = document.getElementById('crew-pass-qr-box');
+      const inlineBox = document.querySelector('.js-crew-pass-qr-box, #crew-pass-qr-box');
       const modalEl = document.getElementById('tech-pass-qr-modal');
       const modalOpen = Boolean(modalEl && modalEl.classList.contains('open'));
       if (!inlineBox && !modalOpen) return;
@@ -6999,13 +6999,20 @@
       const labelTxt = state.passQrData?.token
         ? `Anti-Shadowing QR · Rotates in ${secsLeft}s`
         : 'Static Fallback Badge QR';
-      const timerEl = document.getElementById('crew-pass-rotate-label');
-      if (timerEl && state.passQrData?.token) timerEl.textContent = labelTxt;
+      if (state.passQrData?.token) {
+        document.querySelectorAll('.js-crew-pass-rotate-label, #crew-pass-rotate-label').forEach((el) => {
+          el.textContent = labelTxt;
+        });
+      }
+      const pctWidth = `${Math.max(4, Math.round((secsLeft / 30) * 100))}%`;
+      document.querySelectorAll('.js-crew-pass-progress').forEach((el) => {
+        el.style.width = pctWidth;
+      });
       const modalTimerEl = document.getElementById('tech-pass-modal-rotate-label');
       if (modalTimerEl && modalOpen) modalTimerEl.textContent = labelTxt;
       const modalProgEl = document.getElementById('tech-pass-modal-progress-bar');
       if (modalProgEl && modalOpen) {
-        modalProgEl.style.width = `${Math.max(4, Math.round((secsLeft / 30) * 100))}%`;
+        modalProgEl.style.width = pctWidth;
       }
       if (Math.floor(Date.now() / 30000) !== Number(state.passQrSlice)) {
         fetchLiveDynamicPassQr(false);
@@ -7034,6 +7041,10 @@
     });
     document.querySelectorAll('.js-crew-pass-rotate-label, #crew-pass-rotate-label').forEach((el) => {
       el.textContent = timerTxt;
+    });
+    const pctWidth = `${Math.max(4, Math.round((secs / 30) * 100))}%`;
+    document.querySelectorAll('.js-crew-pass-progress').forEach((el) => {
+      el.style.width = pctWidth;
     });
 
     const modalQrBox = document.getElementById('tech-pass-modal-qr-box');
@@ -7257,32 +7268,41 @@
       ? `<img src="${escapeHtml(meCrew.photo_url || meCrew.profile_image_url)}" alt="${escapeHtml(fullName)}" />`
       : escapeHtml(initials);
     const devCount = Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0);
+    const firstName = String(fullName).trim().split(/\s+/)[0] || 'Crew';
+    const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const statusTone = dailyState === 'checked_in' ? 'is-in' : (dailyState === 'checked_out' ? 'is-out' : 'is-standby');
 
     const passMarkup = `
-      <div class="crew-pass-left">
-        <div class="crew-pass-avatar">${avatarHtml}</div>
-        <div class="crew-pass-meta">
-          <span class="crew-pass-kicker">${escapeHtml(kicker)}</span>
-          <div class="crew-pass-name">${escapeHtml(fullName)}</div>
-          <div class="crew-pass-sub">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
-          <div class="crew-pass-pills">
-            <span class="crew-pass-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
-            <span class="crew-pass-pill">${svgIconHtml('key-round-13', 'width:12px;height:12px;')} ${escapeHtml(clearance)}</span>
-            <span class="crew-pass-pill">${svgIconHtml('map-pin-13', 'width:12px;height:12px;')} ${escapeHtml(cpName)}</span>
-            <span class="crew-pass-pill">${svgIconHtml('smartphone', 'width:12px;height:12px;')} ${devCount > 0 ? `${devCount} Bound Device` : 'Auto-binds on first QR scan'}</span>
-          </div>
-          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary-32-sm js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR Now</span></button>
-            <button type="button" class="btn btn-secondary-32-sm js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone via TOTP</span></button>
+      <div class="crew-hero-left">
+        <div class="crew-hero-chips">
+          <span class="crew-hero-chip">✦ <span class="js-crew-pass-rotate-label">Anti-Shadowing 30s QR</span></span>
+          <span class="crew-hero-chip ${statusTone}"><span class="crew-hero-dot"></span>${escapeHtml(statusLabel)}</span>
+        </div>
+        <h2 class="crew-hero-title">Welcome back, ${escapeHtml(firstName)}</h2>
+        <p class="crew-hero-desc">Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.</p>
+        <div class="crew-hero-stats">
+          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Clearance</span><span class="crew-hero-stat-value">${escapeHtml(clearance)}</span></div>
+          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Checkpoint</span><span class="crew-hero-stat-value">${escapeHtml(cpName)}</span></div>
+          <div class="crew-hero-stat"><span class="crew-hero-stat-label">Bound Devices</span><span class="crew-hero-stat-value"><span class="crew-hero-dot ${devCount > 0 ? 'is-in' : 'is-standby'}"></span>${devCount > 0 ? devCount : 'Auto-bind'}</span></div>
+          <div class="crew-hero-identity">
+            <span class="crew-hero-avatar">${avatarHtml}</span>
+            <span class="crew-hero-identity-text">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</span>
           </div>
         </div>
       </div>
-      <div class="crew-pass-qr-wrap">
-        <div class="crew-pass-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
-        <div class="crew-pass-code-col">
-          <span class="js-crew-pass-rotate-label" style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #b45309;">Anti-Shadowing 30s QR</span>
-          <span class="crew-pass-badge-code">${escapeHtml(badgeCode)}</span>
-          <span class="crew-pass-rfid js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
+      <div class="crew-hero-right">
+        <div class="crew-hero-actions">
+          <button type="button" class="crew-hero-btn is-ghost js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone</span></button>
+          <button type="button" class="crew-hero-btn is-solid js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR</span></button>
+        </div>
+        <div class="crew-hero-date">${escapeHtml(todayLabel)}</div>
+        <div class="crew-hero-qr-tile">
+          <div class="crew-hero-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
+          <div class="crew-hero-qr-meta">
+            <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
+            <span class="crew-hero-qr-token js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
+            <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill js-crew-pass-progress" style="width:100%;"></div></div>
+          </div>
         </div>
       </div>
     `;
@@ -7319,13 +7339,13 @@
     };
 
     if (card) {
-      card.style.display = 'flex';
+      card.style.display = 'grid';
       card.innerHTML = passMarkup;
       bindPassActions(card);
     }
     if (wsCard) {
       if (isTechSelf) {
-        wsCard.style.display = 'flex';
+        wsCard.style.display = 'grid';
         wsCard.innerHTML = passMarkup;
         bindPassActions(wsCard);
       } else {

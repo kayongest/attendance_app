@@ -2499,13 +2499,39 @@ function assertControllerCheckpointLock(PDO $pdo, string $targetType, string $ta
  * Returns true if the caller belongs to an event leadership role whose visibility
  * is scoped strictly to events assigned to (or created by) that user.
  */
-function isCallerEventScopedRole(?array $caller): bool
+function isCallerSuperAdmin(?array $caller): bool
 {
     if (!$caller) {
         return false;
     }
     $role = strtolower(trim((string) ($caller['role'] ?? '')));
-    return in_array($role, ['tech_lead', 'technical_lead', 'security_manager', 'project_manager', 'event_coordinator'], true);
+    return in_array($role, ['admin', 'administrator'], true);
+}
+
+function isCallerEventScopedRole(?array $caller): bool
+{
+    if (!$caller || isCallerSuperAdmin($caller)) {
+        return false;
+    }
+    $role = strtolower(trim((string) ($caller['role'] ?? '')));
+    return in_array($role, [
+        'tech_lead',
+        'technical_lead',
+        'security_manager',
+        'project_manager',
+        'event_coordinator',
+        'technician',
+        'user',
+        'sound_engineer',
+        'lighting_tech',
+        'video_director',
+        'electrical_tech',
+        'interpretation_tech',
+        'rigging_lead',
+        'support_staff',
+        'driver',
+        'security',
+    ], true);
 }
 
 function isPlaceholderLeadershipValue(?string $rawVal): bool
@@ -2516,26 +2542,57 @@ function isPlaceholderLeadershipValue(?string $rawVal): bool
 
 /**
  * Checks whether an event row/payload is accessible to the given caller.
- * Admins, Managers, Site Managers, and Gate Controllers remain unscoped here.
+ * Administrators ALWAYS have unrestricted full access.
+ * Tech Leads, Project Managers, Event Coordinators, Security Managers, and Technicians
+ * can ONLY view/manage events they either CREATED or were ASSIGNED to.
  */
 function canCallerAccessEventRecord(array $ev, ?array $caller, array $resolvedAssignedIds = []): bool
 {
-    if (!$caller || !isCallerEventScopedRole($caller)) {
+    if (!$caller || isCallerSuperAdmin($caller) || !isCallerEventScopedRole($caller)) {
         return true;
     }
     $callerId = (int) ($caller['id'] ?? 0);
-    $callerRole = strtolower(trim((string) ($caller['role'] ?? '')));
     $callerFull = strtolower(trim((string) ($caller['full_name'] ?? '')));
     $callerUser = strtolower(trim((string) ($caller['username'] ?? '')));
 
+    // 1. Creator ALWAYS has access to events they created (regardless of assigned leadership)
+    if ($callerId > 0) {
+        if ((int) ($ev['created_by_id'] ?? 0) === $callerId) {
+            return true;
+        }
+        if ((int) ($ev['tech_lead_approved_by'] ?? 0) === $callerId
+            || (int) ($ev['security_manager_approved_by'] ?? 0) === $callerId
+            || (int) ($ev['requirements_sent_by'] ?? 0) === $callerId
+        ) {
+            return true;
+        }
+    }
+
+    // 2. Assigned via crew/technician/roster arrays
     if ($callerId > 0) {
         $assignedIds = !empty($resolvedAssignedIds)
             ? array_map('intval', $resolvedAssignedIds)
             : array_map('intval', (array) ($ev['assigned_technicians'] ?? []));
-        if (empty($assignedIds) && isset($ev['assigned_technician']) && is_string($ev['assigned_technician'])) {
+        if (isset($ev['assigned_technician']) && is_string($ev['assigned_technician']) && trim($ev['assigned_technician']) !== '') {
             $dec = json_decode($ev['assigned_technician'], true);
             if (is_array($dec)) {
-                $assignedIds = array_map('intval', $dec);
+                $assignedIds = array_merge($assignedIds, array_map('intval', $dec));
+            }
+        }
+        if (isset($ev['assigned_roster_json']) && is_string($ev['assigned_roster_json']) && trim($ev['assigned_roster_json']) !== '') {
+            $rDec = json_decode($ev['assigned_roster_json'], true);
+            if (is_array($rDec)) {
+                foreach ($rDec as $branchVal) {
+                    if (is_array($branchVal)) {
+                        foreach ($branchVal as $entry) {
+                            if (is_numeric($entry)) {
+                                $assignedIds[] = (int) $entry;
+                            } elseif (is_array($entry) && !empty($entry['id'])) {
+                                $assignedIds[] = (int) $entry['id'];
+                            }
+                        }
+                    }
+                }
             }
         }
         if (in_array($callerId, $assignedIds, true)) {
@@ -2543,6 +2600,7 @@ function canCallerAccessEventRecord(array $ev, ?array $caller, array $resolvedAs
         }
     }
 
+    // 3. Assigned via any leadership role slot (Tech Lead, Security Manager, PM, Event Coordinator)
     $matchesCallerIdentity = static function (?string $rawVal) use ($callerFull, $callerUser): bool {
         if (isPlaceholderLeadershipValue($rawVal)) {
             return false;
@@ -2551,41 +2609,13 @@ function canCallerAccessEventRecord(array $ev, ?array $caller, array $resolvedAs
         return ($callerFull !== '' && $v === $callerFull) || ($callerUser !== '' && $v === $callerUser);
     };
 
-    $tlVal = (string) ($ev['tech_lead'] ?? '');
-    $smVal = (string) ($ev['security_manager'] ?? '');
-    $pmVal = (string) ($ev['project_manager'] ?? '');
-    $ecVal = (string) ($ev['event_coordinator'] ?? '');
-
-    if (in_array($callerRole, ['tech_lead', 'technical_lead'], true)) {
-        if ($matchesCallerIdentity($tlVal)) {
-            return true;
-        }
-        // Only fall back to creator/approver if no specific Tech Lead is assigned on the event
-        if (isPlaceholderLeadershipValue($tlVal) && $callerId > 0) {
-            return (int) ($ev['created_by_id'] ?? 0) === $callerId
-                || (int) ($ev['tech_lead_approved_by'] ?? 0) === $callerId;
-        }
-        return false;
-    }
-    if ($callerRole === 'security_manager') {
-        if ($matchesCallerIdentity($smVal)) {
-            return true;
-        }
-        if (isPlaceholderLeadershipValue($smVal) && $callerId > 0) {
-            return (int) ($ev['created_by_id'] ?? 0) === $callerId
-                || (int) ($ev['security_manager_approved_by'] ?? 0) === $callerId;
-        }
-        return false;
-    }
-    if (in_array($callerRole, ['project_manager', 'event_coordinator'], true)) {
-        if ($matchesCallerIdentity($pmVal) || $matchesCallerIdentity($ecVal)) {
-            return true;
-        }
-        if (isPlaceholderLeadershipValue($pmVal) && isPlaceholderLeadershipValue($ecVal) && $callerId > 0) {
-            return (int) ($ev['created_by_id'] ?? 0) === $callerId
-                || (int) ($ev['requirements_sent_by'] ?? 0) === $callerId;
-        }
-        return false;
+    if (
+        $matchesCallerIdentity((string) ($ev['tech_lead'] ?? ''))
+        || $matchesCallerIdentity((string) ($ev['security_manager'] ?? ''))
+        || $matchesCallerIdentity((string) ($ev['project_manager'] ?? ''))
+        || $matchesCallerIdentity((string) ($ev['event_coordinator'] ?? ''))
+    ) {
+        return true;
     }
 
     return false;
@@ -2611,9 +2641,21 @@ function fetchAuthorizedEventOrFail(
         exit;
     }
     if (!canCallerAccessEventRecord($evRow, $caller)) {
-        http_response_code(403);
-        echo json_encode(['ok' => false, 'error' => $deniedMsg]);
-        exit;
+        // Also check event_crew_assignments table in case caller was assigned directly there
+        $callerIdCheck = (int) ($caller['id'] ?? 0);
+        $assignedInTable = false;
+        if ($callerIdCheck > 0) {
+            try {
+                $asgChk = $pdo->prepare("SELECT 1 FROM `event_crew_assignments` WHERE `event_id` = ? AND `user_id` = ? LIMIT 1");
+                $asgChk->execute([(string) $evRow['id'], $callerIdCheck]);
+                $assignedInTable = (bool) $asgChk->fetchColumn();
+            } catch (Throwable $e) {}
+        }
+        if (!$assignedInTable) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $deniedMsg]);
+            exit;
+        }
     }
     $callerRole = strtolower(trim((string) ($caller['role'] ?? '')));
     $isAdminCaller = in_array($callerRole, ['admin', 'manager', 'administrator'], true);
@@ -2633,6 +2675,10 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
 
     $role = strtolower(trim((string)($caller['role'] ?? 'user')));
     $clearance = strtoupper(trim((string)($caller['clearance_level'] ?? 'L1_VENUE_BASIC')));
+    // Administrator has unrestricted full access to every action without rule blocks
+    if (in_array($role, ['admin', 'administrator'], true)) {
+        return ['ok' => true];
+    }
     $isAdmin = in_array($role, ['admin', 'manager', 'administrator'], true);
 
     switch ($action) {
@@ -2981,6 +3027,9 @@ function requireAuthorizedCaller(PDO $pdo, array $allowedRoles = [], string $den
         exit;
     }
     if (!empty($allowedRoles)) {
+        if (isCallerSuperAdmin($caller)) {
+            return $caller;
+        }
         $callerRole = strtolower(trim((string) ($caller['role'] ?? 'user')));
         if (!in_array($callerRole, $allowedRoles, true)) {
             http_response_code(403);
@@ -3423,10 +3472,26 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
     $callerLockRow = getCallerUser($pdo);
     $callerLockRole = strtolower(trim((string) ($callerLockRow['role'] ?? '')));
     $isScopedEventViewer = isCallerEventScopedRole($callerLockRow);
+    $callerAssignedEventIdsMap = [];
+    if ($isScopedEventViewer && !empty($callerLockRow['id'])) {
+        try {
+            $caSt = $pdo->prepare("SELECT DISTINCT `event_id` FROM `event_crew_assignments` WHERE `user_id` = ?");
+            $caSt->execute([(int) $callerLockRow['id']]);
+            foreach ($caSt->fetchAll(PDO::FETCH_COLUMN) as $caEid) {
+                $callerAssignedEventIdsMap[(string) $caEid] = true;
+            }
+        } catch (Throwable $e) {}
+    }
     $visibleEventVenues = $isScopedEventViewer
         ? array_values(array_filter(
             $allEventVenues,
-            static fn(array $ev): bool => canCallerAccessEventRecord($ev, $callerLockRow, (array) ($ev['assigned_technicians'] ?? []))
+            static function (array $ev) use ($callerLockRow, $callerAssignedEventIdsMap): bool {
+                $rawKey = (string) ($ev['raw_id'] ?? $ev['id'] ?? '');
+                if ($rawKey !== '' && isset($callerAssignedEventIdsMap[$rawKey])) {
+                    return true;
+                }
+                return canCallerAccessEventRecord($ev, $callerLockRow, (array) ($ev['assigned_technicians'] ?? []));
+            }
         ))
         : $allEventVenues;
     if ($canSeeEventVenuePins) {
@@ -12073,9 +12138,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         $venues = [];
         try {
-            $eRows = $pdo->query("SELECT `id`, `title`, `location`, `date`, `start_date`, `end_date`, `call_time`, `terminal_pin`, `checkin_policy`, `dispatch_status` FROM `events` WHERE `is_active` IS NULL OR `is_active` = 1 ORDER BY COALESCE(`start_date`, `date`) DESC, `id` DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $eRows = $pdo->query("SELECT * FROM `events` WHERE `is_active` IS NULL OR `is_active` = 1 ORDER BY COALESCE(`start_date`, `date`) DESC, `id` DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $scopedNetCaller = ($caller && isCallerEventScopedRole($caller));
+            $netCallerAsgMap = [];
+            if ($scopedNetCaller && !empty($caller['id'])) {
+                try {
+                    $ns = $pdo->prepare("SELECT DISTINCT `event_id` FROM `event_crew_assignments` WHERE `user_id` = ?");
+                    $ns->execute([(int) $caller['id']]);
+                    foreach ($ns->fetchAll(PDO::FETCH_COLUMN) as $nEid) {
+                        $netCallerAsgMap[(string) $nEid] = true;
+                    }
+                } catch (Throwable $e2) {}
+            }
             foreach ($eRows as $e) {
                 $eid = (string) $e['id'];
+                if ($scopedNetCaller && !isset($netCallerAsgMap[$eid]) && !canCallerAccessEventRecord($e, $caller)) {
+                    continue;
+                }
                 $venues[] = [
                     'id' => $eid,
                     'title' => (string) ($e['title'] ?? 'Event Venue'),
