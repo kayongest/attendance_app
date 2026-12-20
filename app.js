@@ -6358,7 +6358,8 @@
     const isSecMgr = (rawRole === 'security_manager') && !isAdmin;
     const isStockMgr = (rawRole === 'stock_manager') && !isAdmin;
     const isStockCtrl = (rawRole === 'stock_controller');
-    const isFieldCrew = !isAdmin && !isManager && !isTech && !isSecMgr && !isStockMgr && !isStockCtrl;
+    const isExecViewer = isCurrentUserExecutiveViewer();
+    const isFieldCrew = !isAdmin && !isExecViewer && !isManager && !isTech && !isSecMgr && !isStockMgr && !isStockCtrl;
     const isTechCrew = isFieldCrew;
 
     document.body.setAttribute('data-user-role', rawRole);
@@ -6501,7 +6502,9 @@
     // 5. Breadcrumb Workspace Title
     const bcRoot = document.getElementById('breadcrumb-workspace');
     if (bcRoot) {
-      if (isStockCtrl) {
+      if (isExecViewer) {
+        bcRoot.textContent = 'aBility Executive View';
+      } else if (isStockCtrl) {
         bcRoot.textContent = 'aBility Gate Station (Gate Controller)';
       } else if (isStockMgr) {
         bcRoot.textContent = 'aBility Site Hub (Site Manager)';
@@ -6554,7 +6557,10 @@
     const supportDesc = document.querySelector('.support-card .support-card-desc') || document.getElementById('sidebar-support-desc');
     const supportLink = document.getElementById('support-center-link');
     if (supportTitle && supportDesc) {
-      if (isStockCtrl) {
+      if (isExecViewer) {
+        supportTitle.textContent = 'Executive Oversight';
+        supportDesc.textContent = 'Read-only live attendance reports, full dispatch details & Wrap-Up packs.';
+      } else if (isStockCtrl) {
         supportTitle.textContent = 'Gate Controller Terminal';
         supportDesc.textContent = state.currentUser?.assigned_checkpoint_name
           ? `Locked to ${state.currentUser.assigned_checkpoint_name} for attendance verification.`
@@ -6577,12 +6583,17 @@
       }
     }
     if (supportLink) {
-      const linkText = isTechCrew ? 'Open Technician Workspace' : 'Open #pane-kiosk';
-      const arrowImg = supportLink.querySelector('img');
-      if (arrowImg) {
-        supportLink.innerHTML = `${escapeHtml(linkText)} ${arrowImg.outerHTML}`;
+      if (isExecViewer) {
+        supportLink.style.display = 'none';
       } else {
-        supportLink.textContent = linkText;
+        supportLink.style.display = '';
+        const linkText = isTechCrew ? 'Open Technician Workspace' : 'Open #pane-kiosk';
+        const arrowImg = supportLink.querySelector('img');
+        if (arrowImg) {
+          supportLink.innerHTML = `${escapeHtml(linkText)} ${arrowImg.outerHTML}`;
+        } else {
+          supportLink.textContent = linkText;
+        }
       }
     }
 
@@ -18546,6 +18557,10 @@
       tone = 'warn';
       badge = 'Event Disabled';
       message = `Dispatch actions for ${evTitle} are paused while this event is disabled.`;
+    } else if (info.isExecViewer && barEl.id === 'dispatch-flow-next-action') {
+      barEl.style.display = 'none';
+      barEl.innerHTML = '';
+      return;
     } else if (info.isExecViewer) {
       badge = 'Executive View · Read-Only';
       if (!ctx.hasTechLead) {
@@ -18718,9 +18733,492 @@
     });
   }
 
+  function renderExecutiveDispatchCardsInto(diagramEl, inspectorEl, statusPillEl, ctx, trackInfo) {
+    const explorerCard = diagramEl.closest('#dispatch-flow-explorer-card');
+    if (explorerCard) explorerCard.classList.add('is-exec-cards-mode');
+
+    const activeEv = ctx?.activeEv || null;
+    const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
+    if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
+      pageStatusBadge.textContent = 'Executive View · Read-Only';
+    }
+    const pageSubtitleEl = document.querySelector('#screen-dispatch-flow .page-subtitle');
+    if (pageSubtitleEl && diagramEl.id === 'dispatch-flow-diagram') {
+      pageSubtitleEl.textContent = 'Read-only executive snapshot of leadership ownership, 6 technical departments, support deployment, and gate readiness.';
+    }
+
+    if (inspectorEl) {
+      inspectorEl.innerHTML = '';
+      inspectorEl.style.display = 'none';
+    }
+
+    if (!activeEv) {
+      if (statusPillEl) statusPillEl.textContent = 'No Active Events';
+      diagramEl.classList.remove('df-fork-pipeline', 'is-role-scoped');
+      diagramEl.classList.add('is-exec-cards-canvas');
+      diagramEl.innerHTML = `
+        <div class="df-exec-board">
+          <div class="df-exec-card df-exec-empty-card">
+            <div class="df-exec-empty-icon">${svgIconHtml('calendar-days-15', 'width:22px;height:22px;')}</div>
+            <div class="df-exec-empty-title">No Events in Dispatch Flow</div>
+            <div class="df-exec-empty-sub">No events are currently scheduled. Once an Administrator or Project Manager creates an event, its live dispatch leadership, technical departments, support crew, and readiness status will appear here.</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const evId = String(activeEv.raw_id || activeEv.id || '');
+    const evTitle = String(activeEv.title || activeEv.name || 'Event');
+    const evLoc = String(activeEv.location || 'Venue TBD');
+    const sIso = activeEv.start_date || activeEv.date || '';
+    const eIso = activeEv.end_date || sIso;
+    const sFmt = formatDateDdMmYyyy(sIso);
+    const eFmt = formatDateDdMmYyyy(eIso);
+    const dateRangeText = (eIso && eIso !== sIso) ? `${sFmt} → ${eFmt}` : sFmt;
+    const durLabel = activeEv.duration_label || computeEventDuration(sIso, eIso).label || '1 day';
+    const callTimeText = String(activeEv.call_time || '08:00').slice(0, 5);
+    const isDisabled = Number(activeEv.is_active ?? 1) === 0;
+    const ts = ctx.tierStates || {};
+    const m = ts.metrics || {};
+    const orig = ctx.originator || getEventRequestOriginatorInfo(activeEv);
+    const crewDir = Array.isArray(state.crew) ? state.crew : [];
+
+    if (statusPillEl) {
+      statusPillEl.textContent = `${evTitle} · ${durLabel}`;
+    }
+
+    const findPersonByNameOrId = (nameOrId) => {
+      if (nameOrId === null || typeof nameOrId === 'undefined' || nameOrId === '') return null;
+      if (typeof nameOrId === 'number' || /^\d+$/.test(String(nameOrId))) {
+        const nid = Number(nameOrId);
+        return crewDir.find((c) => Number(c.id) === nid) || null;
+      }
+      const key = String(nameOrId).trim().toLowerCase();
+      if (!key || isPlaceholderLeadershipValue(key)) return null;
+      return crewDir.find((c) => String(c.full_name || '').trim().toLowerCase() === key || String(c.username || '').trim().toLowerCase() === key) || null;
+    };
+
+    const avatarColors = ['#2563eb', '#0f766e', '#7c3aed', '#b45309', '#be123c', '#0284c7', '#4f46e5'];
+    const getInitials = (name) => {
+      const parts = String(name || 'RE').trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 0) return 'RE';
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    };
+
+    const renderExecAvatar = (personObj, fallbackName = 'Crew') => {
+      const disp = String(personObj?.full_name || personObj?.username || fallbackName || 'Crew').trim();
+      const rawPhoto = String(personObj?.profile_image_url || personObj?.profile_image || '').trim();
+      if (rawPhoto) {
+        return `<span class="df-exec-avatar"><img src="${escapeHtml(rawPhoto)}" alt="${escapeHtml(disp)}" loading="lazy" onerror="this.parentElement.classList.add('is-fallback');this.remove();" /><span class="df-exec-avatar-fallback">${escapeHtml(getInitials(disp))}</span></span>`;
+      }
+      let hash = 0;
+      for (let i = 0; i < disp.length; i++) hash = ((hash << 5) - hash) + disp.charCodeAt(i);
+      const bg = avatarColors[Math.abs(hash) % avatarColors.length];
+      return `<span class="df-exec-avatar is-initials" style="background:${bg};">${escapeHtml(getInitials(disp))}</span>`;
+    };
+
+    const renderDotPill = (tone, label) =>
+      `<span class="df-exec-dot-pill is-${escapeHtml(tone)}"><span class="df-exec-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span></span>`;
+
+    const renderPersonRow = ({ personObj, name, subtitle, tone, badgeLabel, titleAttr = '' }) => `
+      <div class="df-exec-person-item"${titleAttr ? ` title="${escapeHtml(titleAttr)}"` : ''}>
+        ${renderExecAvatar(personObj, name)}
+        <div class="df-exec-person-meta">
+          <div class="df-exec-person-name">${escapeHtml(name)}</div>
+          <div class="df-exec-person-sub">${escapeHtml(subtitle)}</div>
+        </div>
+        <div class="df-exec-person-status">${renderDotPill(tone, badgeLabel)}</div>
+      </div>
+    `;
+
+    // Overall readiness status pill
+    let overallTone = 'warn';
+    let overallLabel = 'In Progress';
+    if (isDisabled) {
+      overallTone = 'danger';
+      overallLabel = 'Event Disabled';
+    } else if (!ctx.hasTechLead) {
+      overallTone = 'danger';
+      overallLabel = 'Needs Tech Lead';
+    } else if (!ctx.isApproved && m.hasAnySupportScope && !ctx.isSmApproved) {
+      overallTone = 'warn';
+      overallLabel = 'Awaiting Approvals';
+    } else if (!ctx.isApproved) {
+      overallTone = 'warn';
+      overallLabel = 'Awaiting Tech Lead';
+    } else if (m.hasAnySupportScope && !ts.tier4_support?.approved) {
+      overallTone = 'warn';
+      overallLabel = 'Support Pending';
+    } else if (!ts.site_ops?.unlocked) {
+      overallTone = 'info';
+      overallLabel = 'Crew Confirming';
+    } else {
+      overallTone = 'ok';
+      overallLabel = 'Gate Ready';
+    }
+
+    // Request meta summary (exact same info as Tier 1 footer)
+    const reqBranches = (activeEv.requirements && activeEv.requirements.branches) || {};
+    const assignedSet = new Set((activeEv.assigned_technicians || []).map(Number));
+    const targetItems = getEventTargetsProgressItems(reqBranches, assignedSet);
+    const supReqCount = Math.max(0, Number(reqBranches['Support Staff'] || 0));
+    const techBranchSum = ctx.deptNames.reduce((acc, k) => acc + Math.max(0, Number(reqBranches[k] || 0)), 0);
+    const reqTechCount = techBranchSum > 0 ? techBranchSum : Math.max(0, Number(ctx.techDeptMemberCount || 0));
+    const reqPrefixShort = orig.isAdminOrigin ? 'Admin' : 'PM';
+    const reqSummaryText = `${reqPrefixShort} Request: ${reqTechCount} technician${reqTechCount === 1 ? '' : 's'}${supReqCount > 0 ? ` · ${supReqCount} support staff` : ''}`;
+    const reqCreatedText = formatRequestDateTime(activeEv.created_at || activeEv.requirements_sent_at || '');
+    const liveTimerChipHtml = buildCompactLiveTimerChipHtml(activeEv, { showAdminControls: false });
+    const briefNotes = String(activeEv.requirements?.notes || '').trim();
+    const supNotes = String(activeEv.requirements?.support_notes || '').trim();
+    const disabledBannerHtml = buildEventDisabledBannerHtml(activeEv, '10px');
+
+    // Card 2: Leadership Strip (Exact Image 2 horizontal row)
+    const leadersList = [];
+    const pmPersonObj = findPersonByNameOrId(activeEv.project_manager) || (!orig.isAdminOrigin ? findPersonByNameOrId(activeEv.created_by_id) : null);
+    const pmDisplayName = ctx.hasRealPm ? ctx.pmName : (!orig.isAdminOrigin ? orig.name : 'Unassigned');
+
+    if (orig.isAdminOrigin) {
+      const adminObj = findPersonByNameOrId(activeEv.created_by_id) || findPersonByNameOrId(orig.name);
+      leadersList.push({
+        personObj: adminObj,
+        name: orig.name || 'Administrator',
+        subtitle: `Administrator · Tier 1 Request Owner`,
+        tone: 'ok',
+        badgeLabel: 'Initiated',
+      });
+    }
+    if (ctx.hasRealPm || !orig.isAdminOrigin) {
+      leadersList.push({
+        personObj: pmPersonObj,
+        name: pmDisplayName,
+        subtitle: `Project Manager · ${orig.isAdminOrigin ? 'Tier 1 Assigned' : 'Tier 1 Owner'}`,
+        tone: pmDisplayName !== 'Unassigned' ? 'ok' : 'muted',
+        badgeLabel: pmDisplayName !== 'Unassigned' ? 'Initiated' : 'Unassigned',
+      });
+    }
+
+    const tlObj = findPersonByNameOrId(activeEv.tech_lead || activeEv.lead_name);
+    const tlStaffedCount = Number(m.techTotal || 0);
+    const tlTargetTotal = Number(m.techReqTotal || 0);
+    const tlSubMeta = !ctx.hasTechLead
+      ? 'Technical Lead · Tier 2'
+      : (ctx.isApproved
+        ? `Tech Lead · ${tlStaffedCount}${tlTargetTotal > 0 ? `/${tlTargetTotal}` : ''} staffed`
+        : `Tech Lead · ${tlTargetTotal > 0 ? `${tlTargetTotal} targeted` : 'Tier 2'}`);
+    const tlTone = !ctx.hasTechLead ? 'danger' : (ctx.isApproved ? (ts.tier2_tech_lead?.approved ? 'ok' : 'info') : 'warn');
+    const tlBadge = !ctx.hasTechLead
+      ? 'Unassigned'
+      : (ctx.isApproved ? (ts.tier2_tech_lead?.approved ? 'Staffed' : 'Approved') : 'Awaiting Approval');
+    leadersList.push({
+      personObj: tlObj,
+      name: ctx.hasTechLead ? ctx.tlName : 'Unassigned',
+      subtitle: tlSubMeta,
+      tone: tlTone,
+      badgeLabel: tlBadge,
+    });
+
+    const smObj = findPersonByNameOrId(activeEv.security_manager);
+    const supConf = Number(m.supportConfirmedCount || 0);
+    const supNeed = Number(m.supportReqNeed || 0);
+    const smSubMeta = !ctx.hasSecurityManager
+      ? `Security Manager · Optional`
+      : (ts.tier4_support?.approved
+        ? `Security Mgr · ${supConf}${supNeed > 0 ? `/${supNeed}` : ''} confirmed`
+        : (ctx.isSmApproved
+          ? `Security Mgr · ${supConf}${supNeed > 0 ? `/${supNeed}` : ''} selected`
+          : `Security Mgr · Tier 4`));
+    const smTone = !ctx.hasSecurityManager
+      ? (!m.hasAnySupportScope ? 'muted' : 'warn')
+      : (ts.tier4_support?.approved ? 'ok' : (ctx.isSmApproved ? 'info' : 'warn'));
+    const smBadge = !ctx.hasSecurityManager
+      ? (!m.hasAnySupportScope ? 'Optional' : 'Unassigned')
+      : (ts.tier4_support?.approved ? 'Confirmed' : (ctx.isSmApproved ? 'Approved' : 'Awaiting Approval'));
+    leadersList.push({
+      personObj: smObj,
+      name: ctx.hasSecurityManager ? ctx.smName : 'No Security Manager',
+      subtitle: smSubMeta,
+      tone: smTone,
+      badgeLabel: smBadge,
+    });
+
+    // Card 3: Technical Track & 6 Departments
+    const rosterMeta = activeEv.assigned_roster || {};
+    const onBehalfIdSet = new Set((Array.isArray(rosterMeta.tech_confirmed_on_behalf_ids) ? rosterMeta.tech_confirmed_on_behalf_ids : []).map(Number));
+    const techMembersList = ctx.techMembers || [];
+    const techConfirmed = Number(m.techConfirmedCount || 0);
+    const techTotal = Number(m.techTotal || 0);
+    const techDeclined = Number(m.techDeclinedCount || 0);
+    const deptNotesList = (state.eventDeptConfirmations && state.eventDeptConfirmations[evId]) || [];
+
+    const deptTargetsStripHtml = targetItems.length > 0
+      ? `
+        <div class="df-exec-targets-strip">
+          <span class="df-exec-targets-prefix">${escapeHtml(orig.targetsPrefix || 'Targets:')}</span>
+          ${targetItems.map((it) => `
+            <span class="df-exec-target-chip ${it.met ? 'is-ok' : 'is-warn'}">
+              <span class="df-exec-dot" aria-hidden="true"></span>
+              <span>${escapeHtml(it.dispDept)}</span>
+              <strong>${it.assigned}/${it.need}</strong>
+            </span>
+          `).join('')}
+        </div>
+      `
+      : '';
+
+    const techRosterHtml = techMembersList.length > 0
+      ? `<div class="df-exec-roster-grid">
+          ${techMembersList.map((member) => {
+            const uid = Number(member.id);
+            const rec = ctx.asgMap[String(uid)] || {};
+            const st = String(rec.confirmation_status || 'pending').toLowerCase();
+            const deptLbl = rec.branch_dept || resolveCrewCanonicalDepartment(member) || member.department || 'Technical';
+            const viaTl = st === 'confirmed' && onBehalfIdSet.has(uid);
+            const tone = st === 'confirmed' ? 'ok' : (st === 'declined' ? 'danger' : 'warn');
+            const badgeLbl = viaTl ? 'Confirmed (TL)' : (st === 'confirmed' ? 'Confirmed' : (st === 'declined' ? 'Declined' : 'Pending'));
+            const subParts = [deptLbl, member.role_display || member.role || 'Technician'];
+            if (member.badge_code) subParts.push(member.badge_code);
+            return renderPersonRow({
+              personObj: member,
+              name: member.full_name || member.username || `Tech #${uid}`,
+              subtitle: subParts.filter(Boolean).join(' · '),
+              tone,
+              badgeLabel: badgeLbl,
+              titleAttr: viaTl ? 'Confirmed by Technical Lead on technician\'s behalf' : '',
+            });
+          }).join('')}
+        </div>`
+      : `<div class="df-exec-quiet-note">
+          ${!ctx.hasTechLead
+            ? 'No Technical Lead assigned yet — awaiting Tier 1 Command to assign a Technical Lead.'
+            : (!ctx.isApproved
+              ? `Awaiting <strong>${escapeHtml(ctx.tlName)}</strong> to approve Tier 2 and staff ${reqTechCount > 0 ? `the <strong>${reqTechCount}</strong> targeted technical slot${reqTechCount === 1 ? '' : 's'}` : 'technical crew'}.`
+              : `Approved by <strong>${escapeHtml(activeEv.tech_lead_approved_by_name || ctx.tlName)}</strong> — awaiting technician allocation across the 6 technical departments.`)}
+        </div>`;
+
+    // Card 4: Support & Security Track (Tier 4)
+    const supportMembersList = ctx.supportList || [];
+    const supportReqs = ctx.supportReqs || [];
+    const smApprovedBy = String(rosterMeta.support_roster_confirmed_by_name || activeEv.security_manager_approved_by_name || ctx.smName || '').trim();
+    const smApprovedAtRaw = String(rosterMeta.support_roster_confirmed_at || activeEv.security_manager_approved_at || '').trim();
+    const smApprovedAtLbl = smApprovedAtRaw ? formatRequestDateTime(smApprovedAtRaw) : '';
+    const smNote = String(activeEv.security_manager_approval_note || '').trim();
+
+    const supportSubtitleRight = !m.hasAnySupportScope
+      ? 'No support staff requested · Auto-passed'
+      : `Tier 4 · ${supConf}${supNeed > 0 ? `/${supNeed}` : ''} confirmed${ctx.hasSecurityManager ? ` · ${ctx.smName}` : ''}`;
+
+    const supportMetaLine = (ts.tier4_support?.approved && supportMembersList.length > 0 && smApprovedBy)
+      ? `<div class="df-exec-subline">Confirmed by <strong>${escapeHtml(smApprovedBy)}</strong>${smApprovedAtLbl ? ` · ${escapeHtml(smApprovedAtLbl)}` : ''}${smNote ? ` · Note: "${escapeHtml(smNote)}"` : ''}</div>`
+      : '';
+
+    const supportRosterHtml = supportMembersList.length > 0
+      ? `<div class="df-exec-roster-grid">
+          ${supportMembersList.map((member) => {
+            const uid = Number(member.id);
+            const rec = ctx.asgMap[String(uid)] || {};
+            const st = String(rec.confirmation_status || 'confirmed').toLowerCase();
+            const tone = st === 'confirmed' ? 'ok' : (st === 'declined' ? 'danger' : 'warn');
+            const badgeLbl = st === 'confirmed' ? 'Confirmed' : (st === 'declined' ? 'Declined' : 'Pending');
+            const subParts = [member.role_display || member.role || 'Support Staff'];
+            if (member.department && String(member.department).toLowerCase() !== String(subParts[0]).toLowerCase()) {
+              subParts.push(member.department);
+            }
+            if (member.badge_code) subParts.push(member.badge_code);
+            return renderPersonRow({
+              personObj: member,
+              name: member.full_name || member.username || `Staff #${uid}`,
+              subtitle: subParts.filter(Boolean).join(' · '),
+              tone,
+              badgeLabel: badgeLbl,
+            });
+          }).join('')}
+        </div>`
+      : `<div class="df-exec-quiet-note">
+          ${!m.hasAnySupportScope
+            ? 'No Support Staff requested for this event — Tier 4 Support Track passed automatically.'
+            : (ctx.hasSecurityManager
+              ? `Awaiting Security Manager <strong>${escapeHtml(ctx.smName)}</strong> to confirm deployed Support Staff.`
+              : 'Support Staff requested — awaiting assignment.')}
+        </div>`;
+
+    const adhocReqsHtml = supportReqs.length > 0
+      ? `<div class="df-exec-adhoc-strip">
+          <span class="df-exec-targets-prefix">Ad-Hoc Support Requests:</span>
+          ${supportReqs.map((sr) => {
+            const rolesStr = Object.entries(sr.requested_roles || {}).map(([k, v]) => `${v}x ${k}`).join(', ') || 'Support Crew';
+            const srSt = String(sr.status || 'pending').toLowerCase();
+            const srTone = srSt === 'fulfilled' ? 'ok' : 'warn';
+            return `<span class="df-exec-target-chip is-${srTone}"><span class="df-exec-dot" aria-hidden="true"></span><span>#${Number(sr.id)} ${escapeHtml(rolesStr)}</span><strong>${escapeHtml(srSt)}</strong></span>`;
+          }).join('')}
+        </div>`
+      : '';
+
+    // Card 5: Gate Readiness & Track Sync (Tier 5)
+    const onSiteForEv = (state.rollCallList || []).filter((rc) =>
+      String(rc.checkpoint_type || '') === 'event_venue'
+      && (String(rc.checkpoint_id || '') === evId || String(rc.checkpoint_id || '') === String(activeEv.id || ''))
+    ).length;
+
+    const techTrackTone = ts.tier3_technicians?.approved ? 'ok' : (ts.tier2_tech_lead?.locked ? 'danger' : 'warn');
+    const techTrackLabel = ts.tier3_technicians?.approved ? 'Ready' : (ts.tier2_tech_lead?.locked ? 'Locked' : 'In Progress');
+    const supTrackTone = !m.hasAnySupportScope ? 'ok' : (ts.tier4_support?.approved ? 'ok' : 'warn');
+    const supTrackLabel = !m.hasAnySupportScope ? 'Not Needed' : (ts.tier4_support?.approved ? 'Ready' : 'Pending');
+    const gateSyncTone = ts.site_ops?.unlocked ? 'ok' : 'warn';
+    const gateSyncLabel = ts.site_ops?.unlocked ? 'Gate Ready' : 'Awaiting Tracks';
+
+    const evLogs = ctx.evLogs || [];
+    const auditLogsDetailsHtml = evLogs.length > 0
+      ? `
+        <details class="df-exec-audit-details">
+          <summary>Dispatch Audit Trail (${evLogs.length} logged event${evLogs.length === 1 ? '' : 's'})</summary>
+          <div class="df-exec-audit-list">
+            ${evLogs.slice(0, 8).map((lg) => `
+              <div class="df-exec-audit-row">
+                <span class="df-exec-audit-action">${escapeHtml(String(lg.action_type || lg.action || 'Update').replace(/_/g, ' '))}</span>
+                <span class="df-exec-audit-msg">${escapeHtml(lg.details || lg.notes || lg.message || 'Status updated')}</span>
+                <span class="df-exec-audit-meta">${escapeHtml(lg.actor_name || lg.created_by_name || 'System')}${lg.created_at ? ` · ${escapeHtml(formatRequestDateTime(lg.created_at))}` : ''}</span>
+              </div>
+            `).join('')}
+          </div>
+        </details>
+      `
+      : '';
+
+    diagramEl.classList.remove('df-fork-pipeline', 'is-role-scoped');
+    diagramEl.classList.add('is-exec-cards-canvas');
+    diagramEl.innerHTML = `
+      <div class="df-exec-board">
+        <!-- Card 1: Event Dispatch Summary -->
+        <div class="df-exec-card df-exec-hero-card">
+          <div class="df-exec-card-head">
+            <div class="df-exec-hero-title-group">
+              <h2 class="df-exec-card-title df-exec-event-title">${escapeHtml(evTitle)}</h2>
+              <span class="df-exec-duration-tag">${escapeHtml(durLabel)}</span>
+              ${liveTimerChipHtml ? `<span class="df-exec-timer-wrap">${liveTimerChipHtml}</span>` : ''}
+            </div>
+            <div class="df-exec-hero-right">
+              ${renderDotPill(overallTone, overallLabel)}
+              ${isScreenPermittedForCurrentUser('wrapup-reports') ? `
+                <button type="button" class="btn btn-secondary-32-sm js-open-wrapup-report" data-event-id="${escapeHtml(evId)}" title="Open Event Wrap-Up &amp; Crew Timesheet Pack">
+                  ${svgIconHtml('clipboard', 'width:12px;height:12px;')}
+                  <span>Wrap-Up Pack</span>
+                </button>` : ''}
+            </div>
+          </div>
+          <div class="df-exec-meta-row">
+            <span class="df-exec-meta-item">${svgIconHtml('map-pin-13', 'width:13px;height:13px;')}<strong>${escapeHtml(evLoc)}</strong></span>
+            <span class="df-exec-meta-sep" aria-hidden="true">·</span>
+            <span class="df-exec-meta-item">${svgIconHtml('calendar-days-15', 'width:13px;height:13px;')}<span>${escapeHtml(dateRangeText)}</span></span>
+            <span class="df-exec-meta-sep" aria-hidden="true">·</span>
+            <span class="df-exec-meta-item">${svgIconHtml('metric-clock-3', 'width:13px;height:13px;')}<span>Call Time <strong>${escapeHtml(callTimeText)}</strong></span></span>
+            <span class="df-exec-meta-sep" aria-hidden="true">·</span>
+            <span class="df-exec-meta-item"><span>${escapeHtml(reqSummaryText)}</span></span>
+            <span class="df-exec-meta-sep" aria-hidden="true">·</span>
+            <span class="df-exec-meta-item"><span>Created <strong>${escapeHtml(reqCreatedText)}</strong></span></span>
+          </div>
+          ${disabledBannerHtml}
+          ${briefNotes ? `<div class="df-exec-brief-note"><strong>Command Brief:</strong> ${escapeHtml(briefNotes)}</div>` : ''}
+          ${supNotes ? `<div class="df-exec-brief-note"><strong>Support Brief:</strong> ${escapeHtml(supNotes)}</div>` : ''}
+        </div>
+
+        <!-- Card 2: Dispatch Leadership (Image 2 Horizontal Card Pattern) -->
+        <div class="df-exec-card">
+          <div class="df-exec-card-head">
+            <h3 class="df-exec-card-title">Dispatch Leadership</h3>
+            <span class="df-exec-card-sub">Command &amp; track owners</span>
+          </div>
+          <div class="df-exec-roster-grid df-exec-leaders-grid">
+            ${leadersList.map(renderPersonRow).join('')}
+          </div>
+        </div>
+
+        <!-- Card 3: Technical Track & 6 Departments -->
+        <div class="df-exec-card">
+          <div class="df-exec-card-head">
+            <h3 class="df-exec-card-title">Technical Track &amp; Departments</h3>
+            <span class="df-exec-card-sub">Tiers 2–3 · ${techConfirmed}/${techTotal} confirmed${techDeclined > 0 ? ` · ${techDeclined} declined` : ''}${reqTechCount > 0 ? ` · ${reqTechCount} targeted` : ''}${deptNotesList.length > 0 ? ` · ${deptNotesList.length} dept note${deptNotesList.length === 1 ? '' : 's'}` : ''}</span>
+          </div>
+          ${deptTargetsStripHtml}
+          ${techRosterHtml}
+        </div>
+
+        <!-- Card 4: Support & Security Track -->
+        <div class="df-exec-card">
+          <div class="df-exec-card-head">
+            <h3 class="df-exec-card-title">Support &amp; Security Track</h3>
+            <span class="df-exec-card-sub">${escapeHtml(supportSubtitleRight)}</span>
+          </div>
+          ${supportMetaLine}
+          ${supportRosterHtml}
+          ${adhocReqsHtml}
+        </div>
+
+        <!-- Card 5: Gate Readiness & Track Sync -->
+        <div class="df-exec-card">
+          <div class="df-exec-card-head">
+            <h3 class="df-exec-card-title">Gate Readiness &amp; Sync</h3>
+            <span class="df-exec-card-sub">Tier 5 · Parallel track convergence</span>
+          </div>
+          <div class="df-exec-roster-grid df-exec-leaders-grid">
+            <div class="df-exec-person-item">
+              <span class="df-exec-icon-medallion is-${escapeHtml(techTrackTone)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
+              <div class="df-exec-person-meta">
+                <div class="df-exec-person-name">Technical Track (Tiers 2–3)</div>
+                <div class="df-exec-person-sub">${escapeHtml(ctx.tlName)} · ${techConfirmed}/${techTotal || reqTechCount || 0} confirmed</div>
+              </div>
+              <div class="df-exec-person-status">${renderDotPill(techTrackTone, techTrackLabel)}</div>
+            </div>
+            <div class="df-exec-person-item">
+              <span class="df-exec-icon-medallion is-${escapeHtml(supTrackTone)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+              <div class="df-exec-person-meta">
+                <div class="df-exec-person-name">Support Track (Tier 4)</div>
+                <div class="df-exec-person-sub">${escapeHtml(ctx.smName)}${m.hasAnySupportScope ? ` · ${supConf}${supNeed > 0 ? `/${supNeed}` : ''} confirmed` : ' · No support needed'}</div>
+              </div>
+              <div class="df-exec-person-status">${renderDotPill(supTrackTone, supTrackLabel)}</div>
+            </div>
+            <div class="df-exec-person-item">
+              <span class="df-exec-icon-medallion is-${escapeHtml(gateSyncTone)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
+              <div class="df-exec-person-meta">
+                <div class="df-exec-person-name">Gate &amp; Attendance</div>
+                <div class="df-exec-person-sub">${onSiteForEv} on-site · ${ctx.confirmedCount || 0} confirmed · ${evLogs.length} logs</div>
+              </div>
+              <div class="df-exec-person-status">${renderDotPill(gateSyncTone, gateSyncLabel)}</div>
+            </div>
+          </div>
+          ${auditLogsDetailsHtml}
+        </div>
+      </div>
+    `;
+
+    diagramEl.querySelectorAll('.js-open-wrapup-report').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetEvId = btn.getAttribute('data-event-id') || evId;
+        if (typeof openWrapUpReportForEvent === 'function') {
+          openWrapUpReportForEvent(targetEvId);
+        } else {
+          state.selectedWrapUpEventId = targetEvId;
+          switchScreen('wrapup-reports');
+        }
+      });
+    });
+  }
+
   function renderDispatchPipelineInto(diagramEl, inspectorEl, statusPillEl, ctx) {
     if (!diagramEl) return;
     const trackInfo = getCurrentUserDispatchTrackInfo(ctx);
+    const explorerCard = diagramEl.closest('#dispatch-flow-explorer-card');
+    if (trackInfo.isExecViewer && diagramEl.id === 'dispatch-flow-diagram') {
+      renderExecutiveDispatchCardsInto(diagramEl, inspectorEl, statusPillEl, ctx, trackInfo);
+      return;
+    }
+    if (explorerCard) explorerCard.classList.remove('is-exec-cards-mode');
+    diagramEl.classList.remove('is-exec-cards-canvas');
+    const pageSubtitleRestore = document.querySelector('#screen-dispatch-flow .page-subtitle');
+    if (pageSubtitleRestore && diagramEl.id === 'dispatch-flow-diagram') {
+      pageSubtitleRestore.textContent = 'Interactive command pipeline from Event Command & Tech Lead Selection through 6 Technical Departments, Support Fulfilment & Readiness Audit.';
+    }
     const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
     if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
       pageStatusBadge.textContent = trackInfo.isExecViewer
