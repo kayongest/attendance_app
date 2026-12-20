@@ -855,6 +855,7 @@
       // Default fallback roles
       state.roles = [
         { id: 1, role_key: 'admin', title: 'Administrator', clearance_level: 'L4_ALL_ACCESS', clearance_code: 'L4', clearance_title: 'Level 4 - All Access', clearance_color: '#10b981', department: 'Executive', description: 'Full operational control, security matrix management, user provision and badge issuance.', is_system: 1, is_active: 1, staff_count: 1 },
+        { id: 13, role_key: 'cto', title: 'CTO (Executive View)', clearance_level: 'L4_ALL_ACCESS', clearance_code: 'L4', clearance_title: 'Level 4 - All Access', clearance_color: '#10b981', department: 'Executive', description: 'Company-wide read-only executive oversight across live attendance reports, full 5-tier Dispatch Flow, and Wrap-Up reports.', is_system: 1, is_active: 1, staff_count: 0 },
         { id: 2, role_key: 'stock_controller', title: 'Gate Controller', clearance_level: 'L3_STOCK_WAREHOUSE', clearance_code: 'L3', clearance_title: 'Level 3 - Gate Controller', clearance_color: '#8b5cf6', department: 'Operations', description: 'Strictly assigned to one Gate Terminal (#pane-kiosk) for live attendance check-in/out scanning.', is_system: 1, is_active: 1, staff_count: 2 },
         { id: 3, role_key: 'tech_lead', title: 'Technical Lead', clearance_level: 'L4_ALL_ACCESS', clearance_code: 'L4', clearance_title: 'Level 4 - All Access', clearance_color: '#10b981', department: 'Production', description: 'Supervises audio, video, lighting and rigging operations across all checkpoints.', is_system: 1, is_active: 1, staff_count: 1 },
         { id: 4, role_key: 'technician', title: 'Stage & Audio Technician', clearance_level: 'L2_TECH_STAGE', clearance_code: 'L2', clearance_title: 'Level 2 - Technical & Stage', clearance_color: '#3b82f6', department: 'Audio', description: 'Configures FOH audio arrays, monitor consoles, and mic systems on stage and FOH.', is_system: 1, is_active: 1, staff_count: 8 },
@@ -2150,6 +2151,9 @@
       'admin',
       'administrator',
       'manager',
+      'cto',
+      'executive',
+      'director',
       'project_manager',
       'event_coordinator',
       'tech_lead',
@@ -2187,7 +2191,8 @@
       return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
     }
     if (tabKey === 'productionCrew_Roaster') {
-      if (typeof isCurrentUserTechLeadOnly === 'function' && isCurrentUserTechLeadOnly()) return false;
+      if ((typeof isCurrentUserTechLeadOnly === 'function' && isCurrentUserTechLeadOnly())
+        || (typeof isCurrentUserExecutiveViewer === 'function' && isCurrentUserExecutiveViewer())) return false;
       const sec = document.getElementById('overview-section-roster');
       return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
     }
@@ -3597,7 +3602,7 @@
     const hasOwConfig = owItems.some((it) => String(it.widget_key) === 'overview_dispatch_requests');
     const permitted = hasOwConfig
       ? isOverviewWidgetPermitted('overview_dispatch_requests')
-      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand());
+      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand() || isCurrentUserExecutiveViewer());
     if (!permitted) {
       if (isCurrentUserStockManagerOnly()) {
         const whList = state.checkpoints?.stock_warehouses || [];
@@ -3655,6 +3660,7 @@
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmCommand = !isCurrentUserAdmin() && isCurrentUserEventCommand();
+    const isExecViewer = isCurrentUserExecutiveViewer();
     const canOpenDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
     const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
     const visibleEvents = getVisibleEventsList();
@@ -3982,9 +3988,11 @@
     const endedCount = endedEntries.length;
     const viewMode = state.overviewDispatchViewMode === 'list' ? 'list' : 'board';
 
-    const rolePillLabel = isSecMgrOnly
-      ? 'Security Manager · Tier 4'
-      : (isTechLeadOnly ? 'Technical Lead · Tiers 2–3' : (isPmCommand ? 'Project Manager · Dispatch' : 'Dispatch Overview'));
+    const rolePillLabel = isExecViewer
+      ? 'CTO · Executive Read-Only'
+      : (isSecMgrOnly
+        ? 'Security Manager · Tier 4'
+        : (isTechLeadOnly ? 'Technical Lead · Tiers 2–3' : (isPmCommand ? 'Project Manager · Dispatch' : 'Dispatch Overview')));
 
     const summaryPillHtml = ongoingCount > 0
       ? `<span class="status-badge status-badge-green-sm">${uiIcon('dot', 9, 'margin-right:4px;')}${ongoingCount} Ongoing Live</span>`
@@ -5983,6 +5991,12 @@
     return role === 'admin' || role === 'manager' || role === 'administrator';
   }
 
+  function isCurrentUserExecutiveViewer() {
+    if (!state.currentUser || isCurrentUserAdmin()) return false;
+    const role = (state.currentUser.role || '').toLowerCase();
+    return role === 'cto' || role === 'executive' || role === 'director';
+  }
+
   function isCurrentUserEventCommand() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
@@ -6114,12 +6128,15 @@
   function isCurrentUserTechnician() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
-    return role === 'technician' || (!isCurrentUserAdmin() && !isCurrentUserEventCommand() && !isCurrentUserTechLead() && !isCurrentUserSecurityManager() && !isCurrentUserStockManager() && !isCurrentUserStockController());
+    return role === 'technician' || (!isCurrentUserAdmin() && !isCurrentUserExecutiveViewer() && !isCurrentUserEventCommand() && !isCurrentUserTechLead() && !isCurrentUserSecurityManager() && !isCurrentUserStockManager() && !isCurrentUserStockController());
   }
 
   function isScreenPermittedForCurrentUser(screenKey) {
     if (isCurrentUserAdmin()) return true;
     const normalizedKey = (screenKey === 'stock-manager' || screenKey === 'venue-security') ? 'events' : screenKey;
+    if (isCurrentUserExecutiveViewer()) {
+      return ['overview', 'dispatch-flow', 'wrapup-reports'].includes(normalizedKey);
+    }
     if (normalizedKey === 'analytics' || normalizedKey === 'access-matrix') {
       return false;
     }
@@ -13718,6 +13735,9 @@
   function isNavItemPermittedForCurrentUser(item) {
     if (!item || Number(item.is_enabled) !== 1) return false;
     const navTarget = String(item.nav_target || '').trim();
+    if (isCurrentUserExecutiveViewer()) {
+      return ['overview', 'dispatch-flow', 'wrapup-reports'].includes(navTarget);
+    }
     if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
       return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
     }
@@ -14269,6 +14289,9 @@
       return roleTokens.includes('admin') || roleTokens.includes('administrator') || roleTokens.includes('all');
     }
     if ((rawRole === 'technical_lead' && roleTokens.includes('tech_lead')) || (rawRole === 'tech_lead' && roleTokens.includes('technical_lead'))) {
+      return true;
+    }
+    if (isCurrentUserExecutiveViewer() && (roleTokens.includes('cto') || roleTokens.includes('executive') || roleTokens.includes('director'))) {
       return true;
     }
     return roleTokens.includes(rawRole);
@@ -18388,15 +18411,16 @@
 
   function getCurrentUserDispatchTrackInfo(ctx) {
     const isAdmin = isCurrentUserAdmin();
-    const isEventCommand = !isAdmin && isCurrentUserEventCommand();
-    const isTechLeadOnly = isCurrentUserTechLeadOnly();
-    const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
-    const isStockOpsOnly = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly
+    const isExecViewer = !isAdmin && isCurrentUserExecutiveViewer();
+    const isEventCommand = !isAdmin && !isExecViewer && isCurrentUserEventCommand();
+    const isTechLeadOnly = !isExecViewer && isCurrentUserTechLeadOnly();
+    const isSecMgrOnly = !isExecViewer && isCurrentUserSecurityManagerOnly();
+    const isStockOpsOnly = !isAdmin && !isExecViewer && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly
       && (isCurrentUserStockManagerOnly() || isCurrentUserStockController());
     const rawRole = String(state.currentUser?.role || '').toLowerCase();
-    const isSupportRole = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly
+    const isSupportRole = !isAdmin && !isExecViewer && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly
       && ['support_staff', 'driver', 'decorator', 'security', 'venue_crew'].includes(rawRole);
-    const isTechnicianRole = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly && !isSupportRole;
+    const isTechnicianRole = !isAdmin && !isExecViewer && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly && !isSupportRole;
     const myUid = Number(state.currentUser?.id || 0);
     const myAsg = (ctx.activeEv && myUid > 0 && ctx.asgMap) ? ctx.asgMap[String(myUid)] : null;
     const myAsgIsSupport = Boolean(myAsg && String(myAsg.branch_dept || '').toLowerCase() === 'support staff');
@@ -18410,6 +18434,9 @@
     if (isAdmin) {
       visibleTiers = ['tier1_command', 'tier2_tech_lead', 'tier3_technicians', 'tier4_support', 'site_ops'];
       scopeLabel = 'Full 5-Tier Command Pipeline (Administrator)';
+    } else if (isExecViewer) {
+      visibleTiers = ['tier1_command', 'tier2_tech_lead', 'tier3_technicians', 'tier4_support', 'site_ops'];
+      scopeLabel = 'Executive Read-Only · 5-Tier Pipeline';
     } else if (isEventCommand) {
       ownedTiers.add('tier1_command');
       visibleTiers = ['tier1_command'];
@@ -18447,10 +18474,11 @@
       scopeLabel = 'Readiness View';
     }
 
-    const isFullPipeline = isAdmin;
+    const isFullPipeline = isAdmin || isExecViewer;
 
     return {
       isAdmin,
+      isExecViewer,
       isEventCommand,
       isTechLeadOnly,
       isSecMgrOnly,
@@ -18465,8 +18493,8 @@
       visibleTiers,
       visibleTierSet: new Set(visibleTiers),
       scopeLabel,
-      canSeeTechCrewDetails: Boolean(isAdmin || isEventCommand || isTechLeadOnly || myAsgIsTech),
-      canSeeSupportCrewDetails: Boolean(isAdmin || isSecMgrOnly || (isEventCommand && !ctx.hasSecurityManager) || myAsgIsSupport),
+      canSeeTechCrewDetails: Boolean(isAdmin || isExecViewer || isEventCommand || isTechLeadOnly || myAsgIsTech),
+      canSeeSupportCrewDetails: Boolean(isAdmin || isExecViewer || isSecMgrOnly || (isEventCommand && !ctx.hasSecurityManager) || myAsgIsSupport),
     };
   }
 
@@ -18518,6 +18546,27 @@
       tone = 'warn';
       badge = 'Event Disabled';
       message = `Dispatch actions for ${evTitle} are paused while this event is disabled.`;
+    } else if (info.isExecViewer) {
+      badge = 'Executive View · Read-Only';
+      if (!ctx.hasTechLead) {
+        tone = 'wait';
+        message = `Awaiting Tier 1 Command to assign a Technical Lead for ${evTitle}.`;
+      } else if (!ctx.isApproved && m.hasAnySupportScope && !ctx.isSmApproved) {
+        tone = 'wait';
+        message = `Awaiting parallel approvals from Technical Lead (${ctx.tlName}) and Security Manager (${ctx.smName}).`;
+      } else if (!ctx.isApproved) {
+        tone = 'wait';
+        message = `Awaiting Technical Lead (${ctx.tlName}) approval to unlock Tier 2 Technical Supervision.`;
+      } else if (m.hasAnySupportScope && !ts.tier4_support?.approved) {
+        tone = 'wait';
+        message = `Technical Track active (${m.techConfirmedCount || 0}/${m.techTotal || 0} confirmed) · Support Track pending with ${ctx.smName} (${m.supportConfirmedCount || 0}${m.supportReqNeed > 0 ? `/${m.supportReqNeed}` : ''}).`;
+      } else if (!ts.site_ops?.unlocked) {
+        tone = 'wait';
+        message = `Dispatch in progress · Technical confirmed ${m.techConfirmedCount || 0}/${m.techTotal || 0}${m.hasAnySupportScope ? ` · Support confirmed ${m.supportConfirmedCount || 0}${m.supportReqNeed > 0 ? `/${m.supportReqNeed}` : ''}` : ''}.`;
+      } else {
+        tone = 'ok';
+        message = `Gate Ready · All dispatch tracks confirmed for ${evTitle} (${m.techConfirmedCount || 0}/${m.techTotal || 0} tech${m.hasAnySupportScope ? `, ${m.supportConfirmedCount || 0} support` : ''}).`;
+      }
     } else if (info.isSecMgrOnly) {
       if (!m.hasAnySupportScope) {
         tone = 'ok';
@@ -18674,7 +18723,9 @@
     const trackInfo = getCurrentUserDispatchTrackInfo(ctx);
     const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
     if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
-      pageStatusBadge.textContent = trackInfo.isFullPipeline ? '5-Tier Pipeline' : trackInfo.scopeLabel;
+      pageStatusBadge.textContent = trackInfo.isExecViewer
+        ? 'Executive Read-Only · 5-Tier Pipeline'
+        : (trackInfo.isFullPipeline ? '5-Tier Pipeline' : trackInfo.scopeLabel);
     }
 
     if (!ctx || !ctx.activeEv) {
@@ -18683,6 +18734,11 @@
       }
       diagramEl.classList.add('df-fork-pipeline', 'is-role-scoped');
       const canCreate = isScreenPermittedForCurrentUser('create-event');
+      const emptySubText = canCreate
+        ? 'Create a new event to initiate the 5-Tier Fork-Join Dispatch Flow.'
+        : (trackInfo.isExecViewer
+          ? 'No events are currently scheduled. Once an Administrator or Project Manager creates an event, its live 5-Tier Dispatch Flow will appear here.'
+          : 'Once an event is created and assigned to your role, your dispatch step will appear here.');
       diagramEl.innerHTML = `
         <div class="df-role-scope-shell" style="text-align:center;align-items:center;padding:30px 20px;gap:10px;">
           <div style="width:44px;height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(100,116,139,0.12);color:var(--text-secondary);">
@@ -18690,7 +18746,7 @@
           </div>
           <div style="font-size:16px;font-weight:800;color:var(--text-primary);">No Events in Dispatch Flow</div>
           <div style="font-size:12.5px;color:var(--text-secondary);max-width:460px;line-height:1.5;">
-            All events have been cleared or none are currently assigned. ${canCreate ? 'Create a new event to initiate the 5-Tier Fork-Join Dispatch Flow.' : 'Once an event is created and assigned to your role, your dispatch step will appear here.'}
+            All events have been cleared or none are currently assigned. ${emptySubText}
           </div>
           ${canCreate ? `<button type="button" class="btn btn-primary-38 js-df-empty-create-btn" style="margin-top:6px;">+ Create New Event</button>` : ''}
         </div>
@@ -18859,6 +18915,7 @@
       const canConfirmMySlot = Boolean(
         activeEv
         && !isActiveEvDisabled
+        && !trackInfo.isExecViewer
         && (activeNode.tierKey === 'tier3_technicians' || activeNode.tierKey === 'tier4_support')
         && myAsg
         && String(myAsg.confirmation_status || '').toLowerCase() !== 'confirmed'
@@ -18950,7 +19007,7 @@
       const showTier1CommandExtras = Boolean(
         activeNode.tierKey === 'tier1_command'
         && activeEv
-        && (isCommandCaller || isTlOnlyCaller || isSecMgrOnlyCaller)
+        && (isCommandCaller || isTlOnlyCaller || isSecMgrOnlyCaller || trackInfo.isExecViewer)
       );
 
       let workspaceBodyHtml = '';
@@ -18981,11 +19038,11 @@
               <div class="df-leadership-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px;">
                 <div class="form-field" style="margin: 0;">
                   <label class="form-label" for="${escapeHtml(inspPfx)}-techlead">Technical Lead${tier1Locks.hasAssignedTechLead ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Assigned)</span>' : ''}</label>
-                  <select id="${escapeHtml(inspPfx)}-techlead" class="form-input js-df-techlead-select" ${(tier1Locks.disableTechLead || isSecMgrOnlyCaller) ? `disabled title="${escapeHtml(tier1Locks.techLeadTitle || 'Read-only')}"` : ''}></select>
+                  <select id="${escapeHtml(inspPfx)}-techlead" class="form-input js-df-techlead-select" ${(tier1Locks.disableTechLead || isSecMgrOnlyCaller || trackInfo.isExecViewer) ? `disabled title="${escapeHtml(trackInfo.isExecViewer ? 'Executive Read-Only View' : (tier1Locks.techLeadTitle || 'Read-only'))}"` : ''}></select>
                 </div>
                 <div class="form-field" style="margin: 0;">
                   <label class="form-label" for="${escapeHtml(inspPfx)}-secmgr">Security Manager${ctx.hasSecurityManager ? ' <span style="font-size: 10px; font-weight: 600; color: #0f766e;">(Tier 4)</span>' : ' <span style="font-size: 10px; font-weight: 400; color: var(--text-muted);">(Optional)</span>'}</label>
-                  <select id="${escapeHtml(inspPfx)}-secmgr" class="form-input js-df-secmgr-select" ${disableSmTier1 ? `disabled title="${escapeHtml(smTier1Title)}"` : ''}></select>
+                  <select id="${escapeHtml(inspPfx)}-secmgr" class="form-input js-df-secmgr-select" ${(disableSmTier1 || trackInfo.isExecViewer) ? `disabled title="${escapeHtml(trackInfo.isExecViewer ? 'Executive Read-Only View' : smTier1Title)}"` : ''}></select>
                 </div>
                 ${showAdminOriginBox ? `
                 <div class="form-field" style="margin: 0;">
@@ -18994,7 +19051,7 @@
                 </div>` : ''}
                 <div class="form-field" style="margin: 0;">
                   <label class="form-label" for="${escapeHtml(inspPfx)}-pm">Project Manager${tier1Locks.showPmOwnerTag ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Request Owner)</span>' : (tier1Locks.hasAssignedPm && tier1Locks.disablePm && !isActiveEvDisabled ? ' <span style="font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Assigned)</span>' : '')}</label>
-                  <select id="${escapeHtml(inspPfx)}-pm" class="form-input js-df-pm-select" ${(tier1Locks.disablePm || isSecMgrOnlyCaller) ? `disabled title="${escapeHtml(tier1Locks.pmTitle || 'Read-only')}"` : ''}></select>
+                  <select id="${escapeHtml(inspPfx)}-pm" class="form-input js-df-pm-select" ${(tier1Locks.disablePm || isSecMgrOnlyCaller || trackInfo.isExecViewer) ? `disabled title="${escapeHtml(trackInfo.isExecViewer ? 'Executive Read-Only View' : (tier1Locks.pmTitle || 'Read-only'))}"` : ''}></select>
                 </div>
               </div>
               <div class="df-targets-banner" style="display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-subtle); font-size: 11.5px;">
@@ -19095,7 +19152,7 @@
           `;
         }
       } else if (activeNode.tierKey === 'tier3_technicians' && activeEv) {
-        if (!trackInfo.isAdmin && !trackInfo.isEventCommand && !trackInfo.isTechLeadOnly) {
+        if (!trackInfo.isAdmin && !trackInfo.isExecViewer && !trackInfo.isEventCommand && !trackInfo.isTechLeadOnly) {
           const mySt = String(myAsg?.confirmation_status || 'pending').toLowerCase();
           const myDept = String(myAsg?.branch_dept || state.currentUser?.department || 'Technical');
           const myStBadge = mySt === 'confirmed'
@@ -19549,9 +19606,9 @@
         populateLeadershipSelect(tlSel, activeEv.tech_lead || activeEv.lead_name || '', 'techlead');
         populateLeadershipSelect(pmSel, leadView.pmValInit, 'pm');
         populateLeadershipSelect(smSel, leadView.securityManagerValInit, 'securitymanager');
-        applySelectLockState(tlSel, tier1Locks.disableTechLead || isSecMgrOnlyCaller, null, tier1Locks.techLeadTitle || 'Read-only');
-        applySelectLockState(pmSel, tier1Locks.disablePm || isSecMgrOnlyCaller, null, tier1Locks.pmTitle || 'Read-only');
-        applySelectLockState(smSel, disableSmTier1, null, smTier1Title);
+        applySelectLockState(tlSel, tier1Locks.disableTechLead || isSecMgrOnlyCaller || trackInfo.isExecViewer, null, trackInfo.isExecViewer ? 'Executive Read-Only View' : (tier1Locks.techLeadTitle || 'Read-only'));
+        applySelectLockState(pmSel, tier1Locks.disablePm || isSecMgrOnlyCaller || trackInfo.isExecViewer, null, trackInfo.isExecViewer ? 'Executive Read-Only View' : (tier1Locks.pmTitle || 'Read-only'));
+        applySelectLockState(smSel, disableSmTier1 || trackInfo.isExecViewer, null, trackInfo.isExecViewer ? 'Executive Read-Only View' : smTier1Title);
 
         const saveDispatchLeadershipChange = async (fields, toastMsg) => {
           if (!evId) return;
@@ -19579,7 +19636,7 @@
           }
         };
 
-        if (tlSel && !tier1Locks.disableTechLead && !isSecMgrOnlyCaller) {
+        if (tlSel && !tier1Locks.disableTechLead && !isSecMgrOnlyCaller && !trackInfo.isExecViewer) {
           tlSel.addEventListener('change', async () => {
             const nextTl = tlSel.value.trim();
             if (!nextTl) {
@@ -19590,7 +19647,7 @@
             await saveDispatchLeadershipChange({ tech_lead: nextTl }, `Technical Lead assigned to ${nextTl} — awaiting approval.`);
           });
         }
-        if (smSel && !disableSmTier1) {
+        if (smSel && !disableSmTier1 && !trackInfo.isExecViewer) {
           smSel.addEventListener('change', async () => {
             const nextSm = smSel.value.trim();
             await saveDispatchLeadershipChange(
@@ -19599,7 +19656,7 @@
             );
           });
         }
-        if (pmSel && !tier1Locks.disablePm && !isSecMgrOnlyCaller) {
+        if (pmSel && !tier1Locks.disablePm && !isSecMgrOnlyCaller && !trackInfo.isExecViewer) {
           pmSel.addEventListener('change', async () => {
             const nextPm = pmSel.value.trim();
             if (!nextPm && !isCurrentUserAdmin()) {
@@ -22388,6 +22445,7 @@
           { role_key: 'stock_manager', title: 'Site Manager', clearance_code: 'L4', department: 'Warehouse' },
           { role_key: 'tech_lead', title: 'Technical Lead', clearance_code: 'L4', department: 'Operations' },
           { role_key: 'project_manager', title: 'Project Manager', clearance_code: 'L4', department: 'Operations' },
+          { role_key: 'cto', title: 'CTO (Executive View)', clearance_code: 'L4', department: 'Executive' },
           { role_key: 'admin', title: 'Administrator', clearance_code: 'L4', department: 'Executive' },
         ];
     const isAdmin = isCurrentUserAdmin();
@@ -22396,9 +22454,9 @@
     const isStockMgr = callerRole === 'stock_manager';
     const isTech = callerRole === 'tech_lead';
     const isSecMgr = callerRole === 'security_manager';
-    const restrictedForStock = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'security_manager', 'stock_manager'];
-    const restrictedForTech = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'security_manager', 'stock_manager'];
-    const restrictedForSec = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'];
+    const restrictedForStock = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'tech_lead', 'security_manager', 'stock_manager'];
+    const restrictedForTech = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'security_manager', 'stock_manager'];
+    const restrictedForSec = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'];
 
     return allRoles.filter((r) => {
       const rk = String(r.role_key || '').toLowerCase();

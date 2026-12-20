@@ -172,7 +172,7 @@ function normalizeClearanceTier(string $rawLevel, string $role = 'user'): array
     }
 
     $r = strtolower(trim($role));
-    if (in_array($r, ['admin', 'manager', 'stock_manager', 'tech_lead'], true)) {
+    if (in_array($r, ['admin', 'manager', 'stock_manager', 'tech_lead', 'cto', 'executive', 'director'], true)) {
         return $cachedMatrix['L4_ALL_ACCESS'] ?? $cachedMatrix['L4'] ?? reset($cachedMatrix);
     }
     if ($r === 'stock_controller') {
@@ -454,6 +454,7 @@ function ensureRolesTable(PDO $pdo): void
         if ($cnt === 0) {
             $seedRoles = [
                 ['admin', 'Administrator', 'Administrator', 'L4_ALL_ACCESS', 'Executive', 'Full operational control, security matrix management, user provision and badge issuance.', 1],
+                ['cto', 'CTO (Executive View)', 'CTO (Executive View)', 'L4_ALL_ACCESS', 'Executive', 'Company-wide read-only executive oversight across live attendance reports, full 5-tier Dispatch Flow, and Wrap-Up reports.', 1],
                 ['project_manager', 'Project Manager', 'Project Manager', 'L4_ALL_ACCESS', 'Executive', 'End-to-end event orchestration, client liaison, call times, and department dispatch approvals.', 1],
                 ['event_coordinator', 'Event Coordinator', 'Event Coordinator', 'L4_ALL_ACCESS', 'Production', 'Coordinates event schedules, Technical Lead assignments, and cross-department crew readiness.', 1],
                 ['stock_manager', 'Stock Logistics Manager', 'Stock Logistics Manager', 'L4_ALL_ACCESS', 'Warehouse', 'Oversees warehouse hubs, inventory movement, and logistics personnel onboarding.', 1],
@@ -480,6 +481,7 @@ function ensureRolesTable(PDO $pdo): void
         } else {
             // Backfill required workflow & operational hierarchy roles on already-populated DBs
             $requiredRoles = [
+                ['cto', 'CTO (Executive View)', 'CTO (Executive View)', 'L4_ALL_ACCESS', 'Executive', 'Company-wide read-only executive oversight across live attendance reports, full 5-tier Dispatch Flow, and Wrap-Up reports.', 1],
                 ['stock_manager', 'Stock Logistics Manager', 'Stock Logistics Manager', 'L4_ALL_ACCESS', 'Warehouse', 'Oversees warehouse hubs, inventory movement, and logistics personnel onboarding.', 1],
                 ['project_manager', 'Project Manager', 'Project Manager', 'L4_ALL_ACCESS', 'Executive', 'End-to-end event orchestration, client liaison, call times, and department dispatch approvals.', 1],
                 ['event_coordinator', 'Event Coordinator', 'Event Coordinator', 'L4_ALL_ACCESS', 'Production', 'Coordinates event schedules, Technical Lead assignments, and cross-department crew readiness.', 1],
@@ -642,7 +644,7 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'none',
             'badge_id' => '',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
+            'allowed_roles' => 'admin,administrator,manager,cto,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
             'sort_order' => 1,
             'is_enabled' => 1,
             'is_system' => 1,
@@ -660,7 +662,7 @@ function getDefaultNavigationItems(): array
             'badge_type' => 'events',
             'badge_id' => 'sidebar-events-count',
             'badge_text' => '',
-            'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
+            'allowed_roles' => 'admin,administrator,manager,cto,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager',
             'sort_order' => 2,
             'is_enabled' => 1,
             'is_system' => 1,
@@ -1042,7 +1044,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v34') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261220_v35') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1441,8 +1443,8 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
         $migCompact6->execute();
         if (!$migCompact6->fetchColumn()) {
             $coreUpdates = [
-                'overview'        => ['label' => 'Dashboard',         'nav_group' => 'main',      'sort_order' => 1, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
-                'dispatch_flow'   => ['label' => 'Events & Dispatch', 'nav_group' => 'main',      'sort_order' => 2, 'is_enabled' => 1, 'badge_type' => 'events', 'badge_id' => 'sidebar-events-count', 'allowed_roles' => 'admin,administrator,manager,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
+                'overview'        => ['label' => 'Dashboard',         'nav_group' => 'main',      'sort_order' => 1, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'admin,administrator,manager,cto,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
+                'dispatch_flow'   => ['label' => 'Events & Dispatch', 'nav_group' => 'main',      'sort_order' => 2, 'is_enabled' => 1, 'badge_type' => 'events', 'badge_id' => 'sidebar-events-count', 'allowed_roles' => 'admin,administrator,manager,cto,project_manager,event_coordinator,tech_lead,technical_lead,security_manager,stock_manager'],
                 'terminals'       => ['label' => 'Gates & Terminals', 'nav_group' => 'main',      'sort_order' => 3, 'is_enabled' => 1, 'badge_type' => 'none',   'badge_id' => '', 'allowed_roles' => 'all'],
                 'users'           => ['label' => 'Crew & Badges',     'nav_group' => 'main',      'sort_order' => 4, 'is_enabled' => 1, 'badge_type' => 'users',  'badge_id' => 'sidebar-users-count', 'allowed_roles' => 'all'],
                 'onsite_rollcall' => ['label' => 'Roll-Call',         'nav_group' => 'workspace', 'sort_order' => 1, 'is_enabled' => 1, 'badge_type' => 'onsite', 'badge_id' => '', 'allowed_roles' => 'all'],
@@ -1475,7 +1477,27 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_compact_6item_v2', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261217_v34') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v34'")->execute();
+        // One-time migration: grant CTO (Executive View) read-only access to Dashboard and Events & Dispatch
+        $migCtoNav = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_cto_executive_v1' LIMIT 1");
+        $migCtoNav->execute();
+        if ($forceReset || !$migCtoNav->fetchColumn()) {
+            $selNavRoles = $pdo->prepare("SELECT `allowed_roles` FROM `navigation_items` WHERE `nav_key` = ? LIMIT 1");
+            $updNavRoles = $pdo->prepare("UPDATE `navigation_items` SET `allowed_roles` = ? WHERE `nav_key` = ?");
+            foreach (['overview', 'dispatch_flow'] as $ctoNavKey) {
+                $selNavRoles->execute([$ctoNavKey]);
+                $curRolesStr = trim((string) ($selNavRoles->fetchColumn() ?: ''));
+                if ($curRolesStr !== '' && strtolower($curRolesStr) !== 'all') {
+                    $toks = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                    if (!in_array('cto', array_map('strtolower', $toks), true)) {
+                        $toks[] = 'cto';
+                        $updNavRoles->execute([implode(',', $toks), $ctoNavKey]);
+                    }
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_cto_executive_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261220_v35') ON DUPLICATE KEY UPDATE `setting_value` = '20261220_v35'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -1833,7 +1855,7 @@ function getDefaultOverviewWidgetItems(): array
             'dom_id' => 'overview-dispatch-requests-card',
             'node_id' => '',
             'category' => 'dispatch',
-            'allowed_roles' => 'admin,administrator,project_manager,event_coordinator,tech_lead,technical_lead,security_manager',
+            'allowed_roles' => 'admin,administrator,cto,project_manager,event_coordinator,tech_lead,technical_lead,security_manager',
             'sort_order' => 13,
             'is_enabled' => 1,
             'description' => 'Four-stage Event Dispatch Board with Admin live timer controls and role-scoped visibility',
@@ -2139,7 +2161,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261217_v31') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261220_v32') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2279,7 +2301,50 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_dispatch_board_admin_v3', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261217_v31') ON DUPLICATE KEY UPDATE `setting_value` = '20261217_v31'")->execute();
+        // One-time migration: grant CTO (Executive View) read-only access to live Overview KPIs, Dispatch Board, Activity Timeline & Traffic Charts
+        $migOwCtoV1 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_cto_executive_v1' LIMIT 1");
+        $migOwCtoV1->execute();
+        if ($forceReset || !$migOwCtoV1->fetchColumn()) {
+            $ctoWidgetKeys = [
+                'overview_page_intro',
+                'overview_checkpoint_bar',
+                'overview_cp_type_toggle',
+                'overview_cp_select',
+                'overview_cp_meta',
+                'overview_metrics_grid',
+                'overview_kpi_badges',
+                'overview_kpi_onsite',
+                'overview_kpi_checkins',
+                'overview_kpi_exceptions',
+                'overview_dispatch_requests',
+                'overview_timeline_card',
+                'overview_timeline_filters',
+                'overview_shift_report_toolbar',
+                'overview_timeline_export_csv',
+                'overview_timeline_print_pdf',
+                'overview_timeline_pagination',
+                'overview_allocation_card',
+                'overview_allocation_switcher',
+                'overview_traffic_chart_view',
+                'overview_cos_view',
+            ];
+            $selOwRoles = $pdo->prepare("SELECT `allowed_roles` FROM `overview_widget_controls` WHERE `widget_key` = ? LIMIT 1");
+            $updOwRoles = $pdo->prepare("UPDATE `overview_widget_controls` SET `allowed_roles` = ? WHERE `widget_key` = ?");
+            foreach ($ctoWidgetKeys as $wk) {
+                $selOwRoles->execute([$wk]);
+                $curRolesStr = trim((string) ($selOwRoles->fetchColumn() ?: ''));
+                if ($curRolesStr !== '' && strtolower($curRolesStr) !== 'all') {
+                    $toks = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                    if (!in_array('cto', array_map('strtolower', $toks), true)) {
+                        $toks[] = 'cto';
+                        $updOwRoles->execute([implode(',', $toks), $wk]);
+                    }
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_cto_executive_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261220_v32') ON DUPLICATE KEY UPDATE `setting_value` = '20261220_v32'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2387,6 +2452,9 @@ function formatRoleDisplay(string $role): string
     $map = [
         'admin' => 'Administrator',
         'administrator' => 'Administrator',
+        'cto' => 'CTO (Executive View)',
+        'executive' => 'Executive View',
+        'director' => 'Director (Executive View)',
         'manager' => 'Operations Manager',
         'stock_controller' => 'Gate Controller',
         'stock_manager' => 'Site Manager',
@@ -2506,6 +2574,15 @@ function isCallerSuperAdmin(?array $caller): bool
     }
     $role = strtolower(trim((string) ($caller['role'] ?? '')));
     return in_array($role, ['admin', 'administrator'], true);
+}
+
+function isCallerExecutiveViewer(?array $caller): bool
+{
+    if (!$caller) {
+        return false;
+    }
+    $role = strtolower(trim((string) ($caller['role'] ?? '')));
+    return in_array($role, ['cto', 'executive', 'director'], true);
 }
 
 function isCallerEventScopedRole(?array $caller): bool
@@ -2679,6 +2756,13 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
     if (in_array($role, ['admin', 'administrator'], true)) {
         return ['ok' => true];
     }
+    // CTO / Executive View has strictly read-only company-wide oversight (reports & wrap-up packs only)
+    if (isCallerExecutiveViewer($caller)) {
+        if (in_array($action, ['dashboard_reports', 'event_wrapup_report', 'all_events_wrapup_report'], true)) {
+            return ['ok' => true];
+        }
+        return ['ok' => false, 'error' => 'Permission denied: CTO / Executive View accounts have strictly read-only oversight access.'];
+    }
     $isAdmin = in_array($role, ['admin', 'manager', 'administrator'], true);
 
     switch ($action) {
@@ -2724,7 +2808,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
                     $allowedTiers[] = 'L3_STOCK_CTRL';
                     $allowedTiers[] = 'L3';
                 }
-                $disallowedRoles = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'security_manager', 'stock_manager'];
+                $disallowedRoles = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'tech_lead', 'security_manager', 'stock_manager'];
                 if (!in_array($targetTier, $allowedTiers, true) || in_array($targetRole, $disallowedRoles, true)) {
                     return ['ok' => false, 'error' => 'Permission denied: Site Managers can only manage facility crew (L1/L2) or Gate Controllers (L3).'];
                 }
@@ -2734,7 +2818,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
                 $targetTier = strtoupper(trim((string)($context['clearance_level'] ?? 'L2')));
                 $targetRole = strtolower(trim((string)($context['role'] ?? 'technician')));
                 $allowedTiers = ['L1_VENUE_BASIC', 'L2_TECH_STAGE', 'L1', 'L2'];
-                $disallowedRoles = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'security_manager', 'stock_manager'];
+                $disallowedRoles = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'security_manager', 'stock_manager'];
                 if (!in_array($targetTier, $allowedTiers, true) || in_array($targetRole, $disallowedRoles, true)) {
                     return ['ok' => false, 'error' => 'Permission denied: Technical Leads can only onboard technical crew with Level 1 or Level 2 clearance.'];
                 }
@@ -2744,7 +2828,7 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
                 $targetTier = strtoupper(trim((string)($context['clearance_level'] ?? 'L1')));
                 $targetRole = strtolower(trim((string)($context['role'] ?? 'support_staff')));
                 $allowedTiers = ['L1_VENUE_BASIC', 'L2_TECH_STAGE', 'L1', 'L2'];
-                $disallowedRoles = ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'];
+                $disallowedRoles = ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'];
                 if (!in_array($targetTier, $allowedTiers, true) || in_array($targetRole, $disallowedRoles, true)) {
                     return ['ok' => false, 'error' => 'Permission denied: Security Managers can only onboard Support & Security crew with Level 1 or Level 2 clearance.'];
                 }
@@ -2906,6 +2990,28 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
 function getRoleCapabilitiesSpec(): array
 {
     return [
+        'executive_oversight' => [
+            'tier_key' => 'executive_oversight',
+            'tier_title' => 'Executive Oversight · Read-Only',
+            'roles' => ['cto', 'executive', 'director'],
+            'role_titles' => 'CTO (Executive View)',
+            'clearance' => 'L4 · All-Access (Read-Only)',
+            'allowed_actions' => [
+                'Monitor live Dashboard KPIs, On-Site Roll-Call & Hourly Traffic across all venues and stock gates',
+                'View & export Event Attendance and Stock Gate Attendance reports (CSV & Client PDF)',
+                'Inspect full 5-Tier Dispatch Flow across all company events (read-only)',
+                'Review Event Wrap-Up & Crew Timesheet Packs',
+            ],
+            'restricted_actions' => [
+                'Strictly read-only — cannot create/edit/reset events, approve dispatch tiers, modify attendance logs, or manage users/settings',
+            ],
+            'flow_steps' => [
+                '1. Monitor live attendance & gate telemetry on Dashboard',
+                '2. Filter, search & export attendance reports in Dashboard → Reports',
+                '3. Inspect end-to-end 5-Tier Dispatch Flow progress across all company events',
+                '4. Review finalized Wrap-Up & Timesheet Packs after each event',
+            ],
+        ],
         'tier1_command' => [
             'tier_key' => 'tier1_command',
             'tier_title' => 'Tier 1 · Command',
@@ -5268,6 +5374,50 @@ try {
             getSessionCsrfToken();
         }
         @session_write_close();
+    }
+
+    // Global server-side read-only enforcement for CTO / Executive View accounts
+    if (!in_array($action, ['login', 'logout', 'onsite_portal_login', 'onsite_portal_logout', 'onsite_public_feed', 'standalone_gate_unlock', 'standalone_gate_lock', 'standalone_gate_feed', 'standalone_gate_scan'], true)) {
+        $execCaller = getCallerUser($pdo);
+        if (isCallerExecutiveViewer($execCaller)) {
+            $execAllowedActions = [
+                'bootstrap',
+                'sync_db',
+                'auth_status',
+                'get_current_user',
+                'attendance_report',
+                'dashboard_reports',
+                'event_wrapup_report',
+                'all_events_wrapup_report',
+                'get_roles',
+                'get_departments',
+                'get_navigation',
+                'get_overview_widgets',
+                'get_branding_config',
+                'get_hero_banner_config',
+                'list_branding_fonts',
+                'list_login_themes',
+                'get_network_links_config',
+                'get_onsite_share_config',
+                'get_clearance_tier',
+                'get_dynamic_pass_qr',
+                'mark_notifications_read',
+                'change_own_password',
+                'totp_status',
+                'totp_setup',
+                'totp_verify_enable',
+                'totp_disable',
+                'rebind_trusted_device_totp',
+            ];
+            if (!in_array($action, $execAllowedActions, true)) {
+                http_response_code(403);
+                echo json_encode([
+                    'ok' => false,
+                    'error' => 'Permission denied: CTO / Executive View accounts have strictly read-only oversight access.',
+                ]);
+                exit;
+            }
+        }
     }
 
     if ($action === 'bootstrap') {
@@ -11335,7 +11485,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $lookup = loadCheckpointsLookup($pdo);
 
         $isSupervisorOrGate = in_array($callerRole, [
-            'admin', 'manager', 'administrator', 'project_manager', 'event_coordinator',
+            'admin', 'manager', 'administrator', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator',
             'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller',
         ], true);
         $wantsMyOnly = ($myOnlyParam === '1' || $myOnlyParam === 'true');
