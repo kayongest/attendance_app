@@ -6445,7 +6445,14 @@ try {
         }
 
         $nowTs = time();
-        $scheduledTs = strtotime(date('Y-m-d') . ' ' . $callTime . ':00') ?: strtotime(date('Y-m-d 08:00:00'));
+        $schedDate = date('Y-m-d');
+        if ($cpType === 'event_venue') {
+            $evStartDate = trim((string) ($activeCp['start_date'] ?? $activeCp['date'] ?? ''));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $evStartDate) && $evStartDate > $schedDate) {
+                $schedDate = $evStartDate;
+            }
+        }
+        $scheduledTs = strtotime($schedDate . ' ' . $callTime . ':00') ?: strtotime(date('Y-m-d 08:00:00'));
         $diffMinutes = (int) round(($nowTs - $scheduledTs) / 60);
 
         $scannedBy = (int) ($caller['id'] ?? $_SESSION['auth_user_id'] ?? 1);
@@ -15034,15 +15041,19 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             FROM `attendance_logs` al
             LEFT JOIN `users` u ON u.id = al.user_id
             WHERE al.access_status = 'granted'
-              AND al.scanned_at BETWEEN ? AND ?
               AND (
                   (al.checkpoint_type = 'event_venue' AND (CAST(al.checkpoint_id AS CHAR) = ? OR CAST(al.checkpoint_id AS CHAR) = ?))
-                  OR LOWER(TRIM(COALESCE(al.checkpoint_name, ''))) = LOWER(?)
-                  OR LOWER(TRIM(COALESCE(al.checkpoint_name, ''))) LIKE LOWER(?)
+                  OR (
+                      al.scanned_at BETWEEN ? AND ?
+                      AND (
+                          LOWER(TRIM(COALESCE(al.checkpoint_name, ''))) = LOWER(?)
+                          OR LOWER(TRIM(COALESCE(al.checkpoint_name, ''))) LIKE LOWER(?)
+                      )
+                  )
               )
             ORDER BY al.scanned_at ASC, al.id ASC
         ");
-        $stLogs->execute([$winStart, $winEnd, $realEvId, $evCrc, $evTitle, $evTitle . ' — %']);
+        $stLogs->execute([$realEvId, $evCrc, $winStart, $winEnd, $evTitle, $evTitle . ' — %']);
         foreach ($stLogs->fetchAll(PDO::FETCH_ASSOC) as $lg) {
             $uid = (int) ($lg['user_id'] ?? 0);
             if ($uid <= 0) {
@@ -15154,7 +15165,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     $attState = 'Completed';
                     $summary['completed_shifts']++;
                 }
-                if ($lateMins > 0 || $markedLate) {
+                $checkedInBeforeOrAtGrace = ($graceCutoffTs > 0 && $firstInTs <= $graceCutoffTs);
+                if (!$checkedInBeforeOrAtGrace && ($lateMins > 0 || $markedLate)) {
                     $summary['late_count']++;
                 }
             } else {
@@ -15378,14 +15390,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $titleLower = strtolower($title);
             foreach ($logsAll as $lg) {
                 $ts = strtotime((string) ($lg['scanned_at'] ?? '')) ?: 0;
-                if ($ts < $winStartTs || $ts > $winEndTs) {
-                    continue;
-                }
-                $cid = (string) ($lg['checkpoint_id'] ?? '');
+                $cid = trim((string) ($lg['checkpoint_id'] ?? ''));
                 $cname = strtolower(trim((string) ($lg['checkpoint_name'] ?? '')));
-                $matchesEv = ($cid === $realId || $cid === $evCrc || $cname === $titleLower || str_starts_with($cname, $titleLower . ' — '));
-                if (!$matchesEv) {
-                    continue;
+                $matchesById = ($cid !== '' && ($cid === $realId || $cid === $evCrc));
+                $matchesByTitle = ($titleLower !== '' && ($cname === $titleLower || str_starts_with($cname, $titleLower . ' — ') || str_starts_with($cname, $titleLower . ' - ')));
+                if (!$matchesById) {
+                    if (!$matchesByTitle || $ts < $winStartTs || $ts > $winEndTs) {
+                        continue;
+                    }
                 }
                 $uId = (int) ($lg['user_id'] ?? 0);
                 if ($uId > 0) {
@@ -15424,7 +15436,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 }
                 if ($firstIn !== null) {
                     $checkedInCnt++;
-                    if ($uLate || (date('Y-m-d', $firstIn) === $startDate && $firstIn > $graceCutoffTs)) {
+                    $checkedInBeforeOrAtGrace = ($graceCutoffTs > 0 && $firstIn <= $graceCutoffTs);
+                    if (!$checkedInBeforeOrAtGrace && ($uLate || (date('Y-m-d', $firstIn) === $startDate && $firstIn > $graceCutoffTs))) {
                         $lateCnt++;
                     }
                 }
@@ -15756,20 +15769,20 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 }
             }
 
-            // Attach granted venue logs within event window (+/- 1 day buffer)
+            // Attach granted venue logs: always match explicit event checkpoint_id; apply +/-1 day window to title-only fallback matches
             $winStartTs = strtotime($startDate . ' -1 day 00:00:00') ?: 0;
             $winEndTs = strtotime($endDate . ' +1 day 23:59:59') ?: PHP_INT_MAX;
             $titleLower = strtolower($title);
             foreach ($venueLogsAll as $lg) {
                 $ts = strtotime((string) ($lg['scanned_at'] ?? '')) ?: 0;
-                if ($ts < $winStartTs || $ts > $winEndTs) {
-                    continue;
-                }
                 $cid = trim((string) ($lg['checkpoint_id'] ?? ''));
                 $cname = strtolower(trim((string) ($lg['checkpoint_name'] ?? '')));
-                $matchesEv = ($cid === $realId || $cid === $evCrc || ($titleLower !== '' && ($cname === $titleLower || str_starts_with($cname, $titleLower . ' — ') || str_starts_with($cname, $titleLower . ' - '))));
-                if (!$matchesEv) {
-                    continue;
+                $matchesById = ($cid !== '' && ($cid === $realId || $cid === $evCrc));
+                $matchesByTitle = ($titleLower !== '' && ($cname === $titleLower || str_starts_with($cname, $titleLower . ' — ') || str_starts_with($cname, $titleLower . ' - ')));
+                if (!$matchesById) {
+                    if (!$matchesByTitle || $ts < $winStartTs || $ts > $winEndTs) {
+                        continue;
+                    }
                 }
                 $uid = (int) ($lg['user_id'] ?? 0);
                 if ($uid <= 0) {
@@ -15883,7 +15896,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     : 0;
 
                 $attended = ($firstInTs !== null);
-                $isLate = $attended && ($lateMins > 0 || $markedLate);
+                $checkedInBeforeOrAtGrace = ($attended && $graceCutoffTs > 0 && $firstInTs <= $graceCutoffTs);
+                $isLate = $attended && !$checkedInBeforeOrAtGrace && ($lateMins > 0 || $markedLate);
                 $isCheckedOut = $attended && !$hasOpenShift;
                 $isOnsite = $attended && $hasOpenShift;
                 $isDeclined = !$attended && $m['confirmation_status'] === 'declined';

@@ -968,7 +968,30 @@
       if (state.dashboardReports) {
         state.dashboardReports.data = null;
       }
+      state._lastReportsSyncSig = '';
     }
+
+    // Track live attendance/event fingerprint so Overview -> Reports stays live on every check-in/out
+    const latestTlId = Array.isArray(state.activityTimeline) && state.activityTimeline.length > 0
+      ? String(state.activityTimeline[0]?.id || state.activityTimeline[0]?.scanned_at || '')
+      : '';
+    const nextRepSig = [
+      latestTlId,
+      Array.isArray(state.activityTimeline) ? state.activityTimeline.length : 0,
+      Number(state.kpis?.totalGrantedToday || 0),
+      Number(state.kpis?.currentlyOnSite || 0),
+      Array.isArray(state.rollCallList) ? state.rollCallList.length : 0,
+      Array.isArray(state.checkpoints?.event_venues) ? state.checkpoints.event_venues.length : 0,
+    ].join('|');
+    if (state._lastReportsSyncSig && state._lastReportsSyncSig !== nextRepSig) {
+      if (state.dashboardReports) {
+        state.dashboardReports.stale = true;
+      }
+      if (state.activeScreen === 'overview' && state.activeOverviewTab === 'reportsAnalytics' && canCurrentUserViewDashboardReports()) {
+        setTimeout(() => loadDashboardReports(true, { silent: true }), 50);
+      }
+    }
+    state._lastReportsSyncSig = nextRepSig;
 
     AbilityMainOffline.saveRoster(state.crew, state.checkpoints);
 
@@ -1300,6 +1323,9 @@
 
       try {
         await fetchBootstrap(true, { backgroundPoll: true });
+        if (state.activeScreen === 'overview' && state.activeOverviewTab === 'reportsAnalytics' && canCurrentUserViewDashboardReports()) {
+          await loadDashboardReports(true, { silent: true });
+        }
       } catch (e) {
         // silent polling catch
       }
@@ -2231,7 +2257,11 @@
       }
     }
     if (target === 'reportsAnalytics') {
-      loadDashboardReports(false);
+      if (state.dashboardReports?.data) {
+        syncDashboardReportsFilterControls();
+        renderDashboardReportsView();
+      }
+      loadDashboardReports(true, { silent: Boolean(state.dashboardReports?.data) });
     }
   }
 
@@ -2513,12 +2543,13 @@
     }
   }
 
-  async function loadDashboardReports(forceRefresh = false) {
+  async function loadDashboardReports(forceRefresh = false, opts = {}) {
     const rep = ensureDashboardReportsState();
     bindDashboardReportsEventsOnce();
     if (!canCurrentUserViewDashboardReports()) return;
     if (rep.loading) return;
-    if (rep.data && !forceRefresh) {
+    const silent = Boolean(opts && opts.silent);
+    if (rep.data && !forceRefresh && !rep.stale) {
       syncDashboardReportsFilterControls();
       renderDashboardReportsView();
       return;
@@ -2527,18 +2558,21 @@
     rep.loading = true;
     const tableWrap = document.getElementById('ov-reports-table-wrap');
     const metaPill = document.getElementById('ov-reports-meta-pill');
-    if (metaPill) metaPill.textContent = 'Loading...';
-    if (tableWrap && !rep.data) {
-      tableWrap.innerHTML = '<div class="ov-reports-empty">Loading live Event &amp; Stock Gate Attendance reports...</div>';
+    if (!silent) {
+      if (metaPill) metaPill.textContent = 'Loading...';
+      if (tableWrap && !rep.data) {
+        tableWrap.innerHTML = '<div class="ov-reports-empty">Loading live Event &amp; Stock Gate Attendance reports...</div>';
+      }
     }
 
     try {
-      const res = await fetch('api.php?action=dashboard_reports', { credentials: 'same-origin' });
+      const res = await fetch('api.php?action=dashboard_reports', { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || !data || !data.ok) {
         throw new Error(data?.error || 'Failed to load dashboard reports.');
       }
       rep.data = data;
+      rep.stale = false;
       syncDashboardReportsFilterControls();
       renderDashboardReportsView();
       const repBadge = document.getElementById('ov-tab-badge-reports');
@@ -2546,10 +2580,12 @@
         repBadge.textContent = String((data.event_attendance_rows?.length || 0) + (data.stock_gate_logs?.length || 0));
       }
     } catch (err) {
-      if (tableWrap) {
-        tableWrap.innerHTML = `<div class="ov-reports-empty" style="color:#dc2626;">${escapeHtml(err.message || 'Unable to load reports right now.')}</div>`;
+      if (!silent) {
+        if (tableWrap) {
+          tableWrap.innerHTML = `<div class="ov-reports-empty" style="color:#dc2626;">${escapeHtml(err.message || 'Unable to load reports right now.')}</div>`;
+        }
+        if (metaPill) metaPill.textContent = 'Error';
       }
-      if (metaPill) metaPill.textContent = 'Error';
     } finally {
       rep.loading = false;
     }
@@ -3070,6 +3106,9 @@
     if (resolvedKey === 'overview') {
       renderOverviewDispatchRequestsCard();
       syncOverviewDashboardTabs();
+      if (state.activeOverviewTab === 'reportsAnalytics' && canCurrentUserViewDashboardReports()) {
+        loadDashboardReports(true, { silent: Boolean(state.dashboardReports?.data) });
+      }
     }
     if (resolvedKey === 'events') {
       loadStockManagerData();
@@ -16370,7 +16409,7 @@
           <td>${escapeHtml(r.first_check_in_short || '—')}</td>
           <td>${escapeHtml(r.last_check_out_short || '—')}</td>
           <td><strong>${escapeHtml(r.worked_hours_label || '0h 00m')}</strong></td>
-          <td>${r.late_minutes > 0 ? `+${r.late_minutes}m` : 'On Time'}</td>
+          <td>${!r.first_check_in ? '—' : (r.late_minutes > 0 ? `+${r.late_minutes}m` : 'On Time')}</td>
           <td>${r.overtime_minutes > 0 ? `+${r.overtime_minutes}m` : '—'}</td>
         </tr>
       `).join('');
@@ -16502,7 +16541,7 @@
                   <td>${escapeHtml(r.first_check_in_short || '—')}</td>
                   <td>${escapeHtml(r.last_check_out_short || '—')}</td>
                   <td><strong>${escapeHtml(r.worked_hours_label || '0h 00m')}</strong></td>
-                  <td>${r.late_minutes > 0 ? `<span style="color:#BE6C11;font-weight:700;">+${r.late_minutes}m</span>` : '<span style="color:#2A835F;">On Time</span>'}</td>
+                  <td>${!r.first_check_in ? '<span style="color:var(--text-muted);">—</span>' : (r.late_minutes > 0 ? `<span style="color:#BE6C11;font-weight:700;">+${r.late_minutes}m</span>` : '<span style="color:#2A835F;">On Time</span>')}</td>
                   <td>${r.overtime_minutes > 0 ? `<span style="color:#830000;font-weight:700;">+${r.overtime_minutes}m</span>` : '—'}</td>
                 </tr>
               `;
