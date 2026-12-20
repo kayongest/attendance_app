@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261220_v86" />
+  <link rel="stylesheet" href="styles.css?v=20261220_v88" />
 </head>
 
 <body>
@@ -5457,7 +5457,11 @@
               </p>
             </div>
             <div class="page-actions">
-              <select id="dispatch-page-event-select" class="form-input" style="min-width: 240px;"></select>
+              <div class="df-view-mode-toggle" id="dispatch-admin-view-toggle" role="tablist" aria-label="Dispatch display mode" style="display: none;">
+                <button type="button" class="df-view-mode-btn is-active" data-view-mode="cards" role="tab" aria-selected="true">Card View</button>
+                <button type="button" class="df-view-mode-btn" data-view-mode="pipeline" role="tab" aria-selected="false">5-Tier Pipeline</button>
+              </div>
+              <select id="dispatch-page-event-select" class="form-input" style="min-width: 175px; max-width: 220px;"></select>
               <button type="button" class="btn btn-secondary-38" id="dispatch-page-reset-events-btn" style="display: none; color: #dc2626; border-color: rgba(220, 38, 38, 0.35);" title="Open System Reset Center for Events">
                 <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
                 <span>Reset Events</span>
@@ -8928,7 +8932,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261220_v86"></script>
+  <script src="app.js?v=20261220_v88"></script>
 </body>
 
 </html>
