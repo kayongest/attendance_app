@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261220_v80" />
+  <link rel="stylesheet" href="styles.css?v=20261220_v84" />
 </head>
 
 <body>
@@ -1198,6 +1198,10 @@
                 </p>
               </div>
               <div class="directory-actions">
+                <button type="button" class="btn btn-secondary-38" id="ov-reports-open-reset-btn" style="display: none; color: #dc2626; border-color: rgba(220, 38, 38, 0.35);" title="Open Administrator Reset Center (Attendance & Events)">
+                  <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
+                  <span>Reset Attendance / Events</span>
+                </button>
                 <button type="button" class="btn btn-secondary-38" id="ov-reports-refresh-btn" title="Reload latest live attendance report data">
                   <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
                   <span>Refresh</span>
@@ -3654,17 +3658,17 @@
       </main>
 
       <!-- ================================================================== -->
-      <!-- SCREEN 13: RESET TODAY'S SCANS (DEDICATED PAGE)                    -->
+      <!-- SCREEN 13: SYSTEM RESET CENTER (ATTENDANCE & EVENTS)               -->
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-reset-scans">
         <div class="overview-top-block">
           <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
-              <h1 class="page-title">Reset Today’s Scans</h1>
+              <h1 class="page-title">System Reset Center — Attendance &amp; Events</h1>
               <p class="page-subtitle">
-                Administrator-only operational audit and reset workspace to clear daily gate logs and return personnel
-                status to Not Checked In.
+                Administrator-only password-verified reset controls to clear attendance records across all roles and
+                reset added or existing events cleanly.
               </p>
             </div>
             <div class="page-actions">
@@ -3682,11 +3686,11 @@
           <div class="metrics-grid">
             <div class="metric-card">
               <div class="metric-heading">
-                <span class="metric-label-reg">Timeline Events Today</span>
+                <span class="metric-label-reg">Attendance Logs (All Roles)</span>
                 <img src="assets/nav-analytics.svg" alt="" class="svg-icon" />
               </div>
               <span class="metric-value-30" id="page-reset-kpi-events">0</span>
-              <span class="metric-context">Recorded Gate Activity Entries</span>
+              <span class="metric-context">Recorded Event &amp; Stock Gate Scans</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
@@ -3694,72 +3698,115 @@
                 <img src="assets/nav-team-members.svg" alt="" class="svg-icon" />
               </div>
               <span class="metric-value-30 js-stat-onsite" id="page-reset-kpi-onsite">0</span>
-              <span class="metric-context">Will Be Reset to 0</span>
+              <span class="metric-context">Across All Roles (Resets to 0)</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
-                <span class="metric-label-reg">Total Registered Crew</span>
-                <img src="assets/nav-attendees-inactive.svg" alt="" class="svg-icon" />
+                <span class="metric-label-reg">Events (Added &amp; Existing)</span>
+                <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" id="page-reset-kpi-crew">0</span>
-              <span class="metric-context">Profiles Preserved</span>
+              <span class="metric-value-30" id="page-reset-kpi-evcount">0</span>
+              <span class="metric-context">Active &amp; Archived Events</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
-                <span class="metric-label-reg">Required Privilege</span>
+                <span class="metric-label-reg">Registered Crew / Roll-Calls</span>
                 <img src="assets/lock.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" style="font-size: 20px;">Admin</span>
-              <span class="metric-context">Password Confirmation Mandatory</span>
+              <span class="metric-value-30" id="page-reset-kpi-crew">0</span>
+              <span class="metric-context">Profiles Preserved · <span id="page-reset-kpi-rollcall">0</span> Roll-Calls</span>
             </div>
           </div>
         </div>
 
         <div class="dedicated-page-grid-2">
-          <section class="directory-card" style="padding: 20px;">
-            <h2 class="directory-title-18" style="margin: 0 0 6px;">What Resetting Clears vs. Preserves</h2>
-            <p class="directory-desc" style="margin-bottom: 14px;">Review scope before executing a daily scan reset.</p>
-            <div
-              style="display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-secondary);">
-              <div
-                style="padding: 12px; border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.25); background: rgba(220, 38, 38, 0.04);">
-                <strong style="color: #dc2626; display: block; margin-bottom: 4px;">Cleared Today:</strong>
-                All User Activity Timeline scan events and daily gate check-in / check-out statuses across stations
-                (active on-site counter returns to 0).
+          <!-- CARD 1: RESET ATTENDANCE FOR ALL ROLES -->
+          <section class="danger-zone-card" id="page-reset-attendance-card">
+            <h2 class="directory-title-18" style="margin: 0 0 6px; color: #dc2626;">1. Reset Attendance (All Roles)</h2>
+            <p class="directory-desc" style="margin-bottom: 12px;">
+              Clear gate check-in / check-out logs, timeline entries, active venue QR challenges, and random roll-call history across all roles (or a single role).
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">
+              <div style="padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.25); background: rgba(220, 38, 38, 0.04);">
+                <strong style="color: #dc2626;">Cleared:</strong> Event venue &amp; stock gate attendance logs, roll-call statuses, and active on-site counters (returned to 0).
               </div>
-              <div
-                style="padding: 12px; border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.25); background: rgba(16, 185, 129, 0.04);">
-                <strong style="color: #059669; display: block; margin-bottom: 4px;">Safely Preserved:</strong>
-                All user accounts, roles, departments, event venues, facility gates, terminal PINs, call times, shift
-                relief logs, and navigation settings remain untouched.
+              <div style="padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.25); background: rgba(16, 185, 129, 0.04);">
+                <strong style="color: #059669;">Preserved:</strong> User accounts, roles, badges, events, dispatch rosters, facility gates, PINs, call times, and settings.
               </div>
             </div>
-          </section>
-
-          <section class="danger-zone-card">
-            <h2 class="directory-title-18" style="margin: 0 0 6px; color: #dc2626;">Administrator Reset Authorization
-            </h2>
-            <p class="directory-desc" style="margin-bottom: 14px;">
-              Enter your Administrator password below to confirm clearing today’s gate scans and activity timeline.
-            </p>
             <form id="page-reset-scans-form">
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="page-reset-att-role-select">Target Roles *</label>
+                <select id="page-reset-att-role-select" class="form-input">
+                  <option value="all">All Roles (Every User, Event Venue &amp; Stock Gate)</option>
+                </select>
+              </div>
               <div class="form-field" style="margin-bottom: 12px;">
                 <label class="form-label" for="page-reset-password-input">Administrator Password *</label>
                 <input type="password" id="page-reset-password-input" class="form-input"
                   placeholder="Enter your Admin password to authorize..." autocomplete="current-password" required />
               </div>
-              <div class="form-field" style="margin-bottom: 16px;">
+              <div class="form-field" style="margin-bottom: 14px;">
                 <label
                   style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; color: var(--text-primary);">
                   <input type="checkbox" id="page-reset-confirm-check" required />
-                  <span>I understand today’s gate scans and activity timeline logs will be cleared.</span>
+                  <span>I understand attendance logs &amp; roll-calls for the selected role scope will be cleared.</span>
                 </label>
               </div>
               <div id="page-reset-scans-error"
-                style="display: none; font-size: 12px; color: #dc2626; font-weight: 600; margin-bottom: 10px;"></div>
+                style="display: none; font-size: 12px; color: #dc2626; font-weight: 600; margin-bottom: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.25);"></div>
+              <div id="page-reset-scans-success"
+                style="display: none; font-size: 12px; color: #047857; font-weight: 600; margin-bottom: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);"></div>
               <div style="display: flex; justify-content: flex-end;">
                 <button type="submit" class="btn btn-primary-38 btn-confirm-danger"
-                  id="page-reset-scans-submit-btn">Reset Today’s Scans &amp; Logs</button>
+                  id="page-reset-scans-submit-btn">Reset Attendance (All Roles)</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- CARD 2: RESET EVENTS (ADDED OR EXISTING) -->
+          <section class="danger-zone-card" id="page-reset-events-card">
+            <h2 class="directory-title-18" style="margin: 0 0 6px; color: #dc2626;">2. Reset Events (Added or Existing)</h2>
+            <p class="directory-desc" style="margin-bottom: 12px;">
+              Reset all events—or a specific added/existing event—either back to a clean Draft state or by permanently deleting them.
+            </p>
+            <div id="page-reset-events-scope-hint"
+              style="padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.25); background: rgba(220, 38, 38, 0.04); font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">
+              <strong style="color: #dc2626;">Permanent Delete (All Events):</strong> Removes all added &amp; existing events, uploaded covers, crew assignments, approvals, timers, dispatch logs, and event-venue scans. Sample events will not respawn.
+            </div>
+            <form id="page-reset-events-form">
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="page-reset-events-target">Target Events *</label>
+                <select id="page-reset-events-target" class="form-input">
+                  <option value="all">All Events (Added &amp; Existing)</option>
+                </select>
+              </div>
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="page-reset-events-mode">Reset Action *</label>
+                <select id="page-reset-events-mode" class="form-input">
+                  <option value="delete_all" selected>Delete Permanently (Remove Selected / All Events Completely)</option>
+                  <option value="reset_state">Reset to Clean Draft (Keep Events, Clear Dispatch / Timers / Scans)</option>
+                </select>
+              </div>
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="page-reset-events-password">Administrator Password *</label>
+                <input type="password" id="page-reset-events-password" class="form-input"
+                  placeholder="Enter your Admin password to authorize..." autocomplete="current-password" required />
+              </div>
+              <div class="form-field" style="margin-bottom: 14px;">
+                <label
+                  style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; color: var(--text-primary);">
+                  <input type="checkbox" id="page-reset-events-confirm" required />
+                  <span>I confirm resetting the selected event(s) with this action.</span>
+                </label>
+              </div>
+              <div id="page-reset-events-error"
+                style="display: none; font-size: 12px; color: #dc2626; font-weight: 600; margin-bottom: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.25);"></div>
+              <div id="page-reset-events-success"
+                style="display: none; font-size: 12px; color: #047857; font-weight: 600; margin-bottom: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);"></div>
+              <div style="display: flex; justify-content: flex-end;">
+                <button type="submit" class="btn btn-primary-38 btn-confirm-danger"
+                  id="page-reset-events-submit-btn">Delete All Events Permanently</button>
               </div>
             </form>
           </section>
@@ -5411,6 +5458,10 @@
             </div>
             <div class="page-actions">
               <select id="dispatch-page-event-select" class="form-input" style="min-width: 240px;"></select>
+              <button type="button" class="btn btn-secondary-38" id="dispatch-page-reset-events-btn" style="display: none; color: #dc2626; border-color: rgba(220, 38, 38, 0.35);" title="Open System Reset Center for Events">
+                <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
+                <span>Reset Events</span>
+              </button>
               <button type="button" class="btn btn-secondary-38" id="dispatch-page-create-event-btn">
                 <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" />
                 <span>Create Event</span>
@@ -8877,7 +8928,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261220_v80"></script>
+  <script src="app.js?v=20261220_v84"></script>
 </body>
 
 </html>

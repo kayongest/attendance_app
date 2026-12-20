@@ -2101,7 +2101,7 @@
             tabCount++;
           }
           if (canResetScans && !isTech) {
-            actionsHtml += buildBtn('reset-scans', 'Reset Scans', { isQuick: true, icon: 'refresh-cw' });
+            actionsHtml += buildBtn('reset-scans', 'Reset Center', { isQuick: true, icon: 'refresh-cw' });
             tabCount++;
           }
         }
@@ -2242,7 +2242,7 @@
     }
     const actBadge = document.getElementById('ov-tab-badge-activity');
     if (actBadge) {
-      const logCount = Array.isArray(state.logs) ? state.logs.length : 0;
+      const logCount = Array.isArray(state.activityTimeline) ? state.activityTimeline.length : 0;
       actBadge.textContent = String(logCount);
     }
     const repBadge = document.getElementById('ov-tab-badge-reports');
@@ -2378,6 +2378,14 @@
 
     document.getElementById('ov-reports-refresh-btn')?.addEventListener('click', () => {
       loadDashboardReports(true);
+    });
+
+    document.getElementById('ov-reports-open-reset-btn')?.addEventListener('click', () => {
+      if (!isCurrentUserAdmin()) {
+        showToast('Permission Denied: Only System Administrators can access the Reset Center.');
+        return;
+      }
+      switchScreen('reset-scans');
     });
 
     document.getElementById('ov-reports-export-csv-btn')?.addEventListener('click', () => {
@@ -2553,6 +2561,11 @@
     const metaPill = document.getElementById('ov-reports-meta-pill');
 
     if (!data || !tableWrap) return;
+
+    const ovResetBtn = document.getElementById('ov-reports-open-reset-btn');
+    if (ovResetBtn) {
+      ovResetBtn.style.display = isCurrentUserAdmin() ? 'inline-flex' : 'none';
+    }
 
     const evCountEl = document.getElementById('ov-rep-count-events');
     const gateCountEl = document.getElementById('ov-rep-count-gate');
@@ -3040,7 +3053,7 @@
       calltime: 'Set Call Time',
       rollcall: 'On-Site Roll-Call',
       'station-lock': 'Station Lock (PIN)',
-      'reset-scans': 'Reset Today’s Scans',
+      'reset-scans': 'System Reset Center',
       'standalone-portals': 'Gates & On-Site Portals',
       settings: 'System Settings & Flow Explorer',
     };
@@ -10295,7 +10308,7 @@
 
     const sidebarCount = document.getElementById('sidebar-events-count');
     const dirBadge = document.getElementById('events-directory-badge');
-    if (sidebarCount) sidebarCount.textContent = String(allCps.length).padStart(2, '0');
+    if (sidebarCount) sidebarCount.textContent = String(venuesCount).padStart(2, '0');
     if (dirBadge) dirBadge.textContent = String(allCps.length).padStart(2, '0');
 
     const tabAll = document.getElementById('events-tab-count-all');
@@ -13616,15 +13629,15 @@
 
   function getNavBadgeValueAndId(item) {
     const type = String(item.badge_type || 'none');
-    if (type === 'event_venues' || item.nav_key === 'create_event') {
+    if (type === 'event_venues' || item.nav_key === 'create_event' || item.nav_key === 'dispatch_flow') {
       const evOnlyCount = getVisibleEventsList().length;
       return {
-        id: item.badge_id || 'sidebar-create-event-count',
+        id: item.badge_id || (item.nav_key === 'dispatch_flow' ? 'sidebar-events-count' : 'sidebar-create-event-count'),
         text: String(evOnlyCount).padStart(2, '0'),
       };
     }
     if (type === 'events') {
-      const evCount = getVisibleEventsList().length + (state.checkpoints?.stock_warehouses?.length || 0);
+      const evCount = getVisibleEventsList().length;
       return {
         id: item.badge_id || 'sidebar-events-count',
         text: String(evCount).padStart(2, '0'),
@@ -17324,11 +17337,90 @@
     });
   }
 
+  function updateResetEventsScopeHint() {
+    const modeSel = document.getElementById('page-reset-events-mode');
+    const targetSel = document.getElementById('page-reset-events-target');
+    const hintEl = document.getElementById('page-reset-events-scope-hint');
+    const submitBtn = document.getElementById('page-reset-events-submit-btn');
+    const mode = modeSel ? modeSel.value : 'delete_all';
+    const target = targetSel ? targetSel.value : 'all';
+    const targetLabel = targetSel && targetSel.selectedOptions[0]
+      ? targetSel.selectedOptions[0].textContent
+      : 'All Events';
+
+    if (mode === 'delete_all') {
+      if (hintEl) {
+        hintEl.innerHTML = `<strong style="color:#dc2626;">Permanent Delete (${escapeHtml(targetLabel)}):</strong> Deletes the selected event record(s), uploaded cover(s), crew assignments, approvals, timers, dispatch logs, and event-venue scans. Sample events will <strong>not</strong> respawn. Facility gates &amp; user accounts remain intact.`;
+      }
+      if (submitBtn) {
+        submitBtn.textContent = target === 'all' ? 'Delete All Events Permanently' : 'Delete Selected Event Permanently';
+      }
+    } else {
+      if (hintEl) {
+        hintEl.innerHTML = `<strong style="color:#d97706;">Reset to Clean Draft (${escapeHtml(targetLabel)}):</strong> Preserves event titles, venues, dates, call times &amp; cover images, while clearing crew assignments, approvals, event timers, dispatch logs, and event-venue attendance scans.`;
+      }
+      if (submitBtn) {
+        submitBtn.textContent = target === 'all' ? 'Reset All Events to Clean Draft' : 'Reset Selected Event to Draft';
+      }
+    }
+  }
+
   function renderResetScansPage() {
     const elEvents = document.getElementById('page-reset-kpi-events');
+    const elOnsite = document.getElementById('page-reset-kpi-onsite');
     const elCrew = document.getElementById('page-reset-kpi-crew');
+    const elEvCount = document.getElementById('page-reset-kpi-evcount');
+    const elRcCount = document.getElementById('page-reset-kpi-rollcall');
     if (elEvents) elEvents.textContent = String((state.activityTimeline || []).length);
+    if (elOnsite) elOnsite.textContent = String(Number(state.kpis?.currentlyOnSite ?? (state.rollCallList || []).length));
     if (elCrew) elCrew.textContent = String((state.crew || []).length);
+    const allEvs = Array.isArray(state.checkpoints?.event_venues)
+      ? state.checkpoints.event_venues
+      : (Array.isArray(state.events) ? state.events : []);
+    if (elEvCount) elEvCount.textContent = String(allEvs.length);
+    if (elRcCount) elRcCount.textContent = String((state.rollCallSessions || []).length);
+
+    // Populate Target Roles dropdown (All Roles + individual roles present)
+    const roleSel = document.getElementById('page-reset-att-role-select');
+    if (roleSel) {
+      const prevRole = roleSel.value || 'all';
+      const roleMap = new Map();
+      (state.crew || []).forEach((u) => {
+        const rKey = String(u.role || '').trim().toLowerCase();
+        if (!rKey) return;
+        const rDisp = String(u.role_display || rKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+        roleMap.set(rKey, (roleMap.get(rKey) || { label: rDisp, count: 0 }));
+        roleMap.get(rKey).count++;
+      });
+      const roleOpts = Array.from(roleMap.entries())
+        .sort((a, b) => a[1].label.localeCompare(b[1].label))
+        .map(([k, info]) => `<option value="${escapeHtml(k)}">${escapeHtml(info.label)} Only (${info.count} user${info.count === 1 ? '' : 's'})</option>`)
+        .join('');
+      roleSel.innerHTML = `<option value="all">All Roles (Every User, Event Venue &amp; Stock Gate — ${(state.crew || []).length} users)</option>${roleOpts}`;
+      roleSel.value = Array.from(roleSel.options).some((o) => o.value === prevRole) ? prevRole : 'all';
+      const attBtn = document.getElementById('page-reset-scans-submit-btn');
+      if (attBtn) {
+        attBtn.textContent = roleSel.value === 'all'
+          ? 'Reset Attendance (All Roles)'
+          : `Reset Attendance (${roleSel.selectedOptions[0]?.textContent?.split(' Only')[0] || roleSel.value})`;
+      }
+    }
+
+    // Populate Target Events dropdown (All Events + individual added/existing events)
+    const evSel = document.getElementById('page-reset-events-target');
+    if (evSel) {
+      const prevEv = evSel.value || 'all';
+      const evOpts = allEvs.map((ev) => {
+        const id = String(ev.raw_id || ev.id || '');
+        const title = ev.title || ev.name || `Event #${id}`;
+        const dt = ev.start_date || ev.date || '';
+        return `<option value="${escapeHtml(id)}">${escapeHtml(title)}${dt ? ` (${escapeHtml(dt)})` : ''}</option>`;
+      }).join('');
+      evSel.innerHTML = `<option value="all">All Events (Added &amp; Existing — ${allEvs.length} total)</option>${evOpts}`;
+      evSel.value = Array.from(evSel.options).some((o) => o.value === prevEv) ? prevEv : 'all';
+    }
+
+    updateResetEventsScopeHint();
   }
 
   function renderCustomNavPage(targetKey = state.customNavScreenKey || state.activeScreen) {
@@ -18058,12 +18150,16 @@
     const assignedSet = activeEv && Array.isArray(activeEv.assigned_technicians)
       ? new Set(activeEv.assigned_technicians.map(Number))
       : null;
-    const pool = assignedSet
+    const pool = (activeEv && assignedSet)
       ? (state.crew || []).filter((c) => assignedSet.has(Number(c.id)))
-      : (canCurrentUserViewDispatchWorkbench() ? (state.crew || []) : []);
+      : [];
 
-    const pmName = activeEv?.project_manager || ((state.crew || []).find((c) => c.role === 'project_manager' || c.role === 'event_coordinator')?.full_name || 'Project Manager');
-    const tlName = activeEv?.tech_lead || activeEv?.lead_name || ((state.crew || []).find((c) => isUserAssignedTechLeadRole(c))?.full_name || 'Technical Lead');
+    const pmName = activeEv
+      ? (activeEv.project_manager || 'Unassigned')
+      : 'Unassigned';
+    const tlName = activeEv
+      ? (activeEv.tech_lead || activeEv.lead_name || 'Unassigned')
+      : 'Unassigned';
     const hasSecurityManager = isEventSecurityManagerAssigned(activeEv);
     const isSmApproved = isEventApprovedBySecurityManager(activeEv);
     const smName = hasSecurityManager
@@ -18273,20 +18369,20 @@
 
   function syncDispatchEventSelect(selEl, ctx) {
     if (!selEl) return;
-    const allowAllPool = canCurrentUserViewDispatchWorkbench();
     const evOptions = ctx.events.map((ev) => {
       const disabledSuffix = Number(ev.is_active ?? 1) === 0 ? ' [DISABLED]' : '';
       return `<option value="${escapeHtml(String(ev.raw_id || ev.id))}">${escapeHtml((ev.title || ev.name) + disabledSuffix)}</option>`;
     }).join('');
-    if (allowAllPool) {
-      selEl.innerHTML = '<option value="">All Crew Department Pool</option>' + evOptions;
-    } else if (evOptions) {
+    if (evOptions) {
       selEl.innerHTML = evOptions;
+      selEl.disabled = false;
+      if (ctx.resolvedId) {
+        selEl.value = ctx.resolvedId;
+      }
     } else {
-      selEl.innerHTML = '<option value="">No assigned events yet</option>';
-    }
-    if (ctx.resolvedId) {
-      selEl.value = ctx.resolvedId;
+      selEl.innerHTML = '<option value="">No Events Yet</option>';
+      selEl.value = '';
+      selEl.disabled = true;
     }
   }
 
@@ -18576,6 +18672,43 @@
   function renderDispatchPipelineInto(diagramEl, inspectorEl, statusPillEl, ctx) {
     if (!diagramEl) return;
     const trackInfo = getCurrentUserDispatchTrackInfo(ctx);
+    const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
+    if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
+      pageStatusBadge.textContent = trackInfo.isFullPipeline ? '5-Tier Pipeline' : trackInfo.scopeLabel;
+    }
+
+    if (!ctx || !ctx.activeEv) {
+      if (statusPillEl) {
+        statusPillEl.textContent = 'No Active Events';
+      }
+      diagramEl.classList.add('df-fork-pipeline', 'is-role-scoped');
+      const canCreate = isScreenPermittedForCurrentUser('create-event');
+      diagramEl.innerHTML = `
+        <div class="df-role-scope-shell" style="text-align:center;align-items:center;padding:30px 20px;gap:10px;">
+          <div style="width:44px;height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(100,116,139,0.12);color:var(--text-secondary);">
+            ${svgIconHtml('calendar-days-15', 'width:20px;height:20px;')}
+          </div>
+          <div style="font-size:16px;font-weight:800;color:var(--text-primary);">No Events in Dispatch Flow</div>
+          <div style="font-size:12.5px;color:var(--text-secondary);max-width:460px;line-height:1.5;">
+            All events have been cleared or none are currently assigned. ${canCreate ? 'Create a new event to initiate the 5-Tier Fork-Join Dispatch Flow.' : 'Once an event is created and assigned to your role, your dispatch step will appear here.'}
+          </div>
+          ${canCreate ? `<button type="button" class="btn btn-primary-38 js-df-empty-create-btn" style="margin-top:6px;">+ Create New Event</button>` : ''}
+        </div>
+      `;
+      diagramEl.querySelector('.js-df-empty-create-btn')?.addEventListener('click', () => {
+        switchScreen('create-event');
+      });
+      if (inspectorEl) {
+        inspectorEl.innerHTML = '';
+        inspectorEl.style.display = 'none';
+      }
+      return;
+    }
+
+    if (inspectorEl) {
+      inspectorEl.style.display = '';
+    }
+
     const visibleNodes = ctx.nodes.filter((n) => trackInfo.visibleTierSet.has(n.tierKey));
     const effectiveNodes = visibleNodes.length > 0 ? visibleNodes : ctx.nodes;
     const selTier = resolveUnlockedDispatchTier(
@@ -18591,14 +18724,7 @@
     const activeNode = effectiveNodes[activeVisibleIdx];
 
     if (statusPillEl) {
-      statusPillEl.textContent = ctx.activeEv
-        ? `${ctx.activeEv.title || ctx.activeEv.name} · ${ctx.activeEv.duration_label || '1 day'}`
-        : (canCurrentUserViewDispatchWorkbench() ? 'All Events Pool' : 'No Event Assigned');
-    }
-
-    const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
-    if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
-      pageStatusBadge.textContent = trackInfo.isFullPipeline ? '5-Tier Pipeline' : trackInfo.scopeLabel;
+      statusPillEl.textContent = `${ctx.activeEv.title || ctx.activeEv.name} · ${ctx.activeEv.duration_label || '1 day'}`;
     }
 
     const isNodeClickableForViewer = (n) => {
@@ -20379,9 +20505,15 @@
     syncDispatchEventSelect(selEl, ctx);
     renderDispatchNextActionBar(nextBarEl, ctx);
     renderDispatchPipelineInto(diagEl, inspEl, null, ctx);
-    renderDispatchHierarchyCanvasInto(canvasEl, ctx);
-    renderDispatchRoleFlowDrawerInto(drawerEl, ctx);
-    renderDispatchWorkflowDeckInto(deckEl, ctx);
+    if (ctx.activeEv) {
+      renderDispatchHierarchyCanvasInto(canvasEl, ctx);
+      renderDispatchRoleFlowDrawerInto(drawerEl, ctx);
+      renderDispatchWorkflowDeckInto(deckEl, ctx);
+    } else {
+      if (canvasEl) canvasEl.innerHTML = '';
+      if (drawerEl) drawerEl.innerHTML = '';
+      if (deckEl) deckEl.innerHTML = '';
+    }
   }
 
   function renderDispatchFlowPage() {
@@ -20396,13 +20528,23 @@
     syncDispatchEventSelect(selEl, ctx);
 
     // Role-gate page header buttons so Security Manager / Field Crew only see permitted controls
+    const resetEvBtn = document.getElementById('dispatch-page-reset-events-btn');
+    if (resetEvBtn) {
+      resetEvBtn.style.display = isCurrentUserAdmin() ? 'inline-flex' : 'none';
+      if (!resetEvBtn.dataset.boundReset) {
+        resetEvBtn.dataset.boundReset = '1';
+        resetEvBtn.addEventListener('click', () => {
+          switchScreen('reset-scans', 'page-reset-events-card');
+        });
+      }
+    }
     const createEvBtn = document.getElementById('dispatch-page-create-event-btn');
     if (createEvBtn) {
       createEvBtn.style.display = isScreenPermittedForCurrentUser('create-event') ? 'inline-flex' : 'none';
     }
     const openRosterBtn = document.getElementById('dispatch-page-open-roster-btn');
     if (openRosterBtn) {
-      openRosterBtn.style.display = canCurrentUserAssignEvents() ? 'inline-flex' : 'none';
+      openRosterBtn.style.display = (ctx.activeEv && canCurrentUserAssignEvents()) ? 'inline-flex' : 'none';
     }
 
     renderDispatchNextActionBar(document.getElementById('dispatch-flow-next-action'), ctx);
@@ -20413,12 +20555,12 @@
       ctx
     );
 
-    // Strictly isolate Section 2 (Live Event Tier Canvas, Role Permissions Drawer & Audit Deck) to Administrators only
+    // Strictly isolate Section 2 (Live Event Tier Canvas, Role Permissions Drawer & Audit Deck) to Administrators with an active event
     const workbenchSection = document.getElementById('dispatch-workbench-section');
     const canvasEl = document.getElementById('dispatch-page-hierarchy-canvas');
     const drawerEl = document.getElementById('dispatch-page-role-flow-drawer');
     const deckEl = document.getElementById('dispatch-page-workflow-deck');
-    if (canCurrentUserViewDispatchWorkbench()) {
+    if (ctx.activeEv && canCurrentUserViewDispatchWorkbench()) {
       if (workbenchSection) {
         workbenchSection.hidden = false;
         workbenchSection.style.display = '';
@@ -30685,30 +30827,94 @@
         if (countBadge) countBadge.textContent = '0 Assigned';
       });
     }
-    async function executeResetTodayScans(confirmPassword) {
+    async function executeResetTodayScans(confirmPassword, roleScope = 'all') {
       try {
-        const res = await fetch('api.php?action=reset_today_scans', {
+        const res = await fetch('api.php?action=reset_attendance_all_roles', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             checkpoint_type: state.checkpointType,
             checkpoint_id: state.checkpointId,
             confirm_password: confirmPassword,
+            role_scope: roleScope || 'all',
           })
         });
         const data = await res.json();
         if (data && data.ok) {
-          state.activityTimeline = [];
+          if (!roleScope || roleScope === 'all') {
+            state.activityTimeline = [];
+            state.myAttendanceLogs = [];
+            state.rollCallList = [];
+            state.rollCallSessions = [];
+            state.readNotifIds = new Set();
+            try { await AbilityMainOffline.clearAll(); } catch (_) {}
+          }
           state.timelinePage = 1;
+          activeAllWrapUpData = null;
+          if (state.dashboardReports) {
+            state.dashboardReports.data = null;
+          }
           applyBootstrapPayload(data, false);
-          renderAll();
+          syncOverviewDashboardTabs();
+          renderResetScansPage();
+          if (state.overviewActiveTab === 'reportsAnalytics') {
+            loadDashboardReports(true);
+          }
           playKioskChime('approve');
-          showToast("User Activity Timeline logs and gate scans have been completely reset.");
-          return { ok: true };
+          const msg = data.message || 'Attendance records have been reset across all roles.';
+          showToast(msg);
+          return { ok: true, message: msg };
         }
         return { ok: false, error: (data && data.error) || 'Server error' };
       } catch (err) {
-        console.error('Reset logs error:', err);
+        console.error('Reset attendance error:', err);
+        return { ok: false, error: err.message };
+      }
+    }
+
+    async function executeResetEvents(confirmPassword, mode = 'delete_all', eventId = 'all') {
+      try {
+        const res = await fetch('api.php?action=reset_events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            checkpoint_type: state.checkpointType,
+            checkpoint_id: state.checkpointId,
+            confirm_password: confirmPassword,
+            mode: mode || 'delete_all',
+            event_id: eventId || 'all',
+          }),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          if (eventId === 'all' || String(state.selectedDispatchEventId || '') === String(eventId)) {
+            state.selectedDispatchEventId = '';
+          }
+          state.eventCrewAssignments = {};
+          state.eventDispatchLogs = [];
+          state.eventSupportRequests = [];
+          state.eventDeptConfirmations = {};
+          state.myPendingAssignments = [];
+          state.readNotifIds = new Set();
+          activeAllWrapUpData = null;
+          if (state.dashboardReports) {
+            state.dashboardReports.data = null;
+          }
+          try { await AbilityMainOffline.clearAll(); } catch (_) {}
+          applyBootstrapPayload(data, false);
+          syncOverviewDashboardTabs();
+          renderResetScansPage();
+          if (state.overviewActiveTab === 'reportsAnalytics') {
+            loadDashboardReports(true);
+          }
+          playKioskChime('approve');
+          const msg = data.message || 'Events reset completed.';
+          showToast(msg);
+          return { ok: true, message: msg };
+        }
+        return { ok: false, error: (data && data.error) || 'Server error' };
+      } catch (err) {
+        console.error('Reset events error:', err);
         return { ok: false, error: err.message };
       }
     }
@@ -30719,9 +30925,9 @@
         return;
       }
       const { confirmed, password: confirmPassword } = await showConfirmModal({
-        title: 'Reset User Activity Timeline',
-        message: 'Are you sure you want to reset the User Activity Timeline and gate scans?\nAll activity logs will be cleared and crew set to Not Checked In (0 on-site).',
-        confirmText: 'Reset All Logs',
+        title: 'Reset Attendance for All Roles',
+        message: 'Are you sure you want to reset attendance logs & roll-calls for ALL roles?\nAll gate check-in/out logs across event venues and stock gates will be cleared and everyone set to Not Checked In (0 on-site).',
+        confirmText: 'Reset All Attendance',
         tone: 'danger',
         requirePassword: true,
         passwordLabel: 'Administrator Password',
@@ -30730,11 +30936,21 @@
       if (!confirmed) {
         return;
       }
-      const result = await executeResetTodayScans(confirmPassword);
+      const result = await executeResetTodayScans(confirmPassword, 'all');
       if (!result.ok) {
-        showToast('Failed to reset logs: ' + result.error);
+        showToast('Failed to reset attendance: ' + result.error);
       }
     };
+
+    document.getElementById('page-reset-att-role-select')?.addEventListener('change', (e) => {
+      const sel = e.currentTarget;
+      const attBtn = document.getElementById('page-reset-scans-submit-btn');
+      if (attBtn) {
+        attBtn.textContent = sel.value === 'all'
+          ? 'Reset Attendance (All Roles)'
+          : `Reset Attendance (${sel.selectedOptions[0]?.textContent?.split(' Only')[0] || sel.value})`;
+      }
+    });
 
     const pageResetScansForm = document.getElementById('page-reset-scans-form');
     if (pageResetScansForm) {
@@ -30744,21 +30960,66 @@
           showToast('Permission Denied: Only System Administrators can reset attendance logs.');
           return;
         }
+        const roleSel = document.getElementById('page-reset-att-role-select');
         const pwdInp = document.getElementById('page-reset-password-input');
         const errEl = document.getElementById('page-reset-scans-error');
+        const okEl = document.getElementById('page-reset-scans-success');
         const btn = document.getElementById('page-reset-scans-submit-btn');
+        const roleScope = roleSel ? roleSel.value : 'all';
         const password = pwdInp ? pwdInp.value : '';
-        if (errEl) {
-          errEl.style.display = 'none';
-          errEl.textContent = '';
-        }
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+        if (okEl) { okEl.style.display = 'none'; okEl.textContent = ''; }
         if (btn) btn.disabled = true;
-        const result = await executeResetTodayScans(password);
+        const result = await executeResetTodayScans(password, roleScope);
         if (btn) btn.disabled = false;
         if (result.ok) {
           pageResetScansForm.reset();
+          renderResetScansPage();
+          if (okEl) {
+            okEl.textContent = '✓ ' + (result.message || 'Attendance reset completed.');
+            okEl.style.display = 'block';
+          }
         } else if (errEl) {
-          errEl.textContent = result.error || 'Failed to reset today’s scans.';
+          errEl.textContent = result.error || 'Failed to reset attendance records.';
+          errEl.style.display = 'block';
+        }
+      });
+    }
+
+    document.getElementById('page-reset-events-mode')?.addEventListener('change', updateResetEventsScopeHint);
+    document.getElementById('page-reset-events-target')?.addEventListener('change', updateResetEventsScopeHint);
+
+    const pageResetEventsForm = document.getElementById('page-reset-events-form');
+    if (pageResetEventsForm) {
+      pageResetEventsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isCurrentUserAdmin()) {
+          showToast('Permission Denied: Only System Administrators can reset events.');
+          return;
+        }
+        const targetSel = document.getElementById('page-reset-events-target');
+        const modeSel = document.getElementById('page-reset-events-mode');
+        const pwdInp = document.getElementById('page-reset-events-password');
+        const errEl = document.getElementById('page-reset-events-error');
+        const okEl = document.getElementById('page-reset-events-success');
+        const btn = document.getElementById('page-reset-events-submit-btn');
+        const eventId = targetSel ? targetSel.value : 'all';
+        const mode = modeSel ? modeSel.value : 'delete_all';
+        const password = pwdInp ? pwdInp.value : '';
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+        if (okEl) { okEl.style.display = 'none'; okEl.textContent = ''; }
+        if (btn) btn.disabled = true;
+        const result = await executeResetEvents(password, mode, eventId);
+        if (btn) btn.disabled = false;
+        if (result.ok) {
+          pageResetEventsForm.reset();
+          renderResetScansPage();
+          if (okEl) {
+            okEl.textContent = '✓ ' + (result.message || 'Events reset completed.');
+            okEl.style.display = 'block';
+          }
+        } else if (errEl) {
+          errEl.textContent = result.error || 'Failed to reset events.';
           errEl.style.display = 'block';
         }
       });

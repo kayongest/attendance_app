@@ -2684,6 +2684,8 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
     switch ($action) {
         case 'switch_user':
         case 'reset_logs':
+        case 'reset_attendance_all_roles':
+        case 'reset_events':
         case 'save_clearance_tier':
         case 'delete_clearance_tier':
         case 'save_role':
@@ -10658,9 +10660,9 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         exit;
     }
 
-    if ($action === 'reset_today_scans' || $action === 'reset_demo' || $action === 'reset_activity_logs' || $action === 'reset_timeline_logs') {
+    if ($action === 'reset_today_scans' || $action === 'reset_demo' || $action === 'reset_activity_logs' || $action === 'reset_timeline_logs' || $action === 'reset_attendance_all_roles') {
         $caller = getCallerUser($pdo);
-        $authCheck = canCallerPerformAction('reset_logs', $caller);
+        $authCheck = canCallerPerformAction('reset_attendance_all_roles', $caller);
         if (!$authCheck['ok']) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
@@ -10669,20 +10671,259 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $confirmPassword = (string) ($_POST['confirm_password'] ?? $jsonBody['confirm_password'] ?? '');
         if ($confirmPassword === '' || !verifyUserPasswordRow($caller, $confirmPassword)) {
             http_response_code(403);
-            echo json_encode(['ok' => false, 'error' => 'Administrator password confirmation required to reset attendance logs.']);
+            echo json_encode(['ok' => false, 'error' => 'Administrator password confirmation required to reset attendance records.']);
             exit;
         }
-        try {
-            $pdo->exec("TRUNCATE TABLE `attendance_logs`");
-        } catch (Throwable $e) {
-            $pdo->exec("DELETE FROM `attendance_logs`");
+        $roleScope = strtolower(trim((string) ($_POST['role_scope'] ?? $jsonBody['role_scope'] ?? 'all')));
+        if ($roleScope === '') {
+            $roleScope = 'all';
         }
+
+        $clearedLogs = 0;
+        $clearedRollCalls = 0;
+        if ($roleScope === 'all') {
+            try {
+                $clearedLogs = (int) $pdo->query("SELECT COUNT(*) FROM `attendance_logs`")->fetchColumn();
+            } catch (Throwable $e) {}
+            try {
+                $pdo->exec("TRUNCATE TABLE `attendance_logs`");
+            } catch (Throwable $e) {
+                $pdo->exec("DELETE FROM `attendance_logs`");
+            }
+            try {
+                $clearedRollCalls = (int) $pdo->query("SELECT COUNT(*) FROM `roll_call_entries`")->fetchColumn();
+                $pdo->exec("DELETE FROM `roll_call_entries`");
+                $pdo->exec("DELETE FROM `roll_call_sessions`");
+            } catch (Throwable $e) {}
+            try {
+                $pdo->exec("DELETE FROM `venue_qr_challenges`");
+            } catch (Throwable $e) {}
+            try {
+                $pdo->exec("UPDATE `user_badges` SET `badge_status` = 'active' WHERE LOWER(TRIM(COALESCE(`badge_status`, ''))) = 'disabled_late'");
+            } catch (Throwable $e) {}
+            try {
+                $pdo->exec("DELETE FROM `user_notification_reads`");
+            } catch (Throwable $e) {}
+            $msg = "Attendance has been reset for ALL roles ({$clearedLogs} gate log(s) and {$clearedRollCalls} roll-call entry(s) cleared). Every user across all roles is now Ready / Not Checked In (0 on-site).";
+        } else {
+            $stRoleUids = $pdo->prepare("SELECT `id` FROM `users` WHERE LOWER(TRIM(COALESCE(`role`, ''))) = ?");
+            $stRoleUids->execute([$roleScope]);
+            $uids = array_values(array_filter(array_map('intval', $stRoleUids->fetchAll(PDO::FETCH_COLUMN))));
+            if (!empty($uids)) {
+                $ph = implode(',', array_fill(0, count($uids), '?'));
+                try {
+                    $delAl = $pdo->prepare("DELETE FROM `attendance_logs` WHERE `user_id` IN ({$ph})");
+                    $delAl->execute($uids);
+                    $clearedLogs = (int) $delAl->rowCount();
+                } catch (Throwable $e) {}
+                try {
+                    $delRc = $pdo->prepare("DELETE FROM `roll_call_entries` WHERE `user_id` IN ({$ph})");
+                    $delRc->execute($uids);
+                    $clearedRollCalls = (int) $delRc->rowCount();
+                } catch (Throwable $e) {}
+                try {
+                    $updUb = $pdo->prepare("UPDATE `user_badges` SET `badge_status` = 'active' WHERE `user_id` IN ({$ph}) AND LOWER(TRIM(COALESCE(`badge_status`, ''))) = 'disabled_late'");
+                    $updUb->execute($uids);
+                } catch (Throwable $e) {}
+            }
+            $roleLabel = ucwords(str_replace('_', ' ', $roleScope));
+            $msg = "Attendance has been reset for role \"{$roleLabel}\" ({$clearedLogs} gate log(s) and {$clearedRollCalls} roll-call entry(s) cleared).";
+        }
+
         echo json_encode(array_merge(
             buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
             [
                 'ok' => true,
-                'message' => "All gate attendance and activity timeline logs have been successfully reset. All crew members are now Ready (0 on-site).",
+                'message' => $msg,
                 'today_reset' => true,
+                'role_scope' => $roleScope,
+                'cleared_attendance' => $clearedLogs,
+                'cleared_rollcalls' => $clearedRollCalls,
+            ]
+        ));
+        exit;
+    }
+
+    if ($action === 'reset_events') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('reset_events', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        $confirmPassword = (string) ($_POST['confirm_password'] ?? $jsonBody['confirm_password'] ?? '');
+        if ($confirmPassword === '' || !verifyUserPasswordRow($caller, $confirmPassword)) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Administrator password confirmation required to reset events.']);
+            exit;
+        }
+
+        $mode = strtolower(trim((string) ($_POST['mode'] ?? $jsonBody['mode'] ?? 'delete_all')));
+        if (!in_array($mode, ['delete_all', 'reset_state'], true)) {
+            $mode = 'delete_all';
+        }
+        $targetEventId = trim((string) ($_POST['event_id'] ?? $jsonBody['event_id'] ?? 'all'));
+        if ($targetEventId === '') {
+            $targetEventId = 'all';
+        }
+
+        // Prevent sample events from auto-respawning after an explicit reset
+        try {
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('events_seeded_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        } catch (Throwable $e) {}
+
+        $affectedCount = 0;
+        if ($targetEventId === 'all') {
+            $evRows = $pdo->query("SELECT `id`, `title`, `image` FROM `events`")->fetchAll(PDO::FETCH_ASSOC);
+            $affectedCount = count($evRows);
+
+            if ($mode === 'delete_all') {
+                foreach ($evRows as $er) {
+                    $oldImg = trim((string) ($er['image'] ?? ''));
+                    if ($oldImg !== '' && str_starts_with($oldImg, 'uploads/events/') && is_file(__DIR__ . '/' . $oldImg)) {
+                        @unlink(__DIR__ . '/' . $oldImg);
+                    }
+                }
+                foreach (['event_crew_assignments', 'event_dept_confirmations', 'event_support_requests', 'event_dispatch_logs'] as $tbl) {
+                    try {
+                        $pdo->exec("DELETE FROM `{$tbl}`");
+                    } catch (Throwable $e) {}
+                }
+                try { $pdo->exec("DELETE FROM `attendance_logs` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `roll_call_entries` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `roll_call_sessions` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `venue_qr_challenges` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("UPDATE `users` SET `assigned_checkpoint_type` = NULL, `assigned_checkpoint_id` = NULL WHERE `assigned_checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("UPDATE `user_badges` SET `allowed_event_ids` = NULL"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `user_notification_reads`"); } catch (Throwable $e) {}
+                $pdo->exec("DELETE FROM `events`");
+
+                // Switch active checkpoint back to first active facility gate so UI stays valid
+                $reqCpType = 'stock_warehouse';
+                $firstWhId = (int) ($pdo->query("SELECT `id` FROM `stock_locations` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn() ?: 1);
+                $reqCpId = $firstWhId;
+
+                $msg = "All {$affectedCount} event(s) (added & existing) along with their dispatch rosters, confirmations, timers, and venue scans have been permanently deleted.";
+            } else {
+                // reset_state: keep event records, clear all dispatch/roster/timer/venue-scan progress
+                $pdo->exec("
+                    UPDATE `events`
+                    SET `dispatch_status` = 'draft',
+                        `assigned_technician` = '[]',
+                        `assigned_roster_json` = NULL,
+                        `requirements_json` = NULL,
+                        `requirements_sent_by` = NULL,
+                        `requirements_sent_at` = NULL,
+                        `tech_lead_approved` = 0,
+                        `tech_lead_approved_by` = NULL,
+                        `tech_lead_approved_at` = NULL,
+                        `tech_lead_approval_note` = NULL,
+                        `security_manager_approved` = 0,
+                        `security_manager_approved_by` = NULL,
+                        `security_manager_approved_at` = NULL,
+                        `security_manager_approval_note` = NULL,
+                        `is_active` = 1,
+                        `disabled_reason` = NULL,
+                        `disabled_by_id` = NULL,
+                        `disabled_by_name` = NULL,
+                        `disabled_by_role` = NULL,
+                        `disabled_at` = NULL
+                ");
+                foreach (['event_crew_assignments', 'event_dept_confirmations', 'event_support_requests', 'event_dispatch_logs'] as $tbl) {
+                    try {
+                        $pdo->exec("DELETE FROM `{$tbl}`");
+                    } catch (Throwable $e) {}
+                }
+                try { $pdo->exec("DELETE FROM `attendance_logs` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `roll_call_entries` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `roll_call_sessions` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+                try { $pdo->exec("DELETE FROM `venue_qr_challenges` WHERE `checkpoint_type` = 'event_venue'"); } catch (Throwable $e) {}
+
+                $msg = "All {$affectedCount} event(s) have been reset to clean Draft state (crew rosters, approvals, timers, and venue scans cleared; event details preserved).";
+            }
+        } else {
+            // Single selected event reset
+            $stEv = $pdo->prepare("SELECT `id`, `title`, `image` FROM `events` WHERE `id` = ? LIMIT 1");
+            $stEv->execute([$targetEventId]);
+            $evRow = $stEv->fetch(PDO::FETCH_ASSOC);
+            if (!$evRow) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Selected event was not found.']);
+                exit;
+            }
+            $realId = (string) $evRow['id'];
+            $evTitle = trim((string) ($evRow['title'] ?? $realId));
+            $crcVal = (string) (is_numeric($realId) ? (int) $realId : sprintf('%u', crc32($realId)));
+            $affectedCount = 1;
+
+            foreach (['event_crew_assignments', 'event_dept_confirmations', 'event_support_requests', 'event_dispatch_logs'] as $tbl) {
+                try {
+                    $pdo->prepare("DELETE FROM `{$tbl}` WHERE `event_id` = ?")->execute([$realId]);
+                } catch (Throwable $e) {}
+            }
+            try {
+                $pdo->prepare("DELETE FROM `attendance_logs` WHERE `checkpoint_type` = 'event_venue' AND (CAST(`checkpoint_id` AS CHAR) = ? OR CAST(`checkpoint_id` AS CHAR) = ? OR LOWER(TRIM(COALESCE(`checkpoint_name`, ''))) = LOWER(?) OR LOWER(TRIM(COALESCE(`checkpoint_name`, ''))) LIKE LOWER(?))")
+                    ->execute([$realId, $crcVal, $evTitle, $evTitle . ' — %']);
+            } catch (Throwable $e) {}
+            try {
+                $pdo->prepare("DELETE FROM `roll_call_entries` WHERE `checkpoint_type` = 'event_venue' AND (CAST(`checkpoint_id` AS CHAR) = ? OR CAST(`checkpoint_id` AS CHAR) = ?)")->execute([$realId, $crcVal]);
+                $pdo->prepare("DELETE FROM `roll_call_sessions` WHERE `checkpoint_type` = 'event_venue' AND (CAST(`checkpoint_id` AS CHAR) = ? OR CAST(`checkpoint_id` AS CHAR) = ?)")->execute([$realId, $crcVal]);
+                $pdo->prepare("DELETE FROM `venue_qr_challenges` WHERE `checkpoint_type` = 'event_venue' AND (CAST(`checkpoint_id` AS CHAR) = ? OR CAST(`checkpoint_id` AS CHAR) = ?)")->execute([$realId, $crcVal]);
+            } catch (Throwable $e) {}
+
+            if ($mode === 'delete_all') {
+                $oldImg = trim((string) ($evRow['image'] ?? ''));
+                if ($oldImg !== '' && str_starts_with($oldImg, 'uploads/events/') && is_file(__DIR__ . '/' . $oldImg)) {
+                    @unlink(__DIR__ . '/' . $oldImg);
+                }
+                try {
+                    $pdo->prepare("UPDATE `users` SET `assigned_checkpoint_type` = NULL, `assigned_checkpoint_id` = NULL WHERE `assigned_checkpoint_type` = 'event_venue' AND (`assigned_checkpoint_id` = ? OR `assigned_checkpoint_id` = ?)")->execute([$realId, $crcVal]);
+                } catch (Throwable $e) {}
+                $pdo->prepare("DELETE FROM `events` WHERE `id` = ?")->execute([$realId]);
+                if ($reqCpType === 'event_venue' && (string) $reqCpId === $realId) {
+                    $reqCpType = 'stock_warehouse';
+                    $reqCpId = (int) ($pdo->query("SELECT `id` FROM `stock_locations` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn() ?: 1);
+                }
+                $msg = "Event \"{$evTitle}\" and all associated dispatch & attendance records have been permanently deleted.";
+            } else {
+                $pdo->prepare("
+                    UPDATE `events`
+                    SET `dispatch_status` = 'draft',
+                        `assigned_technician` = '[]',
+                        `assigned_roster_json` = NULL,
+                        `requirements_json` = NULL,
+                        `requirements_sent_by` = NULL,
+                        `requirements_sent_at` = NULL,
+                        `tech_lead_approved` = 0,
+                        `tech_lead_approved_by` = NULL,
+                        `tech_lead_approved_at` = NULL,
+                        `tech_lead_approval_note` = NULL,
+                        `security_manager_approved` = 0,
+                        `security_manager_approved_by` = NULL,
+                        `security_manager_approved_at` = NULL,
+                        `security_manager_approval_note` = NULL,
+                        `is_active` = 1,
+                        `disabled_reason` = NULL,
+                        `disabled_by_id` = NULL,
+                        `disabled_by_name` = NULL,
+                        `disabled_by_role` = NULL,
+                        `disabled_at` = NULL
+                    WHERE `id` = ?
+                ")->execute([$realId]);
+                $msg = "Event \"{$evTitle}\" has been reset to clean Draft state (rosters, approvals, timers, and venue scans cleared).";
+            }
+        }
+
+        echo json_encode(array_merge(
+            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
+            [
+                'ok' => true,
+                'message' => $msg,
+                'events_reset' => true,
+                'mode' => $mode,
+                'event_id' => $targetEventId,
+                'affected_count' => $affectedCount,
             ]
         ));
         exit;
