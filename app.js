@@ -954,10 +954,19 @@
       } catch (e) { }
     }
 
+    const prevAuthUid = Number(state.currentUser?.id || 0);
     if (data.currentUser) {
       state.currentUser = data.currentUser;
     } else if (data.authenticated === false || (Object.prototype.hasOwnProperty.call(data, 'currentUser') && !data.currentUser)) {
       state.currentUser = null;
+    }
+    const nextAuthUid = Number(state.currentUser?.id || 0);
+    if (prevAuthUid !== nextAuthUid) {
+      state.dispatchTierUserPinned = false;
+      state.selectedDispatchTier = null;
+      if (state.dashboardReports) {
+        state.dashboardReports.data = null;
+      }
     }
 
     AbilityMainOffline.saveRoster(state.crew, state.checkpoints);
@@ -1262,6 +1271,11 @@
     const techCustomEl = document.getElementById('tech-logs-custom-dates');
     if (techCustomEl) techCustomEl.style.display = 'none';
     state.readNotifIds = new Set();
+    state.dispatchTierUserPinned = false;
+    state.selectedDispatchTier = null;
+    if (state.dashboardReports) {
+      state.dashboardReports.data = null;
+    }
     state.currentUser = nextUser || null;
     renderAll();
     if (nextUser) {
@@ -2127,7 +2141,24 @@
     }
   }
 
-  const OVERVIEW_TAB_KEYS = ['gatesOperations', 'eventsDispatch', 'liveActivities', 'productionCrew_Roaster'];
+  const OVERVIEW_TAB_KEYS = ['gatesOperations', 'eventsDispatch', 'liveActivities', 'productionCrew_Roaster', 'reportsAnalytics'];
+
+  function canCurrentUserViewDashboardReports() {
+    if (!state.currentUser) return false;
+    const r = String(state.currentUser.role || '').toLowerCase();
+    return [
+      'admin',
+      'administrator',
+      'manager',
+      'project_manager',
+      'event_coordinator',
+      'tech_lead',
+      'technical_lead',
+      'security_manager',
+      'stock_manager',
+      'stock_controller',
+    ].includes(r);
+  }
 
   function getSavedOverviewTab() {
     try {
@@ -2160,6 +2191,9 @@
       const sec = document.getElementById('overview-section-roster');
       return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
     }
+    if (tabKey === 'reportsAnalytics') {
+      return canCurrentUserViewDashboardReports();
+    }
     return true;
   }
 
@@ -2191,6 +2225,9 @@
         renderHourlyTrafficChart();
       }
     }
+    if (target === 'reportsAnalytics') {
+      loadDashboardReports(false);
+    }
   }
 
   function syncOverviewDashboardTabs() {
@@ -2207,6 +2244,17 @@
     if (actBadge) {
       const logCount = Array.isArray(state.logs) ? state.logs.length : 0;
       actBadge.textContent = String(logCount);
+    }
+    const repBadge = document.getElementById('ov-tab-badge-reports');
+    if (repBadge) {
+      const repData = state.dashboardReports?.data;
+      if (repData) {
+        const cnt = (repData.event_attendance_rows?.length || 0) + (repData.stock_gate_logs?.length || 0);
+        repBadge.textContent = String(cnt);
+      } else {
+        const evCount = typeof getVisibleEventsList === 'function' ? getVisibleEventsList().length : (Array.isArray(state.events) ? state.events.length : 0);
+        repBadge.textContent = String(evCount);
+      }
     }
 
     const available = [];
@@ -2227,6 +2275,568 @@
     const desired = state.overviewActiveTab || getSavedOverviewTab();
     const chosen = available.includes(desired) ? desired : available[0];
     setActiveOverviewTab(chosen, { persist: false });
+  }
+
+  // =========================================================================
+  // DASHBOARD REPORTS TAB (Event Attendance & Stock Movements + Filters)
+  // =========================================================================
+
+  function ensureDashboardReportsState() {
+    if (!state.dashboardReports) {
+      state.dashboardReports = {
+        scope: 'events', // 'events' | 'stock_gate'
+        q: '',
+        eventId: 'all',
+        warehouse: 'all',
+        status: 'all',
+        department: 'all',
+        dateFrom: '',
+        dateTo: '',
+        data: null,
+        loading: false,
+        bound: false,
+      };
+    }
+    return state.dashboardReports;
+  }
+
+  function bindDashboardReportsEventsOnce() {
+    const rep = ensureDashboardReportsState();
+    if (rep.bound) return;
+    const panel = document.getElementById('overview-panel-reportsAnalytics');
+    if (!panel) return;
+    rep.bound = true;
+
+    const subtabs = document.getElementById('ov-reports-subtabs');
+    if (subtabs) {
+      subtabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('.ov-rep-subtab[data-report-scope]');
+        if (!btn) return;
+        const rawScope = btn.getAttribute('data-report-scope') || 'events';
+        const nextScope = rawScope === 'stock_gate' ? 'stock_gate' : 'events';
+        if (rep.scope !== nextScope) {
+          rep.scope = nextScope;
+          rep.status = 'all';
+          syncDashboardReportsFilterControls();
+          renderDashboardReportsView();
+        }
+      });
+    }
+
+    document.getElementById('ov-rep-search')?.addEventListener('input', (e) => {
+      rep.q = String(e.target.value || '');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-event-filter')?.addEventListener('change', (e) => {
+      rep.eventId = String(e.target.value || 'all');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-warehouse-filter')?.addEventListener('change', (e) => {
+      rep.warehouse = String(e.target.value || 'all');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-status-filter')?.addEventListener('change', (e) => {
+      rep.status = String(e.target.value || 'all');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-dept-filter')?.addEventListener('change', (e) => {
+      rep.department = String(e.target.value || 'all');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-date-from')?.addEventListener('change', (e) => {
+      rep.dateFrom = String(e.target.value || '');
+      renderDashboardReportsView();
+    });
+    document.getElementById('ov-rep-date-to')?.addEventListener('change', (e) => {
+      rep.dateTo = String(e.target.value || '');
+      renderDashboardReportsView();
+    });
+
+    document.getElementById('ov-rep-clear-filters-btn')?.addEventListener('click', () => {
+      rep.q = '';
+      rep.eventId = 'all';
+      rep.warehouse = 'all';
+      rep.status = 'all';
+      rep.department = 'all';
+      rep.dateFrom = '';
+      rep.dateTo = '';
+      const ids = {
+        'ov-rep-search': '',
+        'ov-rep-event-filter': 'all',
+        'ov-rep-warehouse-filter': 'all',
+        'ov-rep-status-filter': 'all',
+        'ov-rep-dept-filter': 'all',
+        'ov-rep-date-from': '',
+        'ov-rep-date-to': '',
+      };
+      Object.entries(ids).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+      });
+      renderDashboardReportsView();
+    });
+
+    document.getElementById('ov-reports-refresh-btn')?.addEventListener('click', () => {
+      loadDashboardReports(true);
+    });
+
+    document.getElementById('ov-reports-export-csv-btn')?.addEventListener('click', () => {
+      const params = new URLSearchParams({
+        action: 'dashboard_reports',
+        format: 'csv',
+        scope: rep.scope === 'stock_gate' ? 'stock_gate' : 'events',
+      });
+      if (rep.q.trim()) params.set('q', rep.q.trim());
+      if (rep.eventId && rep.eventId !== 'all') params.set('event_id', rep.eventId);
+      if (rep.warehouse && rep.warehouse !== 'all') params.set('warehouse', rep.warehouse);
+      if (rep.status && rep.status !== 'all') params.set('status', rep.status);
+      if (rep.department && rep.department !== 'all') params.set('department', rep.department);
+      if (rep.dateFrom) params.set('date_from', rep.dateFrom);
+      if (rep.dateTo) params.set('date_to', rep.dateTo);
+      window.location.href = `api.php?${params.toString()}`;
+    });
+
+    // Clickable per-event & per-warehouse summary cards
+    document.getElementById('ov-reports-cards-strip')?.addEventListener('click', (e) => {
+      const wrapBtn = e.target.closest('.js-ov-rep-wrapup-btn');
+      if (wrapBtn) {
+        e.stopPropagation();
+        const evId = wrapBtn.getAttribute('data-event-id');
+        if (evId && typeof openEventWrapUpReportModal === 'function') {
+          openEventWrapUpReportModal(evId);
+        }
+        return;
+      }
+      const evCard = e.target.closest('.js-ov-rep-event-card[data-event-id]');
+      if (evCard) {
+        const evId = evCard.getAttribute('data-event-id') || 'all';
+        rep.eventId = (rep.eventId === evId) ? 'all' : evId;
+        const evSel = document.getElementById('ov-rep-event-filter');
+        if (evSel) evSel.value = rep.eventId;
+        renderDashboardReportsView();
+        return;
+      }
+      const whCard = e.target.closest('.js-ov-rep-wh-card[data-wh-name]');
+      if (whCard) {
+        const whName = whCard.getAttribute('data-wh-name') || 'all';
+        rep.warehouse = (rep.warehouse === whName) ? 'all' : whName;
+        const whSel = document.getElementById('ov-rep-warehouse-filter');
+        if (whSel) whSel.value = rep.warehouse;
+        renderDashboardReportsView();
+      }
+    });
+  }
+
+  function syncDashboardReportsFilterControls() {
+    const rep = ensureDashboardReportsState();
+    const data = rep.data || {};
+    const scope = rep.scope === 'stock_gate' ? 'stock_gate' : 'events';
+    rep.scope = scope;
+
+    document.querySelectorAll('#ov-reports-subtabs .ov-rep-subtab').forEach((btn) => {
+      const act = btn.getAttribute('data-report-scope') === scope;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+
+    const evSel = document.getElementById('ov-rep-event-filter');
+    const whSel = document.getElementById('ov-rep-warehouse-filter');
+    const stSel = document.getElementById('ov-rep-status-filter');
+    const deptSel = document.getElementById('ov-rep-dept-filter');
+
+    if (evSel) {
+      evSel.style.display = scope === 'events' ? '' : 'none';
+      const evList = Array.isArray(data.events) ? data.events : [];
+      evSel.innerHTML = '<option value="all">All Events (' + evList.length + ')</option>'
+        + evList.map((ev) => `<option value="${escapeHtml(String(ev.id))}">${escapeHtml(ev.title)} (${escapeHtml(ev.start_date || '')})</option>`).join('');
+      evSel.value = evList.some((ev) => String(ev.id) === String(rep.eventId)) ? rep.eventId : 'all';
+      rep.eventId = evSel.value;
+    }
+
+    if (whSel) {
+      whSel.style.display = scope === 'stock_gate' ? '' : 'none';
+      const whList = Array.isArray(data.stock_gate_summary) && data.stock_gate_summary.length
+        ? data.stock_gate_summary
+        : (Array.isArray(data.warehouses) ? data.warehouses : []);
+      whSel.innerHTML = '<option value="all">All Stock Gates (' + whList.length + ')</option>'
+        + whList.map((w) => `<option value="${escapeHtml(String(w.name || '').toLowerCase())}">${escapeHtml(w.name || 'Stock Gate')}${w.code ? ` (${escapeHtml(w.code)})` : ''}</option>`).join('');
+      whSel.value = Array.from(whSel.options).some((o) => o.value === rep.warehouse) ? rep.warehouse : 'all';
+      rep.warehouse = whSel.value;
+    }
+
+    if (deptSel) {
+      deptSel.style.display = scope === 'events' ? '' : 'none';
+      const depts = Array.isArray(data.departments) ? data.departments : [];
+      deptSel.innerHTML = '<option value="all">All Departments</option>'
+        + depts.map((d) => `<option value="${escapeHtml(String(d).toLowerCase())}">${escapeHtml(d)}</option>`).join('');
+      deptSel.value = Array.from(deptSel.options).some((o) => o.value === rep.department) ? rep.department : 'all';
+      rep.department = deptSel.value;
+    }
+
+    if (stSel) {
+      const opts = scope === 'events'
+        ? [
+            ['all', 'All Attendance Statuses'],
+            ['attended', 'Attended (All)'],
+            ['on_time', 'Attended · On-Time / Early'],
+            ['late', 'Attended · Late'],
+            ['onsite', 'Still On-Site (Open Shift)'],
+            ['checked_out', 'Completed (Checked Out)'],
+            ['no_show', "Didn't Show Up (No-Show)"],
+            ['declined', 'Declined Assignment'],
+            ['walk_in', 'Walk-In (Unassigned)'],
+          ]
+        : [
+            ['all', 'All Stock Gate Attendance'],
+            ['check_in', 'Check-In'],
+            ['check_out', 'Check-Out'],
+            ['granted', 'Access Granted'],
+            ['denied', 'Access Denied'],
+            ['late', 'Late Arrivals'],
+          ];
+      stSel.innerHTML = opts.map(([v, lbl]) => `<option value="${escapeHtml(v)}">${escapeHtml(lbl)}</option>`).join('');
+      stSel.value = opts.some(([v]) => v === rep.status) ? rep.status : 'all';
+      rep.status = stSel.value;
+    }
+  }
+
+  async function loadDashboardReports(forceRefresh = false) {
+    const rep = ensureDashboardReportsState();
+    bindDashboardReportsEventsOnce();
+    if (!canCurrentUserViewDashboardReports()) return;
+    if (rep.loading) return;
+    if (rep.data && !forceRefresh) {
+      syncDashboardReportsFilterControls();
+      renderDashboardReportsView();
+      return;
+    }
+
+    rep.loading = true;
+    const tableWrap = document.getElementById('ov-reports-table-wrap');
+    const metaPill = document.getElementById('ov-reports-meta-pill');
+    if (metaPill) metaPill.textContent = 'Loading...';
+    if (tableWrap && !rep.data) {
+      tableWrap.innerHTML = '<div class="ov-reports-empty">Loading live Event &amp; Stock Gate Attendance reports...</div>';
+    }
+
+    try {
+      const res = await fetch('api.php?action=dashboard_reports', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error(data?.error || 'Failed to load dashboard reports.');
+      }
+      rep.data = data;
+      syncDashboardReportsFilterControls();
+      renderDashboardReportsView();
+      const repBadge = document.getElementById('ov-tab-badge-reports');
+      if (repBadge) {
+        repBadge.textContent = String((data.event_attendance_rows?.length || 0) + (data.stock_gate_logs?.length || 0));
+      }
+    } catch (err) {
+      if (tableWrap) {
+        tableWrap.innerHTML = `<div class="ov-reports-empty" style="color:#dc2626;">${escapeHtml(err.message || 'Unable to load reports right now.')}</div>`;
+      }
+      if (metaPill) metaPill.textContent = 'Error';
+    } finally {
+      rep.loading = false;
+    }
+  }
+
+  function renderDashboardReportsView() {
+    const rep = ensureDashboardReportsState();
+    const data = rep.data;
+    const kpisEl = document.getElementById('ov-reports-kpis');
+    const stripEl = document.getElementById('ov-reports-cards-strip');
+    const tableWrap = document.getElementById('ov-reports-table-wrap');
+    const resCountEl = document.getElementById('ov-reports-results-count');
+    const genAtEl = document.getElementById('ov-reports-generated-at');
+    const metaPill = document.getElementById('ov-reports-meta-pill');
+
+    if (!data || !tableWrap) return;
+
+    const evCountEl = document.getElementById('ov-rep-count-events');
+    const gateCountEl = document.getElementById('ov-rep-count-gate');
+    if (evCountEl) evCountEl.textContent = String((data.event_attendance_rows || []).length);
+    if (gateCountEl) gateCountEl.textContent = String((data.stock_gate_logs || []).length);
+    if (genAtEl && data.generated_at) genAtEl.textContent = `Updated: ${data.generated_at}`;
+
+    const q = (rep.q || '').trim().toLowerCase();
+    const dFrom = rep.dateFrom || '';
+    const dTo = rep.dateTo || '';
+
+    if (rep.scope === 'events') {
+      const allRows = Array.isArray(data.event_attendance_rows) ? data.event_attendance_rows : [];
+      const allEvents = Array.isArray(data.events) ? data.events : [];
+
+      const filteredRows = allRows.filter((r) => {
+        if (rep.eventId !== 'all' && String(r.event_id) !== String(rep.eventId)) return false;
+        if (rep.department !== 'all' && String(r.department || '').toLowerCase() !== rep.department) return false;
+        if (dFrom && r.event_end_date && r.event_end_date < dFrom) return false;
+        if (dTo && r.event_start_date && r.event_start_date > dTo) return false;
+        if (rep.status !== 'all') {
+          if (rep.status === 'attended' && !r.attended) return false;
+          if (rep.status === 'on_time' && (!r.attended || r.is_late)) return false;
+          if (rep.status === 'late' && !r.is_late) return false;
+          if (rep.status === 'onsite' && !r.is_onsite) return false;
+          if (rep.status === 'checked_out' && !r.is_checked_out) return false;
+          if (rep.status === 'no_show' && !r.is_no_show) return false;
+          if (rep.status === 'declined' && !r.is_declined) return false;
+          if (rep.status === 'walk_in' && !r.is_walkin) return false;
+        }
+        if (q) {
+          const hay = `${r.full_name || ''} ${r.badge_code || ''} ${r.department || ''} ${r.role || ''} ${r.event_title || ''} ${r.event_location || ''} ${r.attendance_label || ''} ${r.confirmation_status || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const filteredEvIds = new Set(filteredRows.map((r) => String(r.event_id)));
+      const visibleEvents = allEvents.filter((ev) => {
+        if (dFrom && ev.end_date && ev.end_date < dFrom) return false;
+        if (dTo && ev.start_date && ev.start_date > dTo) return false;
+        if (q && !filteredEvIds.has(String(ev.id))) {
+          const evHay = `${ev.title || ''} ${ev.location || ''} ${ev.project_manager || ''} ${ev.tech_lead || ''}`.toLowerCase();
+          if (!evHay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const kAssigned = filteredRows.filter((r) => !r.is_walkin).length;
+      const kAttended = filteredRows.filter((r) => r.attended).length;
+      const kOnTime = filteredRows.filter((r) => r.attended && !r.is_late).length;
+      const kLate = filteredRows.filter((r) => r.is_late).length;
+      const kNoShow = filteredRows.filter((r) => r.is_no_show).length;
+      const kDeclined = filteredRows.filter((r) => r.is_declined).length;
+      const kRate = kAssigned > 0 ? Math.min(100, Math.round((kAttended / kAssigned) * 100)) : (kAttended > 0 ? 100 : 0);
+
+      if (metaPill) metaPill.textContent = `${visibleEvents.length} Event${visibleEvents.length === 1 ? '' : 's'} · ${filteredRows.length} Record${filteredRows.length === 1 ? '' : 's'}`;
+      if (kpisEl) {
+        kpisEl.innerHTML = `
+          <div class="wrapup-kpi-card"><span>Assigned Crew</span><strong>${kAssigned}</strong></div>
+          <div class="wrapup-kpi-card is-ok"><span>Attended</span><strong>${kAttended}</strong></div>
+          <div class="wrapup-kpi-card is-ok"><span>On-Time / Early</span><strong>${kOnTime}</strong></div>
+          <div class="wrapup-kpi-card is-warn"><span>Late Arrivals</span><strong>${kLate}</strong></div>
+          <div class="wrapup-kpi-card is-ot"><span>Didn't Show Up</span><strong>${kNoShow}</strong></div>
+          <div class="wrapup-kpi-card"><span>Declined</span><strong>${kDeclined}</strong></div>
+          <div class="wrapup-kpi-card" style="--accent:#1e5c9b;"><span>Attendance Rate</span><strong style="color:#1e5c9b;">${kRate}%</strong></div>
+        `;
+      }
+
+      if (stripEl) {
+        if (!visibleEvents.length) {
+          stripEl.innerHTML = '';
+        } else {
+          stripEl.innerHTML = visibleEvents.map((ev) => {
+            const isSel = String(rep.eventId) === String(ev.id);
+            const rate = Number(ev.attendance_rate_pct || 0);
+            const canWrap = typeof isScreenPermittedForCurrentUser === 'function' && isScreenPermittedForCurrentUser('wrapup-reports');
+            return `
+              <article class="ov-rep-summary-card js-ov-rep-event-card${isSel ? ' is-selected' : ''}" data-event-id="${escapeHtml(String(ev.id))}" title="Click to filter attendance table to ${escapeHtml(ev.title)}">
+                <div class="ov-rep-sc-top">
+                  <div>
+                    <div class="ov-rep-sc-title">${escapeHtml(ev.title)}</div>
+                    <div class="ov-rep-sc-sub">${escapeHtml(ev.location || 'Venue')} · ${escapeHtml(ev.start_date || '')} · Call ${escapeHtml(ev.call_time || '08:00')}</div>
+                  </div>
+                  <span class="ov-rep-rate-pill ${rate >= 80 ? 'is-good' : (rate >= 50 ? 'is-mid' : 'is-low')}">${rate}%</span>
+                </div>
+                <div class="ov-rep-sc-bar"><span style="width:${Math.max(0, Math.min(100, rate))}%;"></span></div>
+                <div class="ov-rep-sc-stats">
+                  <span class="ov-rep-stat-chip is-ok">✓ ${Number(ev.attended_count || 0)}/${Number(ev.assigned_count || 0)} Attended</span>
+                  ${Number(ev.late_count || 0) > 0 ? `<span class="ov-rep-stat-chip is-warn">${Number(ev.late_count)} Late</span>` : ''}
+                  ${Number(ev.no_show_count || 0) > 0 ? `<span class="ov-rep-stat-chip is-bad">${Number(ev.no_show_count)} No-Show</span>` : ''}
+                  ${Number(ev.declined_count || 0) > 0 ? `<span class="ov-rep-stat-chip is-muted">${Number(ev.declined_count)} Declined</span>` : ''}
+                  ${canWrap ? `<button type="button" class="ov-rep-mini-link js-ov-rep-wrapup-btn" data-event-id="${escapeHtml(String(ev.id))}">Wrap-Up ↗</button>` : ''}
+                </div>
+              </article>
+            `;
+          }).join('');
+        }
+      }
+
+      if (!filteredRows.length) {
+        tableWrap.innerHTML = '<div class="ov-reports-empty">No event attendance records match your current search &amp; filter selection.</div>';
+      } else {
+        tableWrap.innerHTML = `
+          <table class="ov-reports-table">
+            <thead>
+              <tr>
+                <th>Crew Member</th>
+                <th>Event &amp; Date</th>
+                <th>Department</th>
+                <th>Dispatch</th>
+                <th>Attendance Status</th>
+                <th>Check-In / Check-Out</th>
+                <th>Worked &amp; Late</th>
+                <th>Roll-Call</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredRows.map((r) => {
+                const dispCls = r.confirmation_status === 'confirmed'
+                  ? 'status-badge-green-sm'
+                  : (r.confirmation_status === 'declined' ? 'status-badge-red-sm' : (r.confirmation_status === 'walk_in' ? 'status-badge-purple-sm' : 'status-badge-amber-sm'));
+                const attCls = r.is_no_show
+                  ? 'status-badge-red-sm'
+                  : (r.is_declined
+                    ? 'status-badge-neutral-sm'
+                    : (r.is_late ? 'status-badge-amber-sm' : (r.is_walkin ? 'status-badge-purple-sm' : 'status-badge-green-sm')));
+                const rcTxt = r.roll_call_status
+                  ? `<span class="status-badge ${r.roll_call_status === 'present' || r.roll_call_status === 'verified' ? 'status-badge-green-sm' : (r.roll_call_status === 'missing' ? 'status-badge-red-sm' : 'status-badge-amber-sm')}">${escapeHtml(r.roll_call_status)}</span>`
+                  : '<span class="ov-rep-muted">—</span>';
+                return `
+                  <tr class="${r.is_no_show ? 'is-noshow-row' : ''}">
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.full_name)}</div>
+                      <div class="ov-rep-cell-sub">${r.badge_code ? escapeHtml(r.badge_code) + ' · ' : ''}${escapeHtml(r.role || 'crew')}</div>
+                    </td>
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.event_title)}</div>
+                      <div class="ov-rep-cell-sub">${escapeHtml(r.event_start_date || '')}${r.event_location ? ' · ' + escapeHtml(r.event_location) : ''}</div>
+                    </td>
+                    <td><span class="ov-rep-dept-pill">${escapeHtml(r.department || 'General')}</span></td>
+                    <td><span class="status-badge ${dispCls}">${escapeHtml(String(r.confirmation_status || 'pending').replace(/_/g, ' '))}</span></td>
+                    <td><span class="status-badge ${attCls}">${escapeHtml(r.attendance_label)}</span></td>
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.first_check_in_short || '—')}</div>
+                      <div class="ov-rep-cell-sub">Out: ${escapeHtml(r.last_check_out_short || '—')}</div>
+                    </td>
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.worked_hours_label || '0h 00m')}</div>
+                      <div class="ov-rep-cell-sub">${r.late_minutes > 0 ? `<span style="color:#d97706;font-weight:700;">+${r.late_minutes}m late</span>` : (r.overtime_minutes > 0 ? `<span style="color:#b91c1c;font-weight:700;">+${r.overtime_minutes}m OT</span>` : 'Call ' + escapeHtml(r.call_time || '08:00'))}</div>
+                    </td>
+                    <td>${rcTxt}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      if (resCountEl) {
+        resCountEl.textContent = `Showing ${filteredRows.length} of ${allRows.length} event attendance record${allRows.length === 1 ? '' : 's'}`;
+      }
+      return;
+    }
+
+    // Scope 2: stock_gate (Stock Facility Gate Staff Attendance)
+    const allGateLogs = Array.isArray(data.stock_gate_logs) ? data.stock_gate_logs : [];
+    const whSummaries = Array.isArray(data.stock_gate_summary) ? data.stock_gate_summary : [];
+
+    const filteredLogs = allGateLogs.filter((g) => {
+      if (rep.warehouse !== 'all' && String(g.checkpoint_name || '').toLowerCase() !== rep.warehouse) return false;
+      if (rep.status !== 'all') {
+        if (rep.status === 'check_in' && g.scan_action !== 'check_in') return false;
+        if (rep.status === 'check_out' && g.scan_action !== 'check_out') return false;
+        if (rep.status === 'granted' && g.access_status !== 'granted') return false;
+        if (rep.status === 'denied' && g.access_status !== 'denied') return false;
+        if (rep.status === 'late' && g.punctuality_status !== 'late') return false;
+      }
+      if (dFrom && g.scanned_date && g.scanned_date < dFrom) return false;
+      if (dTo && g.scanned_date && g.scanned_date > dTo) return false;
+      if (q) {
+        const hay = `${g.full_name || ''} ${g.badge_code || ''} ${g.department || ''} ${g.role || ''} ${g.checkpoint_name || ''} ${g.scan_action_label || ''} ${g.access_status || ''} ${g.punctuality_status || ''} ${g.denial_reason || ''} ${g.notes || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const gIn = filteredLogs.filter((g) => g.scan_action === 'check_in').length;
+    const gOut = filteredLogs.filter((g) => g.scan_action === 'check_out').length;
+    const gGranted = filteredLogs.filter((g) => g.access_status === 'granted').length;
+    const gDenied = filteredLogs.filter((g) => g.access_status !== 'granted').length;
+    const gLate = filteredLogs.filter((g) => g.access_status === 'granted' && g.punctuality_status === 'late').length;
+
+    if (metaPill) metaPill.textContent = `${filteredLogs.length} Gate Movement${filteredLogs.length === 1 ? '' : 's'}`;
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="wrapup-kpi-card"><span>Total Gate Scans</span><strong>${filteredLogs.length}</strong></div>
+        <div class="wrapup-kpi-card is-ok"><span>Check-Ins</span><strong>${gIn}</strong></div>
+        <div class="wrapup-kpi-card" style="--accent:#1e5c9b;"><span>Check-Outs</span><strong style="color:#1e5c9b;">${gOut}</strong></div>
+        <div class="wrapup-kpi-card is-ok"><span>Granted</span><strong>${gGranted}</strong></div>
+        <div class="wrapup-kpi-card is-ot"><span>Denied</span><strong>${gDenied}</strong></div>
+        <div class="wrapup-kpi-card is-warn"><span>Late Entries</span><strong>${gLate}</strong></div>
+      `;
+    }
+
+    if (stripEl) {
+      stripEl.innerHTML = whSummaries.map((w) => {
+        const wk = String(w.name || '').toLowerCase();
+        const isSel = rep.warehouse === wk;
+        return `
+          <article class="ov-rep-summary-card js-ov-rep-wh-card${isSel ? ' is-selected' : ''}" data-wh-name="${escapeHtml(wk)}" title="Click to filter gate logs to ${escapeHtml(w.name)}">
+            <div class="ov-rep-sc-top">
+              <div>
+                <div class="ov-rep-sc-title">${escapeHtml(w.name)}</div>
+                <div class="ov-rep-sc-sub">${w.code ? escapeHtml(w.code) + ' · ' : ''}${escapeHtml(w.location || 'Facility Gate')}</div>
+              </div>
+              <span class="ov-rep-rate-pill is-good">${Number(w.currently_onsite_count || 0)} On-Site</span>
+            </div>
+            <div class="ov-rep-sc-stats" style="margin-top:8px;">
+              <span class="ov-rep-stat-chip is-ok">${Number(w.check_ins || 0)} In · ${Number(w.check_outs || 0)} Out</span>
+              <span class="ov-rep-stat-chip is-muted">${Number(w.unique_staff || 0)} Staff</span>
+              ${Number(w.denied_count || 0) > 0 ? `<span class="ov-rep-stat-chip is-bad">${Number(w.denied_count)} Denied</span>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    if (!filteredLogs.length) {
+      tableWrap.innerHTML = '<div class="ov-reports-empty">No warehouse gate movements match your current search &amp; filter selection.</div>';
+    } else {
+      tableWrap.innerHTML = `
+        <table class="ov-reports-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Facility / Warehouse</th>
+              <th>Staff Member</th>
+              <th>Department</th>
+              <th>Gate Action</th>
+              <th>Access &amp; Punctuality</th>
+              <th>Method / Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredLogs.map((g) => {
+              const actCls = g.scan_action === 'check_in'
+                ? 'status-badge-green-sm'
+                : (g.scan_action === 'check_out' ? 'status-badge-blue-sm' : 'status-badge-purple-sm');
+              const accCls = g.access_status === 'granted' ? 'status-badge-green-sm' : 'status-badge-red-sm';
+              const puncCls = g.punctuality_status === 'late'
+                ? 'status-badge-amber-sm'
+                : (g.punctuality_status === 'rollcall_auto_out' ? 'status-badge-red-sm' : 'status-badge-neutral-sm');
+              return `
+                <tr class="${g.access_status !== 'granted' ? 'is-noshow-row' : ''}">
+                  <td><div class="ov-rep-cell-main">${escapeHtml(g.scanned_at_short || '—')}</div></td>
+                  <td><div class="ov-rep-cell-main">${escapeHtml(g.checkpoint_name)}</div></td>
+                  <td>
+                    <div class="ov-rep-cell-main">${escapeHtml(g.full_name)}</div>
+                    <div class="ov-rep-cell-sub">${g.badge_code ? escapeHtml(g.badge_code) + ' · ' : ''}${escapeHtml(g.role || 'crew')}</div>
+                  </td>
+                  <td><span class="ov-rep-dept-pill">${escapeHtml(g.department || 'Operations')}</span></td>
+                  <td><span class="status-badge ${actCls}">${escapeHtml(g.scan_action_label)}</span></td>
+                  <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <span class="status-badge ${accCls}">${escapeHtml(g.access_status)}</span>
+                      <span class="status-badge ${puncCls}">${escapeHtml(String(g.punctuality_status || 'on_time').replace(/_/g, ' '))}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="ov-rep-cell-sub">${escapeHtml(g.denial_reason || g.notes || g.checkin_method || '—')}</div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    if (resCountEl) {
+      resCountEl.textContent = `Showing ${filteredLogs.length} of ${allGateLogs.length} warehouse gate movement${allGateLogs.length === 1 ? '' : 's'}`;
+    }
   }
 
   function applyOverviewCollapsibleState() {
@@ -14731,19 +15341,31 @@
     };
   }
 
-  /** Resolves a valid unlocked tier key for the given Dispatch Flow context. */
-  function resolveUnlockedDispatchTier(ctx, desiredTier = 'tier1_command') {
-    const nodes = Array.isArray(ctx?.nodes) ? ctx.nodes : [];
+  /** Resolves a valid unlocked tier key for the given Dispatch Flow context, restricted to the caller's visible tiers. */
+  function resolveUnlockedDispatchTier(ctx, desiredTier = 'tier1_command', allowedTierKeys = null) {
+    const allNodes = Array.isArray(ctx?.nodes) ? ctx.nodes : [];
+    const allowedSet = Array.isArray(allowedTierKeys) && allowedTierKeys.length > 0
+      ? new Set(allowedTierKeys)
+      : null;
+    const nodes = allowedSet ? allNodes.filter((n) => allowedSet.has(n.tierKey)) : allNodes;
     const tierStates = ctx?.tierStates || {};
-    const key = String(desiredTier || 'tier1_command');
-    if (tierStates[key] ? tierStates[key].unlocked : true) {
+    const key = String(desiredTier || (nodes[0]?.tierKey || 'tier1_command'));
+    const isAllowed = !allowedSet || allowedSet.has(key);
+    const isSingleStep = nodes.length === 1;
+    const isTechLeadApprovalStep = (
+      key === 'tier2_tech_lead'
+      && isCurrentUserTechLeadOnly()
+      && Boolean(ctx?.activeEv)
+      && !ctx.isApproved
+    );
+    if (isAllowed && (isSingleStep || isTechLeadApprovalStep || (tierStates[key] ? tierStates[key].unlocked : true))) {
       return key;
     }
-    const unlockedNodes = nodes.filter((n) => !n.locked);
+    const unlockedNodes = nodes.filter((n) => !n.locked || (n.tierKey === 'tier2_tech_lead' && isCurrentUserTechLeadOnly() && Boolean(ctx?.activeEv) && !ctx.isApproved));
     if (unlockedNodes.length > 0) {
       return unlockedNodes[unlockedNodes.length - 1].tierKey;
     }
-    return 'tier1_command';
+    return nodes[0]?.tierKey || 'tier1_command';
   }
 
   function canCurrentUserApproveTechLead(ev) {
@@ -17673,6 +18295,12 @@
     const isEventCommand = !isAdmin && isCurrentUserEventCommand();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
+    const isStockOpsOnly = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly
+      && (isCurrentUserStockManagerOnly() || isCurrentUserStockController());
+    const rawRole = String(state.currentUser?.role || '').toLowerCase();
+    const isSupportRole = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly
+      && ['support_staff', 'driver', 'decorator', 'security', 'venue_crew'].includes(rawRole);
+    const isTechnicianRole = !isAdmin && !isEventCommand && !isTechLeadOnly && !isSecMgrOnly && !isStockOpsOnly && !isSupportRole;
     const myUid = Number(state.currentUser?.id || 0);
     const myAsg = (ctx.activeEv && myUid > 0 && ctx.asgMap) ? ctx.asgMap[String(myUid)] : null;
     const myAsgIsSupport = Boolean(myAsg && String(myAsg.branch_dept || '').toLowerCase() === 'support staff');
@@ -17680,59 +18308,92 @@
     const tsMetrics = ctx.tierStates?.metrics || {};
 
     const ownedTiers = new Set();
-    if (isEventCommand) {
+    let visibleTiers = [];
+    let scopeLabel = 'Full 5-Tier Command Pipeline';
+
+    if (isAdmin) {
+      visibleTiers = ['tier1_command', 'tier2_tech_lead', 'tier3_technicians', 'tier4_support', 'site_ops'];
+      scopeLabel = 'Full 5-Tier Command Pipeline (Administrator)';
+    } else if (isEventCommand) {
       ownedTiers.add('tier1_command');
+      visibleTiers = ['tier1_command'];
       if (ctx.activeEv && !ctx.hasSecurityManager && tsMetrics.hasAnySupportScope) {
         ownedTiers.add('tier4_support');
+        visibleTiers.push('tier4_support');
       }
+      ownedTiers.add('site_ops');
+      visibleTiers.push('site_ops');
+      scopeLabel = 'Command & Gate Readiness Scope (Project Manager)';
     } else if (isTechLeadOnly) {
-      if (ctx.activeEv && !ctx.isApproved) {
-        ownedTiers.add('tier1_command');
-      }
       ownedTiers.add('tier2_tech_lead');
+      ownedTiers.add('tier3_technicians');
+      visibleTiers = ['tier2_tech_lead', 'tier3_technicians'];
+      scopeLabel = 'Technical Track Only (Tiers 2–3 · Tech Lead)';
     } else if (isSecMgrOnly) {
       ownedTiers.add('tier4_support');
-    } else if (myAsgIsTech) {
-      ownedTiers.add('tier3_technicians');
-    } else if (myAsgIsSupport) {
+      visibleTiers = ['tier4_support'];
+      scopeLabel = 'Support Track Only (Tier 4 · Security Manager)';
+    } else if (isStockOpsOnly) {
+      ownedTiers.add('site_ops');
+      visibleTiers = ['site_ops'];
+      scopeLabel = 'Gate Readiness & Sync Only (Tier 5 · Site / Gate Ops)';
+    } else if (myAsgIsSupport || isSupportRole) {
       ownedTiers.add('tier4_support');
+      visibleTiers = ['tier4_support'];
+      scopeLabel = 'My Support Deployment Only (Tier 4)';
+    } else if (myAsgIsTech || isTechnicianRole) {
+      ownedTiers.add('tier3_technicians');
+      visibleTiers = ['tier3_technicians'];
+      scopeLabel = 'My Technical Assignment Only (Tier 3)';
+    } else {
+      ownedTiers.add('site_ops');
+      visibleTiers = ['site_ops'];
+      scopeLabel = 'Readiness View';
     }
+
+    const isFullPipeline = isAdmin;
 
     return {
       isAdmin,
       isEventCommand,
       isTechLeadOnly,
       isSecMgrOnly,
+      isStockOpsOnly,
+      isSupportRole,
+      isTechnicianRole,
+      isFullPipeline,
       myAsg,
       myAsgIsSupport,
       myAsgIsTech,
       ownedTiers,
+      visibleTiers,
+      visibleTierSet: new Set(visibleTiers),
+      scopeLabel,
       canSeeTechCrewDetails: Boolean(isAdmin || isEventCommand || isTechLeadOnly || myAsgIsTech),
       canSeeSupportCrewDetails: Boolean(isAdmin || isSecMgrOnly || (isEventCommand && !ctx.hasSecurityManager) || myAsgIsSupport),
     };
   }
 
   function getDefaultDispatchTierForCurrentUser(ctx) {
-    if (!ctx || !ctx.activeEv) return 'tier1_command';
+    const info = getCurrentUserDispatchTrackInfo(ctx || {});
+    if (!ctx || !ctx.activeEv) return info.visibleTiers[0] || 'tier1_command';
     const ts = ctx.tierStates || {};
-    const info = getCurrentUserDispatchTrackInfo(ctx);
-    if (info.isSecMgrOnly) {
+    if (info.isSecMgrOnly || info.myAsgIsSupport || info.isSupportRole) {
       return 'tier4_support';
     }
     if (info.isTechLeadOnly) {
-      if (!ctx.isApproved) return 'tier1_command';
+      if (!ctx.isApproved) return 'tier2_tech_lead';
       if (ts.tier2_tech_lead?.unlocked && !ts.tier2_tech_lead?.approved) return 'tier2_tech_lead';
-      if (ts.tier3_technicians?.unlocked && !ts.tier3_technicians?.approved) return 'tier3_technicians';
-      if (ts.site_ops?.unlocked) return 'site_ops';
+      if (ts.tier3_technicians?.unlocked) return 'tier3_technicians';
       return 'tier2_tech_lead';
     }
-    if (info.myAsgIsSupport) {
-      return 'tier4_support';
+    if (info.isStockOpsOnly) {
+      return 'site_ops';
     }
-    if (info.myAsgIsTech) {
-      return ts.tier3_technicians?.unlocked ? 'tier3_technicians' : 'tier1_command';
+    if (info.myAsgIsTech || info.isTechnicianRole) {
+      return 'tier3_technicians';
     }
-    return 'tier1_command';
+    return info.visibleTiers[0] || 'tier1_command';
   }
 
   function renderDispatchNextActionBar(barEl, ctx) {
@@ -17915,13 +18576,19 @@
   function renderDispatchPipelineInto(diagramEl, inspectorEl, statusPillEl, ctx) {
     if (!diagramEl) return;
     const trackInfo = getCurrentUserDispatchTrackInfo(ctx);
-    const selTier = resolveUnlockedDispatchTier(ctx, state.selectedDispatchTier || getDefaultDispatchTierForCurrentUser(ctx));
+    const visibleNodes = ctx.nodes.filter((n) => trackInfo.visibleTierSet.has(n.tierKey));
+    const effectiveNodes = visibleNodes.length > 0 ? visibleNodes : ctx.nodes;
+    const selTier = resolveUnlockedDispatchTier(
+      ctx,
+      state.selectedDispatchTier || getDefaultDispatchTierForCurrentUser(ctx),
+      trackInfo.visibleTiers
+    );
     if (state.selectedDispatchTier !== selTier) {
       state.selectedDispatchTier = selTier;
     }
-    let activeIdx = ctx.nodes.findIndex((n) => n.tierKey === selTier);
-    if (activeIdx < 0) activeIdx = 0;
-    const activeNode = ctx.nodes[activeIdx];
+    let activeVisibleIdx = effectiveNodes.findIndex((n) => n.tierKey === selTier);
+    if (activeVisibleIdx < 0) activeVisibleIdx = 0;
+    const activeNode = effectiveNodes[activeVisibleIdx];
 
     if (statusPillEl) {
       statusPillEl.textContent = ctx.activeEv
@@ -17929,19 +18596,37 @@
         : (canCurrentUserViewDispatchWorkbench() ? 'All Events Pool' : 'No Event Assigned');
     }
 
-    const renderPipelineNodeBtn = (n, idx) => {
+    const pageStatusBadge = document.getElementById('dispatch-page-status-badge');
+    if (pageStatusBadge && diagramEl.id === 'dispatch-flow-diagram') {
+      pageStatusBadge.textContent = trackInfo.isFullPipeline ? '5-Tier Pipeline' : trackInfo.scopeLabel;
+    }
+
+    const isNodeClickableForViewer = (n) => {
+      if (!n) return false;
+      if (effectiveNodes.length === 1) return true;
+      if (n.tierKey === 'tier2_tech_lead' && trackInfo.isTechLeadOnly && ctx.activeEv && !ctx.isApproved) {
+        return true;
+      }
+      return !n.locked;
+    };
+
+    const renderPipelineNodeBtn = (n, visibleIdx) => {
       if (!n) return '';
-      const isNodeLocked = Boolean(n.locked);
-      const isActiveNode = idx === activeIdx && !isNodeLocked;
+      const isTlNeedsApproval = Boolean(n.tierKey === 'tier2_tech_lead' && trackInfo.isTechLeadOnly && ctx.activeEv && !ctx.isApproved);
+      const isNodeLocked = !isNodeClickableForViewer(n);
+      const isActiveNode = visibleIdx === activeVisibleIdx && !isNodeLocked;
       const isOwned = trackInfo.ownedTiers.has(n.tierKey);
-      const needsUserAction = !isNodeLocked && !n.approved && isOwned && Number(ctx.activeEv?.is_active ?? 1) !== 0;
+      const needsUserAction = isTlNeedsApproval || (!isNodeLocked && !n.approved && isOwned && Number(ctx.activeEv?.is_active ?? 1) !== 0);
       const nodeTone = isNodeLocked
         ? 'muted'
         : (n.approved ? 'ok' : (needsUserAction ? 'action' : (n.tone || 'warn')));
       const stateIcon = isNodeLocked ? uiIcon('lock', 12) : (n.approved ? uiIcon('check', 12) : (needsUserAction ? uiIcon('bolt', 12) : uiIcon('dot', 10)));
       const lockTooltip = isNodeLocked ? ` title="${escapeHtml(n.lockReason || 'Locked until upstream approval is met')}"` : '';
+      const nodeSummary = isTlNeedsApproval
+        ? 'Action Required · Review & Approve Request'
+        : n.summary;
       return `
-        <button type="button" class="flow-pipeline-node df-fork-node tone-card-${escapeHtml(nodeTone)}${isActiveNode ? ' is-active' : ''}${isNodeLocked ? ' is-locked' : ''}${isOwned ? ' is-owned-step' : ''}" data-node-idx="${idx}" data-dispatch-tier="${escapeHtml(n.tierKey)}" ${isNodeLocked ? `disabled aria-disabled="true"${lockTooltip}` : ''}>
+        <button type="button" class="flow-pipeline-node df-fork-node tone-card-${escapeHtml(nodeTone)}${isActiveNode ? ' is-active' : ''}${isNodeLocked ? ' is-locked' : ''}${isOwned ? ' is-owned-step' : ''}" data-node-idx="${visibleIdx}" data-dispatch-tier="${escapeHtml(n.tierKey)}" ${isNodeLocked ? `disabled aria-disabled="true"${lockTooltip}` : ''}>
           <div class="flow-node-top">
             <span class="flow-step-badge tone-${escapeHtml(nodeTone)}">${escapeHtml(n.step)}</span>
             <span class="df-node-right-tags">
@@ -17950,45 +18635,64 @@
             </span>
           </div>
           <div class="flow-node-short">${escapeHtml(n.short)}</div>
-          <div class="flow-node-summary">${escapeHtml(n.summary)}</div>
+          <div class="flow-node-summary">${escapeHtml(nodeSummary)}</div>
         </button>
       `;
     };
 
     const nodeByKey = (k) => {
-      const idx = ctx.nodes.findIndex((x) => x.tierKey === k);
-      return idx >= 0 ? renderPipelineNodeBtn(ctx.nodes[idx], idx) : '';
+      const idx = effectiveNodes.findIndex((x) => x.tierKey === k);
+      return idx >= 0 ? renderPipelineNodeBtn(effectiveNodes[idx], idx) : '';
     };
 
     diagramEl.classList.add('df-fork-pipeline');
-    diagramEl.innerHTML = `
-      <div class="df-fork-stage df-fork-start">
-        <div class="df-fork-stage-label">1 · Start</div>
-        ${nodeByKey('tier1_command')}
-      </div>
-      <div class="df-fork-connector" aria-hidden="true">→</div>
-      <div class="df-fork-tracks">
-        <div class="df-fork-lane df-fork-lane-tech${trackInfo.isTechLeadOnly ? ' is-my-lane' : ''}">
-          <div class="df-fork-lane-label">Technical Track · Sequential</div>
-          <div class="df-fork-lane-row">
-            ${nodeByKey('tier2_tech_lead')}
-            <span class="df-lane-arrow" aria-hidden="true">→</span>
-            ${nodeByKey('tier3_technicians')}
+    diagramEl.classList.toggle('is-role-scoped', !trackInfo.isFullPipeline);
+    if (trackInfo.isFullPipeline) {
+      diagramEl.innerHTML = `
+        <div class="df-fork-stage df-fork-start">
+          <div class="df-fork-stage-label">1 · Start</div>
+          ${nodeByKey('tier1_command')}
+        </div>
+        <div class="df-fork-connector" aria-hidden="true">→</div>
+        <div class="df-fork-tracks">
+          <div class="df-fork-lane df-fork-lane-tech">
+            <div class="df-fork-lane-label">Technical Track · Sequential</div>
+            <div class="df-fork-lane-row">
+              ${nodeByKey('tier2_tech_lead')}
+              <span class="df-lane-arrow" aria-hidden="true">→</span>
+              ${nodeByKey('tier3_technicians')}
+            </div>
+          </div>
+          <div class="df-fork-lane df-fork-lane-support">
+            <div class="df-fork-lane-label">Support Track · Parallel (Runs Simultaneously)</div>
+            <div class="df-fork-lane-row is-single">
+              ${nodeByKey('tier4_support')}
+            </div>
           </div>
         </div>
-        <div class="df-fork-lane df-fork-lane-support${trackInfo.isSecMgrOnly ? ' is-my-lane' : ''}">
-          <div class="df-fork-lane-label">Support Track · Parallel (Runs Simultaneously)</div>
-          <div class="df-fork-lane-row is-single">
-            ${nodeByKey('tier4_support')}
+        <div class="df-fork-connector" aria-hidden="true">→</div>
+        <div class="df-fork-stage df-fork-end">
+          <div class="df-fork-stage-label">Finish · Both Tracks</div>
+          ${nodeByKey('site_ops')}
+        </div>
+      `;
+    } else {
+      const scopedStepsHtml = effectiveNodes.map((n, idx) => {
+        const arrow = idx < effectiveNodes.length - 1 ? '<div class="df-fork-connector" aria-hidden="true">→</div>' : '';
+        return `<div class="df-scoped-node-wrap">${renderPipelineNodeBtn(n, idx)}</div>${arrow}`;
+      }).join('');
+      diagramEl.innerHTML = `
+        <div class="df-role-scope-shell">
+          <div class="df-role-scope-head">
+            <span class="df-role-scope-pill">${svgIconHtml('shield-lock', 'width:12px;height:12px;')}<span>Role-Scoped Flow · ${escapeHtml(trackInfo.scopeLabel)}</span></span>
+            <span class="df-role-scope-hint">Showing only your part in the dispatch pipeline</span>
+          </div>
+          <div class="df-scoped-steps-row${effectiveNodes.length === 1 ? ' is-single-step' : ''}">
+            ${scopedStepsHtml}
           </div>
         </div>
-      </div>
-      <div class="df-fork-connector" aria-hidden="true">→</div>
-      <div class="df-fork-stage df-fork-end">
-        <div class="df-fork-stage-label">Finish · Both Tracks</div>
-        ${nodeByKey('site_ops')}
-      </div>
-    `;
+      `;
+    }
 
     diagramEl.querySelectorAll('.flow-pipeline-node').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -18029,13 +18733,12 @@
       const canConfirmMySlot = Boolean(
         activeEv
         && !isActiveEvDisabled
-        && !activeNode.locked
         && (activeNode.tierKey === 'tier3_technicians' || activeNode.tierKey === 'tier4_support')
         && myAsg
         && String(myAsg.confirmation_status || '').toLowerCase() !== 'confirmed'
       );
       const canApproveHere = Boolean(
-        activeNode.tierKey === 'tier1_command'
+        (activeNode.tierKey === 'tier1_command' || (activeNode.tierKey === 'tier2_tech_lead' && trackInfo.isTechLeadOnly))
         && activeEv
         && !isActiveEvDisabled
         && !ctx.isApproved
@@ -18063,17 +18766,17 @@
         && canCurrentUserAssignEvents()
       );
 
-      // Unlocked-aware Prev/Next navigation (skips locked parallel tiers cleanly!)
-      const unlockedIndices = ctx.nodes.map((n, i) => (!n.locked ? i : -1)).filter((i) => i >= 0);
-      const posInUnlocked = unlockedIndices.indexOf(activeIdx);
+      // Unlocked-aware Prev/Next navigation strictly within the caller's visible tiers
+      const unlockedIndices = effectiveNodes.map((n, i) => (isNodeClickableForViewer(n) ? i : -1)).filter((i) => i >= 0);
+      const posInUnlocked = unlockedIndices.indexOf(activeVisibleIdx);
       const prevUnlockedIdx = posInUnlocked > 0 ? unlockedIndices[posInUnlocked - 1] : -1;
       const nextUnlockedIdx = (posInUnlocked >= 0 && posInUnlocked < unlockedIndices.length - 1) ? unlockedIndices[posInUnlocked + 1] : -1;
       const prevDisabled = prevUnlockedIdx < 0;
       const nextDisabled = nextUnlockedIdx < 0;
       const nextTitle = nextDisabled
-        ? String(ctx.nodes[Math.min(activeIdx + 1, ctx.nodes.length - 1)]?.lockReason || 'No further unlocked step yet')
-        : `Jump to ${ctx.nodes[nextUnlockedIdx].step}`;
-      const prevTitle = prevDisabled ? '' : `Jump to ${ctx.nodes[prevUnlockedIdx].step}`;
+        ? String(effectiveNodes[Math.min(activeVisibleIdx + 1, effectiveNodes.length - 1)]?.lockReason || 'No further unlocked step yet')
+        : `Jump to ${effectiveNodes[nextUnlockedIdx].step}`;
+      const prevTitle = prevDisabled ? '' : `Jump to ${effectiveNodes[prevUnlockedIdx].step}`;
 
       const inspPfx = inspectorEl.id || 'df-insp';
       const orig = activeEv ? (ctx.originator || getEventRequestOriginatorInfo(activeEv)) : null;
@@ -18227,18 +18930,24 @@
               </div>
             `;
           }).join('');
+          const tlPendingApprovalNoticeHtml = (trackInfo.isTechLeadOnly && !ctx.isApproved)
+            ? `<div class="df-brief-callout" style="border-left:3px solid #f59e0b;background:rgba(245,158,11,0.08);">
+                <strong>Approval Required to Unlock Technical Track:</strong> Review the incoming headcount targets from <strong>${escapeHtml(orig?.name || 'Command')}</strong> below and click <strong>✓ Approve Request (Tech Lead)</strong> to begin staffing technicians.
+              </div>`
+            : '';
           workspaceBodyHtml = `
             <div class="df-command-extras">
               ${activeEvDisabledBanner}
+              ${tlPendingApprovalNoticeHtml}
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-secondary);">
-                <span>Approved by <strong>${escapeHtml(approverTxt)}</strong> · From <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Dept Notes: <strong>${deptNotesCount}</strong></span>
+                <span>${ctx.isApproved ? `Approved by <strong>${escapeHtml(approverTxt)}</strong>` : 'Status: <strong>Awaiting Your Approval</strong>'} · From <strong>${escapeHtml(orig?.name || 'Command')}</strong> · Dept Notes: <strong>${deptNotesCount}</strong></span>
               </div>
               <div class="df-targets-banner" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-subtle);font-size:11.5px;">
                 ${targetsHtml}
               </div>
               ${briefNotes ? `<div style="font-size:11.5px;color:var(--text-secondary);"><strong>Request Brief:</strong> ${escapeHtml(briefNotes)}</div>` : ''}
-              <div class="df-mini-dept-grid">${deptMiniCardsHtml}</div>
-              ${canReqSupport ? `
+              ${ctx.isApproved ? `<div class="df-mini-dept-grid">${deptMiniCardsHtml}</div>` : ''}
+              ${canReqSupport && ctx.isApproved ? `
                 <details class="df-inline-panel">
                   <summary><span>+ Request Additional Support Staff (Sends to Tier 4 Security Manager)</span></summary>
                   <div class="df-inline-panel-body">
@@ -18260,7 +18969,28 @@
           `;
         }
       } else if (activeNode.tierKey === 'tier3_technicians' && activeEv) {
-        if (trackInfo.canSeeTechCrewDetails) {
+        if (!trackInfo.isAdmin && !trackInfo.isEventCommand && !trackInfo.isTechLeadOnly) {
+          const mySt = String(myAsg?.confirmation_status || 'pending').toLowerCase();
+          const myDept = String(myAsg?.branch_dept || state.currentUser?.department || 'Technical');
+          const myStBadge = mySt === 'confirmed'
+            ? '<span class="status-badge status-badge-green-sm">✓ Confirmed</span>'
+            : (mySt === 'declined'
+              ? '<span class="status-badge status-badge-red-sm">Declined</span>'
+              : '<span class="status-badge status-badge-amber-sm">Pending Confirmation</span>');
+          workspaceBodyHtml = `
+            <div class="df-command-extras">
+              ${activeEvDisabledBanner}
+              <div class="df-brief-callout" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);">My Technical Assignment · ${escapeHtml(myDept)}</div>
+                  <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">Technical Lead: <strong>${escapeHtml(ctx.tlName)}</strong> · Call Time: <strong>${escapeHtml(activeEv.call_time || '08:00')}</strong></div>
+                </div>
+                ${myStBadge}
+              </div>
+              ${!myAsg ? '<div style="font-size:11.5px;color:var(--text-muted);">You are not currently listed on this event\'s technical crew roster yet.</div>' : (mySt === 'confirmed' ? '<div style="font-size:11.5px;color:#047857;">Your slot is confirmed. Your 30-second rotating Digital ID Pass is ready for gate check-in.</div>' : '<div style="font-size:11.5px;color:var(--text-secondary);">Click <strong>✓ Confirm My Assignment</strong> below to confirm your attendance for this event.</div>')}
+            </div>
+          `;
+        } else if (trackInfo.canSeeTechCrewDetails) {
           const techMembersList = ctx.techMembers || [];
           const canManageTechConfirmHere = Boolean(
             !isActiveEvDisabled
@@ -18543,6 +19273,27 @@
               ` : ''}
             </div>
           `;
+        } else if (!trackInfo.isAdmin && !trackInfo.isEventCommand && !trackInfo.isSecMgrOnly && (trackInfo.myAsgIsSupport || trackInfo.isSupportRole)) {
+          const mySt = String(myAsg?.confirmation_status || 'pending').toLowerCase();
+          const myStBadge = mySt === 'confirmed'
+            ? '<span class="status-badge status-badge-green-sm">✓ Confirmed</span>'
+            : (mySt === 'declined'
+              ? '<span class="status-badge status-badge-red-sm">Declined</span>'
+              : '<span class="status-badge status-badge-amber-sm">Pending Confirmation</span>');
+          workspaceBodyHtml = `
+            <div class="df-command-extras">
+              ${activeEvDisabledBanner}
+              <div class="df-brief-callout" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);">My Support Deployment</div>
+                  <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">Security Manager: <strong>${escapeHtml(ctx.smName)}</strong> · Call Time: <strong>${escapeHtml(activeEv.call_time || '08:00')}</strong></div>
+                </div>
+                ${myStBadge}
+              </div>
+              ${supNotes ? `<div class="df-brief-callout"><strong>Support Brief:</strong> ${escapeHtml(supNotes)}</div>` : ''}
+              ${!myAsg ? '<div style="font-size:11.5px;color:var(--text-muted);">Awaiting Security Manager support roster assignment.</div>' : (mySt === 'confirmed' ? '<div style="font-size:11.5px;color:#047857;">Your support deployment is confirmed and ready for gate check-in.</div>' : '<div style="font-size:11.5px;color:var(--text-secondary);">Click <strong>✓ Confirm My Assignment</strong> below to lock in your deployment slot.</div>')}
+            </div>
+          `;
         } else if (trackInfo.canSeeSupportCrewDetails) {
           const supBadgesHtml = (ctx.supportList || []).length
             ? ctx.supportList.map((s) => `<span class="df-crew-pill">${ctx.formatMemberBadge(s)}</span>`).join('')
@@ -18594,10 +19345,11 @@
                 </div>
               </div>
             </div>
+            ${isScreenPermittedForCurrentUser('wrapup-reports') ? `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-color);">
               <span style="font-size:11.5px;color:var(--text-secondary);">Export full crew hours, punctuality, overtime &amp; client sign-off sheet:</span>
               <button type="button" class="btn btn-primary-32 js-open-wrapup-report" data-event-id="${escapeHtml(evId)}">${svgIconHtml('clipboard', 'width:13px;height:13px;filter:brightness(0) invert(1);')}<span>Wrap-Up &amp; Timesheet Pack</span></button>
-            </div>
+            </div>` : ''}
           </div>
         `;
       }
@@ -18625,11 +19377,12 @@
       } else {
         footerMetaHtml = `
           <div class="df-tier1-request-meta">
-            <div class="df-req-datetime">Step ${activeIdx + 1} of ${ctx.nodes.length} · ${unlockedIndices.length} of ${ctx.nodes.length} steps unlocked</div>
+            <div class="df-req-datetime">${effectiveNodes.length === 1 ? 'Your Role Step' : `Step ${activeVisibleIdx + 1} of ${effectiveNodes.length} · ${unlockedIndices.length} of ${effectiveNodes.length} unlocked`}</div>
           </div>
         `;
       }
 
+      const showPrevNext = effectiveNodes.length > 1;
       inspectorEl.innerHTML = `
         <div class="df-inspector-head">
           <div class="df-inspector-head-left">
@@ -18640,7 +19393,7 @@
             </div>
             <h3 class="flow-inspector-title" style="margin:4px 0 0 0;">${escapeHtml(activeNode.title)}</h3>
           </div>
-          <span class="flow-inspector-counter">Step ${activeIdx + 1} of ${ctx.nodes.length}</span>
+          <span class="flow-inspector-counter">${effectiveNodes.length === 1 ? 'Your Step' : `Step ${activeVisibleIdx + 1} of ${effectiveNodes.length}`}</span>
         </div>
         ${sharedScopeBarHtml}
         ${workspaceBodyHtml}
@@ -18653,8 +19406,8 @@
             ${canOpenCrewFromTier2 ? `<button type="button" class="btn btn-primary-32 js-df-open-crew-modal-btn">${escapeHtml(activeNode.jumpLabel || 'Assign Dept Crew')} →</button>` : ''}
             ${canConfirmMySlot ? `<button type="button" class="btn btn-primary-32 js-df-confirm-slot-btn" data-event-id="${escapeHtml(evId)}">✓ Confirm My Assignment</button>` : ''}
             ${canJump ? `<button type="button" class="btn btn-primary-32 js-df-jump-btn" data-jump-screen="${escapeHtml(activeNode.jumpScreen)}">${escapeHtml(activeNode.jumpLabel || 'Open')} →</button>` : ''}
-            <button type="button" class="btn btn-secondary-32 js-df-prev-btn" ${prevDisabled ? 'disabled' : `title="${escapeHtml(prevTitle)}"`}>← Prev</button>
-            <button type="button" class="btn btn-secondary-32 js-df-next-btn" ${nextDisabled ? `disabled title="${escapeHtml(nextTitle)}"` : `title="${escapeHtml(nextTitle)}"`}>Next →</button>
+            ${showPrevNext ? `<button type="button" class="btn btn-secondary-32 js-df-prev-btn" ${prevDisabled ? 'disabled' : `title="${escapeHtml(prevTitle)}"`}>← Prev</button>` : ''}
+            ${showPrevNext ? `<button type="button" class="btn btn-secondary-32 js-df-next-btn" ${nextDisabled ? `disabled title="${escapeHtml(nextTitle)}"` : `title="${escapeHtml(nextTitle)}"`}>Next →</button>` : ''}
           </div>
         </div>
       `;
@@ -19043,13 +19796,13 @@
 
       inspectorEl.querySelector('.js-df-prev-btn')?.addEventListener('click', () => {
         if (prevDisabled) return;
-        state.selectedDispatchTier = ctx.nodes[prevUnlockedIdx].tierKey;
+        state.selectedDispatchTier = effectiveNodes[prevUnlockedIdx].tierKey;
         state.dispatchTierUserPinned = true;
         renderDispatchViews();
       });
       inspectorEl.querySelector('.js-df-next-btn')?.addEventListener('click', () => {
         if (nextDisabled) return;
-        state.selectedDispatchTier = ctx.nodes[nextUnlockedIdx].tierKey;
+        state.selectedDispatchTier = effectiveNodes[nextUnlockedIdx].tierKey;
         state.dispatchTierUserPinned = true;
         renderDispatchViews();
       });

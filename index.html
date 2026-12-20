@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261218_v78" />
+  <link rel="stylesheet" href="styles.css?v=20261220_v80" />
 </head>
 
 <body>
@@ -424,6 +424,12 @@
                 <img src="assets/metric-users.svg" alt="" class="svg-icon" />
                 <span>Production Crew &amp; Roster</span>
                 <span class="hub-subnav-badge js-stat-total-people" id="ov-tab-badge-roster">14</span>
+              </button>
+              <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
+                data-overview-tab="reportsAnalytics" id="ov-tab-reportsAnalytics">
+                <img src="assets/clipboard.svg" alt="" class="svg-icon" />
+                <span>Reports</span>
+                <span class="hub-subnav-badge" id="ov-tab-badge-reports">0</span>
               </button>
             </div>
           </nav>
@@ -1176,6 +1182,101 @@
         </section>
           </div>
         </div>
+        </div>
+
+        <!-- TAB PANEL 5: reportsAnalytics (Event & Stock Gate Attendance Reports) -->
+        <div class="overview-tab-panel" id="overview-panel-reportsAnalytics" data-overview-panel="reportsAnalytics" role="tabpanel">
+          <section class="directory-card ov-reports-shell" id="overview-section-reports">
+            <div class="directory-header ov-reports-header">
+              <div class="directory-heading">
+                <div class="directory-title-row">
+                  <h2 class="directory-title-17">Event &amp; Stock Gate Attendance Reports</h2>
+                  <span class="status-badge status-badge-purple-md" id="ov-reports-meta-pill">Loading...</span>
+                </div>
+                <p class="directory-desc">
+                  Track who attended, arrived late, checked out, or didn't show up for each event, alongside staff attendance check-ins &amp; check-outs at stock facility gates.
+                </p>
+              </div>
+              <div class="directory-actions">
+                <button type="button" class="btn btn-secondary-38" id="ov-reports-refresh-btn" title="Reload latest live attendance report data">
+                  <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
+                  <span>Refresh</span>
+                </button>
+                <button type="button" class="btn btn-primary-38" id="ov-reports-export-csv-btn" title="Export currently filtered attendance report to CSV">
+                  <img src="assets/download.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
+                  <span>Export CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Report Type Switcher (Attendance Only) -->
+            <div class="ov-reports-subtabs" id="ov-reports-subtabs" role="tablist" aria-label="Attendance Report Categories">
+              <button type="button" class="ov-rep-subtab is-active" data-report-scope="events" role="tab" aria-selected="true">
+                <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon" />
+                <span>Event Attendance</span>
+                <span class="ov-rep-subtab-count" id="ov-rep-count-events">0</span>
+              </button>
+              <button type="button" class="ov-rep-subtab" data-report-scope="stock_gate" role="tab" aria-selected="false">
+                <img src="assets/warehouse-13.svg" alt="" class="svg-icon" />
+                <span>Stock Gate Attendance</span>
+                <span class="ov-rep-subtab-count" id="ov-rep-count-gate">0</span>
+              </button>
+            </div>
+
+            <!-- Live KPI Summary Grid -->
+            <div class="wrapup-kpi-grid ov-reports-kpi-grid" id="ov-reports-kpis"></div>
+
+            <!-- Filter & Search Section -->
+            <div class="ov-reports-filter-bar" id="ov-reports-filters">
+              <label class="table-search-box ov-rep-search-wrap" for="ov-rep-search">
+                <img src="assets/search-table.svg" alt="" class="svg-icon" />
+                <input type="search" id="ov-rep-search" class="table-search-input"
+                  placeholder="Search crew member, badge code, department, event, venue, or stock gate..." autocomplete="off" />
+              </label>
+
+              <div class="ov-rep-filter-controls">
+                <select id="ov-rep-event-filter" class="form-input ov-rep-select" aria-label="Filter by Event" title="Filter by Event">
+                  <option value="all">All Events</option>
+                </select>
+
+                <select id="ov-rep-warehouse-filter" class="form-input ov-rep-select" aria-label="Filter by Stock Facility" title="Filter by Stock Facility Gate" style="display: none;">
+                  <option value="all">All Stock Gates</option>
+                </select>
+
+                <select id="ov-rep-status-filter" class="form-input ov-rep-select" aria-label="Filter by Attendance Status" title="Filter by Attendance Status">
+                  <option value="all">All Statuses</option>
+                </select>
+
+                <select id="ov-rep-dept-filter" class="form-input ov-rep-select" aria-label="Filter by Department" title="Filter by Department">
+                  <option value="all">All Departments</option>
+                </select>
+
+                <div class="ov-rep-date-range" title="Filter by date range">
+                  <input type="date" id="ov-rep-date-from" class="form-input ov-rep-date" aria-label="Date from" />
+                  <span class="ov-rep-date-sep">→</span>
+                  <input type="date" id="ov-rep-date-to" class="form-input ov-rep-date" aria-label="Date to" />
+                </div>
+
+                <button type="button" class="btn btn-secondary-32" id="ov-rep-clear-filters-btn" title="Clear all active report filters">
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <!-- Per-Event / Per-Stock-Gate Quick Overview Cards -->
+            <div class="ov-reports-cards-strip" id="ov-reports-cards-strip"></div>
+
+            <!-- Detailed Filtered Report Table -->
+            <div class="ov-reports-table-wrap" id="ov-reports-table-wrap">
+              <div class="ov-reports-empty">Select the Reports tab to load Event &amp; Stock Gate Attendance records.</div>
+            </div>
+
+            <!-- Footer Summary -->
+            <div class="table-footer ov-reports-footer">
+              <span class="results-count" id="ov-reports-results-count">Showing 0 records</span>
+              <span class="results-count" id="ov-reports-generated-at"></span>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -8776,7 +8877,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261218_v78"></script>
+  <script src="app.js?v=20261220_v80"></script>
 </body>
 
 </html>
