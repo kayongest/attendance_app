@@ -1044,7 +1044,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v36') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v37') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1511,7 +1511,24 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_leave_requests_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261221_v36') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v36'")->execute();
+        // One-time migration: grant Gate Controller (stock_controller) access to Dashboard so they can view Activity Timeline & Hourly Traffic/COS
+        $migCtrlOverview = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_stock_ctrl_dashboard_v1' LIMIT 1");
+        $migCtrlOverview->execute();
+        if ($forceReset || !$migCtrlOverview->fetchColumn()) {
+            $selOvNav = $pdo->prepare("SELECT `allowed_roles` FROM `navigation_items` WHERE `nav_key` = 'overview' LIMIT 1");
+            $selOvNav->execute();
+            $curOvRoles = trim((string) ($selOvNav->fetchColumn() ?: ''));
+            if ($curOvRoles !== '' && strtolower($curOvRoles) !== 'all') {
+                $toks = array_values(array_filter(array_map('trim', explode(',', $curOvRoles))));
+                if (!in_array('stock_controller', array_map('strtolower', $toks), true)) {
+                    $toks[] = 'stock_controller';
+                    $pdo->prepare("UPDATE `navigation_items` SET `allowed_roles` = ? WHERE `nav_key` = 'overview'")->execute([implode(',', $toks)]);
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_stock_ctrl_dashboard_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261221_v37') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v37'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2175,7 +2192,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261220_v32') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v33') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2358,7 +2375,39 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_cto_executive_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261220_v32') ON DUPLICATE KEY UPDATE `setting_value` = '20261220_v32'")->execute();
+        // One-time migration: allow Gate Controller (stock_controller) to view User Activity Timeline and Hourly Traffic & Currently On-Site Crew
+        $migOwCtrlV1 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_stock_ctrl_v1' LIMIT 1");
+        $migOwCtrlV1->execute();
+        if ($forceReset || !$migOwCtrlV1->fetchColumn()) {
+            $ctrlWidgetKeys = [
+                'overview_timeline_card',
+                'overview_timeline_filters',
+                'overview_shift_report_toolbar',
+                'overview_timeline_export_csv',
+                'overview_timeline_print_pdf',
+                'overview_timeline_pagination',
+                'overview_allocation_card',
+                'overview_allocation_switcher',
+                'overview_traffic_chart_view',
+                'overview_cos_view',
+            ];
+            $selOwCtrl = $pdo->prepare("SELECT `allowed_roles` FROM `overview_widget_controls` WHERE `widget_key` = ? LIMIT 1");
+            $updOwCtrl = $pdo->prepare("UPDATE `overview_widget_controls` SET `allowed_roles` = ? WHERE `widget_key` = ?");
+            foreach ($ctrlWidgetKeys as $wk) {
+                $selOwCtrl->execute([$wk]);
+                $curRolesStr = trim((string) ($selOwCtrl->fetchColumn() ?: ''));
+                if ($curRolesStr !== '' && strtolower($curRolesStr) !== 'all') {
+                    $toks = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                    if (!in_array('stock_controller', array_map('strtolower', $toks), true)) {
+                        $toks[] = 'stock_controller';
+                        $updOwCtrl->execute([implode(',', $toks), $wk]);
+                    }
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_stock_ctrl_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261221_v33') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v33'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -4692,8 +4741,18 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         if (in_array($lrCallerRole, ['admin', 'administrator'], true)) {
             $pendingLeaveRequestCount = (int) $pdo->query("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead','pending_cto','pending_hr')")->fetchColumn();
         } elseif (in_array($lrCallerRole, ['tech_lead', 'technical_lead'], true)) {
-            $lrCntSt = $pdo->prepare("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead') AND (`tech_lead_user_id` = ? OR `tech_lead_user_id` IS NULL)");
-            $lrCntSt->execute([$lrCallerId]);
+            $lrCntSt = $pdo->prepare("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead') AND (`tech_lead_user_id` = ? OR FIND_IN_SET(?, COALESCE(`tech_lead_user_ids`, '')) > 0 OR `tech_lead_user_id` IS NULL)");
+            $lrCntSt->execute([$lrCallerId, $lrCallerId]);
+            $pendingLeaveRequestCount = (int) $lrCntSt->fetchColumn();
+        } elseif (in_array($lrCallerRole, ['stock_manager', 'site_manager'], true)) {
+            $lrCntSt = $pdo->prepare("
+                SELECT COUNT(*)
+                FROM `leave_requests` lr
+                LEFT JOIN `users` u ON u.id = lr.user_id
+                WHERE lr.`status` IN ('pending','pending_tech_lead')
+                  AND (lr.`tech_lead_user_id` = ? OR FIND_IN_SET(?, COALESCE(lr.`tech_lead_user_ids`, '')) > 0 OR LOWER(COALESCE(u.`role`, '')) = 'stock_controller')
+            ");
+            $lrCntSt->execute([$lrCallerId, $lrCallerId]);
             $pendingLeaveRequestCount = (int) $lrCntSt->fetchColumn();
         } elseif (in_array($lrCallerRole, ['cto', 'executive', 'director'], true)) {
             $pendingLeaveRequestCount = (int) $pdo->query("SELECT COUNT(*) FROM `leave_requests` WHERE `status` = 'pending_cto'")->fetchColumn();
@@ -17445,6 +17504,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $r = strtolower(trim((string) ($caller['role'] ?? 'user')));
         $isAdmin    = in_array($r, ['admin', 'administrator'], true);
         $isTechLead = in_array($r, ['tech_lead', 'technical_lead'], true);
+        $isStockMgr = in_array($r, ['stock_manager', 'site_manager'], true);
+        $isGateCtrl = ($r === 'stock_controller');
         $isCto      = in_array($r, ['cto', 'executive', 'director'], true);
         $isHr       = in_array($r, ['hr', 'hr_manager', 'human_resources'], true);
         $isManager  = ($r === 'manager');
@@ -17452,6 +17513,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'role' => $r,
             'is_admin' => $isAdmin,
             'is_tech_lead' => $isTechLead,
+            'is_stock_manager' => $isStockMgr,
+            'is_gate_controller' => $isGateCtrl,
             'is_cto' => $isCto,
             'is_hr' => $isHr,
             'is_manager' => $isManager,
@@ -17461,7 +17524,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         ];
     };
 
-    $buildLeaveRequestsPayload = static function (PDO $pdo, array $caller) use ($getLeaveRoleFlags): array {
+    $parseLeaveApproverIds = static function (?string $csv, int $primaryId = 0): array {
+        $out = [];
+        if ($csv !== null && trim($csv) !== '') {
+            foreach (explode(',', $csv) as $tok) {
+                $n = (int) trim($tok);
+                if ($n > 0 && !in_array($n, $out, true)) {
+                    $out[] = $n;
+                }
+            }
+        }
+        if ($primaryId > 0 && !in_array($primaryId, $out, true)) {
+            array_unshift($out, $primaryId);
+        }
+        return $out;
+    };
+
+    $buildLeaveRequestsPayload = static function (PDO $pdo, array $caller) use ($getLeaveRoleFlags, $parseLeaveApproverIds): array {
         ensureLeaveRequestsSchema($pdo);
         $flags = $getLeaveRoleFlags($caller);
         $callerId = (int) ($caller['id'] ?? 0);
@@ -17476,14 +17555,32 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $typeIdToName[(int) $lt['id']] = (string) $lt['name'];
         }
 
-        // Tech Leads list (with departments)
-        $tlRows = $pdo->query("SELECT `id`, `full_name`, `department`, `email` FROM `users` WHERE `is_active` = 1 AND LOWER(`role`) IN ('tech_lead', 'technical_lead') ORDER BY `department` ASC, `full_name` ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        // Tech Leads & Stock Managers lists (with departments)
+        $tlRows = $pdo->query("SELECT `id`, `full_name`, `department`, `email`, `role` FROM `users` WHERE `is_active` = 1 AND LOWER(`role`) IN ('tech_lead', 'technical_lead') ORDER BY `department` ASC, `full_name` ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
         $techLeads = array_map(static fn($t) => [
             'id' => (int) $t['id'],
             'full_name' => (string) $t['full_name'],
             'department' => trim((string) ($t['department'] ?? 'General')) ?: 'General',
             'email' => (string) ($t['email'] ?? ''),
+            'role' => strtolower((string) ($t['role'] ?? 'tech_lead')),
         ], $tlRows);
+
+        $smRows = $pdo->query("SELECT `id`, `full_name`, `department`, `email`, `role` FROM `users` WHERE `is_active` = 1 AND LOWER(`role`) IN ('stock_manager', 'site_manager') ORDER BY `department` ASC, `full_name` ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $stockManagers = array_map(static fn($s) => [
+            'id' => (int) $s['id'],
+            'full_name' => (string) $s['full_name'],
+            'department' => trim((string) ($s['department'] ?? 'Warehouse')) ?: 'Warehouse',
+            'email' => (string) ($s['email'] ?? ''),
+            'role' => strtolower((string) ($s['role'] ?? 'stock_manager')),
+        ], $smRows);
+
+        $approverNameById = [];
+        foreach (array_merge($techLeads, $stockManagers) as $ap) {
+            $approverNameById[(int) $ap['id']] = (string) $ap['full_name'];
+        }
+        foreach ($pdo->query("SELECT `id`, `full_name` FROM `users`")->fetchAll(PDO::FETCH_ASSOC) ?: [] as $au) {
+            $approverNameById[(int) $au['id']] = (string) $au['full_name'];
+        }
 
         // Balance adjustments for current year
         $adjRows = $pdo->query("
@@ -17583,8 +17680,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $params = [];
         if (!$flags['can_see_all']) {
             if ($flags['is_tech_lead']) {
-                $sql .= " WHERE (lr.user_id = ? OR lr.tech_lead_user_id = ? OR (lr.tech_lead_user_id IS NULL AND LOWER(u.department) = ?)) ";
-                $params = [$callerId, $callerId, $callerDeptLow];
+                $sql .= " WHERE (lr.user_id = ? OR lr.tech_lead_user_id = ? OR FIND_IN_SET(?, COALESCE(lr.tech_lead_user_ids, '')) > 0 OR (lr.tech_lead_user_id IS NULL AND LOWER(u.department) = ?)) ";
+                $params = [$callerId, $callerId, $callerId, $callerDeptLow];
+            } elseif ($flags['is_stock_manager']) {
+                $sql .= " WHERE (lr.user_id = ? OR lr.tech_lead_user_id = ? OR FIND_IN_SET(?, COALESCE(lr.tech_lead_user_ids, '')) > 0 OR LOWER(COALESCE(u.role, '')) = 'stock_controller') ";
+                $params = [$callerId, $callerId, $callerId];
             } else {
                 $sql .= " WHERE lr.user_id = ? ";
                 $params = [$callerId];
@@ -17658,26 +17758,54 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             }
             $teamCoverage = $overlaps >= 2 ? 'Tight' : 'OK';
 
+            $empRoleLow = strtolower(trim((string) ($r['emp_role'] ?? 'staff')));
+            $isGateCtrlReq = ($empRoleLow === 'stock_controller');
+            $step2RoleTitle = $isGateCtrlReq ? 'Stock Manager' : 'Tech Lead';
+
             $assignedTlId = (int) ($r['tech_lead_user_id'] ?? 0);
-            $assignedTlName = (string) ($r['assigned_tech_lead_name'] ?: '');
+            $assignedApproverIds = $parseLeaveApproverIds($r['tech_lead_user_ids'] ?? null, $assignedTlId);
+            $assignedApproverNames = [];
+            foreach ($assignedApproverIds as $aid) {
+                if (!empty($approverNameById[$aid])) {
+                    $assignedApproverNames[] = $approverNameById[$aid];
+                }
+            }
+            $assignedTlName = count($assignedApproverNames) > 0
+                ? implode(' & ', $assignedApproverNames)
+                : (string) ($r['assigned_tech_lead_name'] ?: '');
             if ($assignedTlName === '') {
-                foreach ($techLeads as $tl) {
-                    if (strtolower($tl['department']) === $empDeptLow) {
-                        $assignedTlName = $tl['full_name'];
-                        break;
+                if ($isGateCtrlReq) {
+                    foreach ($stockManagers as $sm) {
+                        if (strtolower($sm['department']) === $empDeptLow) {
+                            $assignedTlName = $sm['full_name'];
+                            break;
+                        }
+                    }
+                    if ($assignedTlName === '' && !empty($stockManagers[0]['full_name'])) {
+                        $assignedTlName = $stockManagers[0]['full_name'];
+                    }
+                } else {
+                    foreach ($techLeads as $tl) {
+                        if (strtolower($tl['department']) === $empDeptLow) {
+                            $assignedTlName = $tl['full_name'];
+                            break;
+                        }
                     }
                 }
             }
-            $reportsTo = $assignedTlName ?: 'Operations Admin';
+            $reportsTo = $assignedTlName ?: ($isGateCtrlReq ? 'Stock Manager' : 'Operations Admin');
 
             // Stage-specific approval authorization
             $canApproveNow = false;
             $nextStepLabel = '';
             $stageLabel = 'Pending';
+            $callerIsAssignedApprover = in_array($callerId, $assignedApproverIds, true);
             if ($stKey === 'pending_tech_lead') {
-                $stageLabel = 'Awaiting Tech Lead';
+                $stageLabel = $isGateCtrlReq ? 'Awaiting Stock Manager' : 'Awaiting Tech Lead';
                 $nextStepLabel = 'Confirm (Send to CTO)';
-                $canApproveNow = $flags['is_admin'] || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+                $canApproveNow = $flags['is_admin']
+                    || ($flags['is_tech_lead'] && ($callerIsAssignedApprover || (empty($assignedApproverIds) && !$isGateCtrlReq && $empDeptLow === $callerDeptLow)))
+                    || ($flags['is_stock_manager'] && ($callerIsAssignedApprover || ($isGateCtrlReq && empty($assignedApproverIds))));
             } elseif ($stKey === 'pending_cto') {
                 $stageLabel = 'Awaiting CTO';
                 $nextStepLabel = 'Confirm (Send to HR)';
@@ -17690,14 +17818,15 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 $stageLabel = 'Approved';
             } elseif ($stKey === 'rejected') {
                 $rejStg = strtolower((string) ($r['rejected_stage'] ?? ''));
-                $stageLabel = $rejStg === 'tech_lead' ? 'Rejected (Tech Lead)' : ($rejStg === 'cto' ? 'Rejected (CTO)' : ($rejStg === 'hr' ? 'Rejected (HR)' : 'Rejected'));
+                $stageLabel = $rejStg === 'tech_lead' ? "Rejected ({$step2RoleTitle})" : ($rejStg === 'cto' ? 'Rejected (CTO)' : ($rejStg === 'hr' ? 'Rejected (HR)' : 'Rejected'));
             }
 
             $canEdit = $flags['is_admin'] || $flags['is_hr'] || ($uid === $callerId && $stKey === 'pending_tech_lead');
             $canDelete = $flags['is_admin'] || $flags['is_hr'] || ($uid === $callerId && $stKey === 'pending_tech_lead');
             $canManageTimer = $flags['is_admin']
                 || $flags['is_hr']
-                || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+                || ($flags['is_tech_lead'] && ($callerIsAssignedApprover || (empty($assignedApproverIds) && $empDeptLow === $callerDeptLow)))
+                || ($flags['is_stock_manager'] && ($callerIsAssignedApprover || $isGateCtrlReq));
 
             $defaultStartSql = ((string) $r['start_date']) . ' 00:00:00';
             $isHalfDayRow = (int) ($r['is_half_day'] ?? 0) === 1;
@@ -17732,7 +17861,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'employee_badge_code' => formatRewBadgeCode($uid, $r['emp_badge'] ?? null),
                 'employee_joined_at' => (string) ($r['emp_joined_at'] ?? ''),
                 'reports_to' => $reportsTo,
+                'step2_role_title' => $step2RoleTitle,
                 'tech_lead_user_id' => $assignedTlId > 0 ? $assignedTlId : null,
+                'assigned_approver_ids' => $assignedApproverIds,
+                'assigned_approver_names' => $assignedApproverNames,
                 'assigned_tech_lead_name' => $assignedTlName,
                 'leave_type' => $leaveType,
                 'start_date' => (string) $r['start_date'],
@@ -17785,7 +17917,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $actionableCount = 0;
         if ($flags['is_admin']) {
             $actionableCount = $counts['pending'];
-        } elseif ($flags['is_tech_lead']) {
+        } elseif ($flags['is_tech_lead'] || $flags['is_stock_manager']) {
             foreach ($requests as $rq) {
                 if ($rq['status'] === 'pending_tech_lead' && $rq['can_approve_now']) $actionableCount++;
             }
@@ -17803,7 +17935,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'requests' => $requests,
             'counts' => $counts,
             'actionable_count' => $actionableCount,
-            'can_approve' => $flags['is_admin'] || $flags['is_tech_lead'] || $flags['is_cto'] || $flags['is_hr'],
+            'can_approve' => $flags['is_admin'] || $flags['is_tech_lead'] || $flags['is_stock_manager'] || $flags['is_cto'] || $flags['is_hr'],
             'permissions' => $flags,
             'leave_types' => array_map(static fn($lt) => [
                 'id' => (int) $lt['id'],
@@ -17816,6 +17948,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             ], $leaveTypes),
             'balance_adjustments' => $adjustmentsOut,
             'tech_leads' => $techLeads,
+            'stock_managers' => $stockManagers,
             'allowances' => $allowancesMap,
             'my_balances' => $computeBalancesForUser($callerId),
         ];
@@ -17869,17 +18002,42 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $dt2 = new DateTimeImmutable($endDate);
             $daysCount = (float) ($dt1->diff($dt2)->days + 1);
         }
-        $techLeadUserId = (int) ($_POST['tech_lead_user_id'] ?? $jsonBody['tech_lead_user_id'] ?? 0);
-        if ($techLeadUserId <= 0) {
-            echo json_encode(['ok' => false, 'error' => 'Please select the department Tech Lead who will confirm Step 2.']);
+        $rawPrimaryApproverId = (int) ($_POST['tech_lead_user_id'] ?? $jsonBody['tech_lead_user_id'] ?? 0);
+        $rawSecondaryApproverId = (int) ($_POST['secondary_tech_lead_user_id'] ?? $jsonBody['secondary_tech_lead_user_id'] ?? 0);
+        $rawApproverIdsIn = $_POST['tech_lead_user_ids'] ?? $jsonBody['tech_lead_user_ids'] ?? '';
+        $approverIdsRaw = [];
+        if (is_array($rawApproverIdsIn)) {
+            foreach ($rawApproverIdsIn as $v) {
+                $n = (int) $v;
+                if ($n > 0 && !in_array($n, $approverIdsRaw, true)) $approverIdsRaw[] = $n;
+            }
+        } elseif (is_string($rawApproverIdsIn) && trim($rawApproverIdsIn) !== '') {
+            $approverIdsRaw = $parseLeaveApproverIds($rawApproverIdsIn, 0);
+        }
+        if ($rawPrimaryApproverId > 0 && !in_array($rawPrimaryApproverId, $approverIdsRaw, true)) {
+            array_unshift($approverIdsRaw, $rawPrimaryApproverId);
+        }
+        if ($rawSecondaryApproverId > 0 && !in_array($rawSecondaryApproverId, $approverIdsRaw, true)) {
+            $approverIdsRaw[] = $rawSecondaryApproverId;
+        }
+        if (empty($approverIdsRaw)) {
+            echo json_encode(['ok' => false, 'error' => 'Please select at least one Step 2 approver (Tech Lead or Stock Manager).']);
             exit;
         }
+        $validApproverIds = [];
         $tlChk = $pdo->prepare("SELECT `id` FROM `users` WHERE `id` = ? LIMIT 1");
-        $tlChk->execute([$techLeadUserId]);
-        if (!$tlChk->fetchColumn()) {
-            echo json_encode(['ok' => false, 'error' => 'Selected Tech Lead account was not found.']);
+        foreach ($approverIdsRaw as $candId) {
+            $tlChk->execute([$candId]);
+            if ($tlChk->fetchColumn()) {
+                $validApproverIds[] = $candId;
+            }
+        }
+        if (empty($validApproverIds)) {
+            echo json_encode(['ok' => false, 'error' => 'Selected Step 2 approver account was not found.']);
             exit;
         }
+        $techLeadUserId = $validApproverIds[0];
+        $techLeadUserIdsCsv = implode(',', $validApproverIds);
         $handoverId = (int) ($_POST['handover_to_user_id'] ?? $jsonBody['handover_to_user_id'] ?? 0);
         $handoverName = null;
         if ($handoverId > 0) {
@@ -17965,10 +18123,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             }
             $updLr = $pdo->prepare("
                 UPDATE `leave_requests`
-                SET `user_id` = ?, `leave_type` = ?, `start_date` = ?, `end_date` = ?, `days_count` = ?, `is_half_day` = ?, `tech_lead_user_id` = ?, `handover_to_user_id` = ?, `handover_to_name` = ?, `reason` = ?, `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
+                SET `user_id` = ?, `leave_type` = ?, `start_date` = ?, `end_date` = ?, `days_count` = ?, `is_half_day` = ?, `tech_lead_user_id` = ?, `tech_lead_user_ids` = ?, `handover_to_user_id` = ?, `handover_to_name` = ?, `reason` = ?, `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
                 WHERE `id` = ?
             ");
-            $updLr->execute([$updUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart, $editId]);
+            $updLr->execute([$updUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $techLeadUserIdsCsv, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart, $editId]);
             echo json_encode(array_merge(
                 $buildLeaveRequestsPayload($pdo, $caller),
                 ['id' => $editId, 'message' => 'Leave request updated.']
@@ -17999,15 +18157,22 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         }
         $insLr = $pdo->prepare("
             INSERT INTO `leave_requests`
-                (`user_id`, `leave_type`, `start_date`, `end_date`, `days_count`, `is_half_day`, `tech_lead_user_id`, `handover_to_user_id`, `handover_to_name`, `reason`, `status`, `timer_start_at`, `timer_end_at`, `timer_custom_start`)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_tech_lead', ?, ?, ?)
+                (`user_id`, `leave_type`, `start_date`, `end_date`, `days_count`, `is_half_day`, `tech_lead_user_id`, `tech_lead_user_ids`, `handover_to_user_id`, `handover_to_name`, `reason`, `status`, `timer_start_at`, `timer_end_at`, `timer_custom_start`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_tech_lead', ?, ?, ?)
         ");
-        $insLr->execute([$reqUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart]);
+        $insLr->execute([$reqUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $techLeadUserIdsCsv, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart]);
         $newId = (int) $pdo->lastInsertId();
+
+        $reqRoleSt = $pdo->prepare("SELECT `role` FROM `users` WHERE `id` = ? LIMIT 1");
+        $reqRoleSt->execute([$reqUserId]);
+        $reqEmpRole = strtolower((string) ($reqRoleSt->fetchColumn() ?: ''));
+        $step2DestLabel = $reqEmpRole === 'stock_controller'
+            ? (count($validApproverIds) > 1 ? 'selected Stock Managers' : 'Stock Manager')
+            : (count($validApproverIds) > 1 ? 'both selected Tech Leads (either can confirm)' : 'Tech Lead');
 
         echo json_encode(array_merge(
             $buildLeaveRequestsPayload($pdo, $caller),
-            ['id' => $newId, 'message' => 'Leave request submitted and sent to Tech Lead for confirmation.']
+            ['id' => $newId, 'message' => "Leave request submitted and sent to {$step2DestLabel} for Step 2 confirmation."]
         ));
         exit;
     }
@@ -18036,7 +18201,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             echo json_encode(['ok' => false, 'error' => 'Valid request_id and decision are required.']);
             exit;
         }
-        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
+        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept, u.role AS emp_role FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
         $chkSt->execute([$requestId]);
         $lrRow = $chkSt->fetch(PDO::FETCH_ASSOC);
         if (!$lrRow) {
@@ -18047,12 +18212,22 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $curStatus = strtolower((string) ($lrRow['status'] ?? 'pending_tech_lead'));
         if ($curStatus === 'pending') $curStatus = 'pending_tech_lead';
         $assignedTlId = (int) ($lrRow['tech_lead_user_id'] ?? 0);
+        $assignedApproverIds = $parseLeaveApproverIds($lrRow['tech_lead_user_ids'] ?? null, $assignedTlId);
         $empDeptLow = strtolower(trim((string) ($lrRow['emp_dept'] ?? '')));
+        $isGateCtrlReq = strtolower(trim((string) ($lrRow['emp_role'] ?? ''))) === 'stock_controller';
+        $step2Label = $isGateCtrlReq ? 'Stock Manager' : 'Tech Lead';
 
-        $canActStage = static function (string $stage) use ($flags, $assignedTlId, $callerId, $empDeptLow, $callerDeptLow): bool {
+        $canActStage = static function (string $stage) use ($flags, $assignedApproverIds, $callerId, $empDeptLow, $callerDeptLow, $isGateCtrlReq): bool {
             if ($flags['is_admin']) return true;
             if ($stage === 'pending_tech_lead') {
-                return $flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow);
+                $isAssigned = in_array($callerId, $assignedApproverIds, true);
+                if ($flags['is_tech_lead']) {
+                    return $isAssigned || (empty($assignedApproverIds) && !$isGateCtrlReq && $empDeptLow === $callerDeptLow);
+                }
+                if ($flags['is_stock_manager']) {
+                    return $isAssigned || ($isGateCtrlReq && empty($assignedApproverIds));
+                }
+                return false;
             }
             if ($stage === 'pending_cto') return $flags['is_cto'];
             if ($stage === 'pending_hr') return $flags['is_hr'];
@@ -18067,14 +18242,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             }
             if (!$canActStage($curStatus)) {
                 http_response_code(403);
-                $needed = $curStatus === 'pending_tech_lead' ? 'the assigned Tech Lead' : ($curStatus === 'pending_cto' ? 'the CTO' : 'HR');
+                $needed = $curStatus === 'pending_tech_lead' ? "an assigned {$step2Label}" : ($curStatus === 'pending_cto' ? 'the CTO' : 'HR');
                 echo json_encode(['ok' => false, 'error' => "Permission denied: This step must be confirmed by {$needed}."]);
                 exit;
             }
             if ($curStatus === 'pending_tech_lead') {
                 $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_cto', `tech_lead_approved_by` = ?, `tech_lead_approved_at` = NOW(), `tech_lead_note` = ?, `manager_approved_by` = ?, `manager_approved_at` = NOW() WHERE `id` = ?")
                     ->execute([$callerId, $noteVal, $callerId, $requestId]);
-                $msg = 'Step 2 confirmed by Tech Lead. Forwarded to CTO for Step 3 confirmation.';
+                $msg = "Step 2 confirmed by {$step2Label}. Forwarded to CTO for Step 3 confirmation.";
             } elseif ($curStatus === 'pending_cto') {
                 $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_hr', `cto_approved_by` = ?, `cto_approved_at` = NOW(), `cto_note` = ? WHERE `id` = ?")
                     ->execute([$callerId, $noteVal, $requestId]);
@@ -18338,7 +18513,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             echo json_encode(['ok' => false, 'error' => 'Valid request_id is required.']);
             exit;
         }
-        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
+        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept, u.role AS emp_role FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
         $chkSt->execute([$requestId]);
         $lrRow = $chkSt->fetch(PDO::FETCH_ASSOC);
         if (!$lrRow) {
@@ -18347,13 +18522,16 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             exit;
         }
         $assignedTlId = (int) ($lrRow['tech_lead_user_id'] ?? 0);
+        $assignedApproverIds = $parseLeaveApproverIds($lrRow['tech_lead_user_ids'] ?? null, $assignedTlId);
         $empDeptLow = strtolower(trim((string) ($lrRow['emp_dept'] ?? '')));
+        $isGateCtrlReq = strtolower(trim((string) ($lrRow['emp_role'] ?? ''))) === 'stock_controller';
         $canManage = $flags['is_admin']
             || $flags['is_hr']
-            || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+            || ($flags['is_tech_lead'] && (in_array($callerId, $assignedApproverIds, true) || (empty($assignedApproverIds) && $empDeptLow === $callerDeptLow)))
+            || ($flags['is_stock_manager'] && (in_array($callerId, $assignedApproverIds, true) || $isGateCtrlReq));
         if (!$canManage) {
             http_response_code(403);
-            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators, HR, or the department Tech Lead can configure the approved leave timer.']);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators, HR, or the assigned Tech Lead / Stock Manager can configure the approved leave timer.']);
             exit;
         }
 

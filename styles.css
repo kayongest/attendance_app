@@ -22090,6 +22090,26 @@ button, input, select, option, optgroup, textarea,
   color: #ddd6fe;
 }
 
+.lr-approver-backup-box {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px dashed rgba(42, 131, 95, 0.35);
+  background: rgba(42, 131, 95, 0.05);
+}
+
+.lr-both-approvers-toggle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .lr-approver-backup-box {
+  border-color: rgba(52, 211, 153, 0.3);
+  background: rgba(16, 185, 129, 0.09);
+}
+
+
 
 
 

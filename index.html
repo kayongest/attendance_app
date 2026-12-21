@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v104" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v105" />
 </head>
 
 <body>
@@ -5563,7 +5563,7 @@
             </select>
             <select id="lr-stage-filter" class="scan-mode-select lr-filter-select" aria-label="Filter by approval stage">
               <option value="all">All Stages</option>
-              <option value="pending_tech_lead">Step 2: Awaiting Tech Lead</option>
+              <option value="pending_tech_lead">Step 2: Awaiting Tech Lead / Stock Mgr</option>
               <option value="pending_cto">Step 3: Awaiting CTO</option>
               <option value="pending_hr">Step 4: Awaiting HR</option>
             </select>
@@ -9144,9 +9144,16 @@
         </div>
 
         <div class="form-field" style="margin-bottom: 12px;">
-          <label class="form-label" for="lr-apply-techlead">Department Tech Lead (Step 2 Approver) *</label>
+          <label class="form-label" for="lr-apply-techlead" id="lr-apply-techlead-label">Department Tech Lead(s) (Step 2 Approver) *</label>
           <select id="lr-apply-techlead" class="form-input" required></select>
-          <div class="lr-balance-hint" id="lr-apply-techlead-hint">Select your department's Tech Lead to confirm first before CTO &amp; HR.</div>
+          <div id="lr-apply-techlead-2-wrap" class="lr-approver-backup-box" style="display: none;">
+            <label class="lr-checkbox-label lr-both-approvers-toggle" for="lr-apply-both-techleads">
+              <input type="checkbox" id="lr-apply-both-techleads" />
+              <span id="lr-apply-both-techleads-label">Select both Tech Leads (either can approve if one is unavailable)</span>
+            </label>
+            <select id="lr-apply-techlead-2" class="form-input" aria-label="Secondary or Backup Step 2 Approver" style="margin-top: 6px;"></select>
+          </div>
+          <div class="lr-balance-hint" id="lr-apply-techlead-hint">Select 1 Tech Lead or both so either can confirm Step 2 before CTO &amp; HR.</div>
         </div>
 
         <div class="form-field" style="margin-bottom: 12px;">
@@ -9294,7 +9301,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v104"></script>
+  <script src="app.js?v=20261221_v105"></script>
 </body>
 
 </html>

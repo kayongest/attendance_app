@@ -3060,6 +3060,7 @@ function ensureLeaveRequestsSchema(PDO $pdo): void
             `days_count` DECIMAL(5,1) NOT NULL DEFAULT 1.0,
             `is_half_day` TINYINT(1) NOT NULL DEFAULT 0,
             `tech_lead_user_id` INT DEFAULT NULL,
+            `tech_lead_user_ids` VARCHAR(160) DEFAULT NULL,
             `handover_to_user_id` INT DEFAULT NULL,
             `handover_to_name` VARCHAR(120) DEFAULT NULL,
             `reason` TEXT DEFAULT NULL,
@@ -3094,6 +3095,7 @@ function ensureLeaveRequestsSchema(PDO $pdo): void
     $cols = $pdo->query("SHOW COLUMNS FROM `leave_requests`")->fetchAll(PDO::FETCH_COLUMN);
     $addCols = [
         'tech_lead_user_id'     => "ADD COLUMN `tech_lead_user_id` INT DEFAULT NULL AFTER `is_half_day`",
+        'tech_lead_user_ids'    => "ADD COLUMN `tech_lead_user_ids` VARCHAR(160) DEFAULT NULL AFTER `tech_lead_user_id`",
         'tech_lead_approved_by' => "ADD COLUMN `tech_lead_approved_by` INT DEFAULT NULL AFTER `status`",
         'tech_lead_approved_at' => "ADD COLUMN `tech_lead_approved_at` DATETIME DEFAULT NULL AFTER `tech_lead_approved_by`",
         'tech_lead_note'        => "ADD COLUMN `tech_lead_note` VARCHAR(255) DEFAULT NULL AFTER `tech_lead_approved_at`",
@@ -3114,6 +3116,7 @@ function ensureLeaveRequestsSchema(PDO $pdo): void
     $pdo->exec("ALTER TABLE `leave_requests` MODIFY `leave_type` VARCHAR(64) NOT NULL DEFAULT 'Vacation'");
     $pdo->exec("ALTER TABLE `leave_requests` MODIFY `status` VARCHAR(32) NOT NULL DEFAULT 'pending_tech_lead'");
     $pdo->exec("UPDATE `leave_requests` SET `status` = 'pending_tech_lead' WHERE `status` = 'pending'");
+    $pdo->exec("UPDATE `leave_requests` SET `tech_lead_user_ids` = CAST(`tech_lead_user_id` AS CHAR) WHERE (`tech_lead_user_ids` IS NULL OR `tech_lead_user_ids` = '') AND `tech_lead_user_id` IS NOT NULL AND `tech_lead_user_id` > 0");
     $pdo->exec("
         UPDATE `leave_requests`
         SET `timer_start_at` = CONCAT(`start_date`, ' 00:00:00'),

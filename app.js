@@ -6907,7 +6907,7 @@
       return ['overview', 'events', 'create-event', 'dispatch-flow', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals', 'settings'].includes(normalizedKey);
     }
     if (isStockCtrl) {
-      return ['terminals', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
+      return ['overview', 'terminals', 'shift-relief', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
     if (isTech) {
       return ['overview', 'events', 'dispatch-flow', 'users', 'attendees', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
@@ -35776,39 +35776,145 @@
     }
   }
 
-  function populateLeaveTechLeadSelect(deptName, selectedId = 0) {
+  function populateLeaveTechLeadSelect(deptName, selectedInput = 0, applicantRole = '') {
     const tlSel = document.getElementById('lr-apply-techlead');
+    const tl2Sel = document.getElementById('lr-apply-techlead-2');
+    const tl2Wrap = document.getElementById('lr-apply-techlead-2-wrap');
+    const bothCb = document.getElementById('lr-apply-both-techleads');
+    const bothLbl = document.getElementById('lr-apply-both-techleads-label');
+    const fieldLbl = document.getElementById('lr-apply-techlead-label');
     const hintEl = document.getElementById('lr-apply-techlead-hint');
+    const submitSpan = document.querySelector('#lr-apply-submit-btn span');
+    const editIdVal = Number(document.getElementById('lr-apply-id')?.value || 0);
     if (!tlSel) return;
-    const pool = (Array.isArray(state.leaveTechLeads) && state.leaveTechLeads.length > 0)
-      ? state.leaveTechLeads
-      : (Array.isArray(state.crew) ? state.crew.filter((c) => ['tech_lead', 'technical_lead'].includes(String(c.role || '').toLowerCase())).map((c) => ({ id: c.id, full_name: c.full_name, department: c.department || 'General' })) : []);
-    const deptLow = String(deptName || '').trim().toLowerCase();
-    const deptMatches = deptLow ? pool.filter((t) => String(t.department || '').trim().toLowerCase() === deptLow) : [];
-    const others = pool.filter((t) => !deptMatches.some((m) => Number(m.id) === Number(t.id)));
 
-    let html = '<option value="">-- Select Department Tech Lead --</option>';
-    if (deptMatches.length > 0) {
-      html += `<optgroup label="${escapeHtml(deptName)} Tech Leads">`;
-      html += deptMatches.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
-      html += '</optgroup>';
+    const selectedIds = Array.isArray(selectedInput)
+      ? selectedInput.map((n) => Number(n)).filter((n) => n > 0)
+      : (Number(selectedInput) > 0 ? [Number(selectedInput)] : []);
+
+    const roleLow = String(applicantRole || state.currentUser?.role || '').trim().toLowerCase();
+    const isGateCtrl = roleLow === 'stock_controller';
+    const deptLow = String(deptName || '').trim().toLowerCase();
+
+    const tlPool = (Array.isArray(state.leaveTechLeads) && state.leaveTechLeads.length > 0)
+      ? state.leaveTechLeads
+      : (Array.isArray(state.crew)
+        ? state.crew.filter((c) => ['tech_lead', 'technical_lead'].includes(String(c.role || '').toLowerCase())).map((c) => ({ id: c.id, full_name: c.full_name, department: c.department || 'General', role: 'tech_lead' }))
+        : []);
+    const smPool = (Array.isArray(state.leaveStockManagers) && state.leaveStockManagers.length > 0)
+      ? state.leaveStockManagers
+      : (Array.isArray(state.crew)
+        ? state.crew.filter((c) => ['stock_manager', 'site_manager'].includes(String(c.role || '').toLowerCase())).map((c) => ({ id: c.id, full_name: c.full_name, department: c.department || 'Warehouse', role: 'stock_manager' }))
+        : []);
+
+    const primaryPool = isGateCtrl && smPool.length > 0 ? smPool : tlPool;
+    const deptMatches = deptLow ? primaryPool.filter((t) => String(t.department || '').trim().toLowerCase() === deptLow) : [];
+    const others = primaryPool.filter((t) => !deptMatches.some((m) => Number(m.id) === Number(t.id)));
+    const orderedPool = [...deptMatches, ...others];
+
+    const approverNoun = isGateCtrl ? 'Stock Manager' : 'Tech Lead';
+    if (fieldLbl) {
+      fieldLbl.textContent = isGateCtrl
+        ? 'Stock Manager (Step 2 Approver) *'
+        : 'Department Tech Lead(s) (Step 2 Approver) *';
     }
-    if (others.length > 0) {
-      html += `<optgroup label="${deptMatches.length > 0 ? 'Other Department Tech Leads' : 'All System Tech Leads'}">`;
-      html += others.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
-      html += '</optgroup>';
+    if (submitSpan && editIdVal === 0) {
+      submitSpan.textContent = isGateCtrl ? 'Submit to Stock Manager' : 'Submit to Tech Lead';
+    }
+
+    let html = `<option value="">-- Select ${approverNoun} --</option>`;
+    if (isGateCtrl) {
+      if (deptMatches.length > 0) {
+        html += `<optgroup label="${escapeHtml(deptName)} Stock Managers (Direct Supervisor)">`;
+        html += deptMatches.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)} · Stock Manager)</option>`).join('');
+        html += '</optgroup>';
+      }
+      if (others.length > 0) {
+        html += `<optgroup label="${deptMatches.length > 0 ? 'Other Stock Managers' : 'Stock Managers (Direct Supervisor)'}">`;
+        html += others.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)} · Stock Manager)</option>`).join('');
+        html += '</optgroup>';
+      }
+      if (tlPool.length > 0) {
+        html += '<optgroup label="Technical Leads (Fallback)">';
+        html += tlPool.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)} · Tech Lead)</option>`).join('');
+        html += '</optgroup>';
+      }
+    } else {
+      if (deptMatches.length > 0) {
+        html += `<optgroup label="${escapeHtml(deptName)} Tech Leads">`;
+        html += deptMatches.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+        html += '</optgroup>';
+      }
+      if (others.length > 0) {
+        html += `<optgroup label="${deptMatches.length > 0 ? 'Other Department Tech Leads' : 'All System Tech Leads'}">`;
+        html += others.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+        html += '</optgroup>';
+      }
     }
     tlSel.innerHTML = html;
 
-    if (selectedId > 0 && pool.some((t) => Number(t.id) === Number(selectedId))) {
-      tlSel.value = String(selectedId);
-    } else if (deptMatches.length === 1) {
+    const allKnownIds = new Set([...orderedPool, ...tlPool, ...smPool].map((x) => Number(x.id)));
+    if (selectedIds.length > 0 && allKnownIds.has(selectedIds[0])) {
+      tlSel.value = String(selectedIds[0]);
+    } else if (isGateCtrl && orderedPool.length > 0) {
+      // Automatically select Stock Manager for Gate Controller
+      tlSel.value = String(orderedPool[0].id);
+    } else if (deptMatches.length >= 1) {
       tlSel.value = String(deptMatches[0].id);
     }
+
+    // Secondary / Both Approvers control (supports selecting 1 OR both Tech Leads / Stock Managers)
+    const pairPool = deptMatches.length >= 2 ? deptMatches : orderedPool;
+    const canSelectSecond = orderedPool.length >= 2;
+    if (tl2Wrap && tl2Sel) {
+      tl2Wrap.style.display = canSelectSecond ? 'block' : 'none';
+      if (canSelectSecond) {
+        let html2 = `<option value="">— Only 1 ${approverNoun} (No 2nd Approver) —</option>`;
+        if (deptMatches.length > 0) {
+          html2 += `<optgroup label="${escapeHtml(deptName)} ${approverNoun}s">`;
+          html2 += deptMatches.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+          html2 += '</optgroup>';
+        }
+        if (others.length > 0) {
+          html2 += `<optgroup label="${deptMatches.length > 0 ? `Other ${approverNoun}s` : `Available ${approverNoun}s`}">`;
+          html2 += others.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+          html2 += '</optgroup>';
+        }
+        tl2Sel.innerHTML = html2;
+        tl2Sel.setAttribute('data-pair-first', String(pairPool[0]?.id || ''));
+        tl2Sel.setAttribute('data-pair-second', String(pairPool[1]?.id || ''));
+
+        if (selectedIds.length >= 2 && allKnownIds.has(selectedIds[1]) && selectedIds[1] !== Number(tlSel.value)) {
+          tl2Sel.value = String(selectedIds[1]);
+        } else {
+          tl2Sel.value = '';
+        }
+
+        if (bothLbl) {
+          const p1Name = pairPool[0]?.full_name || `${approverNoun} 1`;
+          const p2Name = pairPool[1]?.full_name || `${approverNoun} 2`;
+          bothLbl.textContent = deptMatches.length >= 2
+            ? `Select both ${deptName} ${approverNoun}s (${p1Name} & ${p2Name}) — either can approve`
+            : `Select 2 ${approverNoun}s (${p1Name} & ${p2Name}) — either can approve if one is unavailable`;
+        }
+        if (bothCb) {
+          bothCb.checked = Boolean(tl2Sel.value && tlSel.value && tl2Sel.value !== tlSel.value);
+        }
+      }
+    }
+
     if (hintEl) {
-      hintEl.textContent = deptMatches.length > 0
-        ? `Showing ${deptName} department Tech Lead${deptMatches.length > 1 ? 's' : ''} first (Step 2 → CTO Step 3 → HR Step 4).`
-        : `No Tech Lead found specifically for "${deptName || 'your department'}" — pick an available Tech Lead above.`;
+      if (isGateCtrl) {
+        hintEl.textContent = orderedPool.length > 0
+          ? `Gate Controllers report to Stock Manager — auto-selected ${orderedPool[0].full_name} for Step 2 (Stock Manager → CTO → HR).`
+          : 'No active Stock Manager found — please choose an available Step 2 approver above.';
+      } else if (deptMatches.length >= 2) {
+        hintEl.textContent = `${deptName} has ${deptMatches.length} Tech Leads — pick 1 above or check "Select both" so either can confirm Step 2 if one is unavailable.`;
+      } else if (deptMatches.length === 1) {
+        hintEl.textContent = `Showing ${deptName} department Tech Lead first. You can also add a backup Tech Lead above if needed.`;
+      } else {
+        hintEl.textContent = `No Tech Lead found specifically for "${deptName || 'your department'}" — pick 1 or 2 available Tech Leads above.`;
+      }
     }
   }
 
@@ -35842,6 +35948,7 @@
     if (Array.isArray(data.leave_types)) state.leaveTypes = data.leave_types;
     if (Array.isArray(data.balance_adjustments)) state.leaveBalanceAdjustments = data.balance_adjustments;
     if (Array.isArray(data.tech_leads)) state.leaveTechLeads = data.tech_leads;
+    if (Array.isArray(data.stock_managers)) state.leaveStockManagers = data.stock_managers;
     state.leaveMyBalances = Array.isArray(data.my_balances) ? data.my_balances : [];
     if (data.allowances && typeof data.allowances === 'object') {
       state.leaveAllowances = data.allowances;
@@ -36084,7 +36191,7 @@
               <div class="lr-row-avatar">${avHtml}</div>
               <div style="min-width:0;">
                 <div class="lr-row-emp-name">${escapeHtml(r.employee_name)}</div>
-                <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.employee_department)}${r.assigned_tech_lead_name ? ` · TL: ${escapeHtml(r.assigned_tech_lead_name)}` : ''}</div>
+                <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.employee_department)}${r.assigned_tech_lead_name ? ` · ${r.step2_role_title === 'Stock Manager' ? 'Mgr' : 'TL'}: ${escapeHtml(r.assigned_tech_lead_name)}` : ''}</div>
               </div>
             </div>
           </td>
@@ -36179,9 +36286,14 @@
     const lineCls = (done, nextCls) => done ? 'is-done' : (nextCls === 'is-current' ? 'is-current' : (nextCls === 'is-rejected' ? 'is-rejected' : ''));
 
     // Approval Trail entries
+    const step2RoleLbl = req.step2_role_title || 'Tech Lead';
+    const multiApprovers = Array.isArray(req.assigned_approver_names) && req.assigned_approver_names.length > 1;
+    const step2PendingWho = req.assigned_tech_lead_name
+      ? `${req.assigned_tech_lead_name} (${multiApprovers ? 'Either can confirm' : 'Assigned'})`
+      : (step2RoleLbl === 'Stock Manager' ? 'Stock Manager' : 'Department Tech Lead');
     const trail = [
       { label: 'Step 1 · Requested', who: req.employee_name, at: req.created_at, note: req.reason, cls: 'is-done' },
-      { label: 'Step 2 · Tech Lead', who: req.tech_lead_approver_name || (req.assigned_tech_lead_name ? `${req.assigned_tech_lead_name} (Assigned)` : 'Department Tech Lead'), at: req.tech_lead_approved_at, note: req.tech_lead_note, cls: tlCls },
+      { label: `Step 2 · ${step2RoleLbl}`, who: req.tech_lead_approver_name || step2PendingWho, at: req.tech_lead_approved_at, note: req.tech_lead_note, cls: tlCls },
       { label: 'Step 3 · CTO', who: req.cto_approver_name || 'CTO (Executive View)', at: req.cto_approved_at, note: req.cto_note, cls: ctoCls },
       { label: 'Step 4 · HR (Final)', who: req.hr_approver_name || 'Human Resources (HR)', at: req.hr_approved_at, note: req.hr_note, cls: hrCls },
     ];
@@ -36243,7 +36355,7 @@
                 <h2 class="lr-detail-name">${escapeHtml(req.employee_name)}</h2>
                 <span class="lr-status-pill is-${escapeHtml(req.status)}"><span class="dot"></span><span>${escapeHtml(stText)}</span></span>
               </div>
-              <div class="lr-detail-sub">${escapeHtml(req.leave_type)} · ${escapeHtml(rangeTxt)} (${daysNum} ${daysWord}) · ${escapeHtml(req.employee_department)} · Tech Lead: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</div>
+              <div class="lr-detail-sub">${escapeHtml(req.leave_type)} · ${escapeHtml(rangeTxt)} (${daysNum} ${daysWord}) · ${escapeHtml(req.employee_department)} · ${escapeHtml(step2RoleLbl)}: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</div>
             </div>
           </div>
 
@@ -36277,7 +36389,7 @@
           <div class="lr-step-line ${lineCls(tlDone, tlCls)}"></div>
           <div class="lr-step ${tlCls}">
             <span class="lr-step-node">${nodeIcon(tlCls, dotSvg)}</span>
-            <span class="lr-step-label">Tech Lead</span>
+            <span class="lr-step-label">${escapeHtml(step2RoleLbl)}</span>
           </div>
           <div class="lr-step-line ${lineCls(ctoDone, ctoCls)}"></div>
           <div class="lr-step ${ctoCls}">
@@ -36432,7 +36544,7 @@
               </li>
               <li>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-                <span>${escapeHtml(req.employee_department)} · Tech Lead: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</span>
+                <span>${escapeHtml(req.employee_department)} · ${escapeHtml(step2RoleLbl)}: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</span>
               </li>
               ${joinedTxt ? `
                 <li>
@@ -36566,7 +36678,13 @@
 
     const activeUserObj = crewList.find((c) => Number(c.id) === targetUid) || state.currentUser;
     const targetDept = editReq?.employee_department || activeUserObj?.department || '';
-    populateLeaveTechLeadSelect(targetDept, editReq ? Number(editReq.tech_lead_user_id || 0) : 0);
+    const targetRole = editReq?.employee_role || activeUserObj?.role || '';
+    const initApproverIds = editReq
+      ? (Array.isArray(editReq.assigned_approver_ids) && editReq.assigned_approver_ids.length > 0
+        ? editReq.assigned_approver_ids
+        : (editReq.tech_lead_user_id ? [Number(editReq.tech_lead_user_id)] : []))
+      : [];
+    populateLeaveTechLeadSelect(targetDept, initApproverIds, targetRole);
 
     if (hoSel) {
       const hoSelected = editReq ? Number(editReq.handover_to_user_id || 0) : 0;
@@ -36611,7 +36729,14 @@
     if (editId > 0) fd.append('request_id', String(editId));
     const userSel = document.getElementById('lr-apply-user');
     if (userSel && userSel.value && state.leavePermissions?.can_apply_for_others) fd.append('user_id', userSel.value);
-    fd.append('tech_lead_user_id', document.getElementById('lr-apply-techlead')?.value || '0');
+    const primaryApproverVal = document.getElementById('lr-apply-techlead')?.value || '0';
+    const secondaryApproverVal = document.getElementById('lr-apply-techlead-2')?.value || '0';
+    const approverIdsList = [Number(primaryApproverVal), Number(secondaryApproverVal)].filter((n, idx, arr) => n > 0 && arr.indexOf(n) === idx);
+    fd.append('tech_lead_user_id', String(approverIdsList[0] || 0));
+    if (approverIdsList.length > 1) {
+      fd.append('secondary_tech_lead_user_id', String(approverIdsList[1]));
+    }
+    fd.append('tech_lead_user_ids', approverIdsList.join(','));
     fd.append('leave_type', document.getElementById('lr-apply-type')?.value || 'Vacation');
     fd.append('start_date', document.getElementById('lr-apply-start')?.value || '');
     fd.append('end_date', document.getElementById('lr-apply-end')?.value || '');
@@ -36968,7 +37093,53 @@
     document.getElementById('lr-apply-user')?.addEventListener('change', (e) => {
       const uid = Number(e.target.value || 0);
       const u = (state.crew || []).find((c) => Number(c.id) === uid);
-      if (u) populateLeaveTechLeadSelect(u.department || '', 0);
+      if (u) populateLeaveTechLeadSelect(u.department || '', [], u.role || '');
+    });
+
+    document.getElementById('lr-apply-both-techleads')?.addEventListener('change', (e) => {
+      const tl1 = document.getElementById('lr-apply-techlead');
+      const tl2 = document.getElementById('lr-apply-techlead-2');
+      if (!tl1 || !tl2) return;
+      if (e.target.checked) {
+        const p1 = tl2.getAttribute('data-pair-first') || '';
+        const p2 = tl2.getAttribute('data-pair-second') || '';
+        if (!tl1.value && p1) tl1.value = p1;
+        if (p2 && p2 !== tl1.value) {
+          tl2.value = p2;
+        } else if (p1 && p1 !== tl1.value) {
+          tl2.value = p1;
+        } else {
+          const altOpt = Array.from(tl2.options).find((o) => o.value && o.value !== tl1.value);
+          if (altOpt) tl2.value = altOpt.value;
+        }
+      } else {
+        tl2.value = '';
+      }
+    });
+
+    document.getElementById('lr-apply-techlead')?.addEventListener('change', () => {
+      const tl1 = document.getElementById('lr-apply-techlead');
+      const tl2 = document.getElementById('lr-apply-techlead-2');
+      const bothCb = document.getElementById('lr-apply-both-techleads');
+      if (tl1 && tl2 && tl2.value && tl2.value === tl1.value) {
+        tl2.value = '';
+      }
+      if (bothCb && tl1 && tl2) {
+        bothCb.checked = Boolean(tl2.value && tl1.value && tl2.value !== tl1.value);
+      }
+    });
+
+    document.getElementById('lr-apply-techlead-2')?.addEventListener('change', () => {
+      const tl1 = document.getElementById('lr-apply-techlead');
+      const tl2 = document.getElementById('lr-apply-techlead-2');
+      const bothCb = document.getElementById('lr-apply-both-techleads');
+      if (tl1 && tl2 && tl2.value && tl2.value === tl1.value) {
+        showToast('Second approver must be different from the primary approver.', 'info');
+        tl2.value = '';
+      }
+      if (bothCb && tl1 && tl2) {
+        bothCb.checked = Boolean(tl2.value && tl1.value && tl2.value !== tl1.value);
+      }
     });
 
     document.getElementById('lr-apply-reset-time-btn')?.addEventListener('click', () => {
