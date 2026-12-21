@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v94" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v95" />
 </head>
 
 <body>
@@ -5291,165 +5291,7 @@
           </div>
 
           <div class="create-event-layout">
-            <!-- Left Column: Create Event Form -->
-            <section class="directory-card create-event-form-card">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
-                <div>
-                  <h2 class="directory-title-18" id="ce-form-heading" style="margin:0;">Create Event Details</h2>
-                  <p class="directory-desc" style="margin-top:2px;">Complete the fields below to publish an event
-                    workspace &amp; checkpoint.</p>
-                </div>
-                <span class="create-event-duration-pill" id="ce-duration-pill">1 day</span>
-              </div>
-
-              <form id="create-event-form">
-                <input type="hidden" id="ce-event-id" value="" />
-
-                <div class="form-field" style="margin-bottom: 12px;">
-                  <label class="form-label" for="ce-title">Event Name *</label>
-                  <input type="text" id="ce-title" class="form-input" placeholder="e.g. Kigali Global AI Summit 2026"
-                    required />
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
-                  <div class="form-field" style="margin: 0;">
-                    <label class="form-label" for="ce-start-date">Event Start Date *</label>
-                    <input type="date" id="ce-start-date" class="form-input" required />
-                  </div>
-                  <div class="form-field" style="margin: 0;">
-                    <label class="form-label" for="ce-end-date">Event End Date *</label>
-                    <input type="date" id="ce-end-date" class="form-input" required />
-                  </div>
-                  <div class="form-field" style="margin: 0;">
-                    <label class="form-label" for="ce-duration">Duration (Auto)</label>
-                    <input type="text" id="ce-duration" class="form-input" value="1 day" readonly
-                      style="background: var(--bg-subtle); font-weight: 700; color: var(--brand-primary);" />
-                  </div>
-                </div>
-
-                <div class="form-field" style="margin-bottom: 12px;">
-                  <label class="form-label" for="ce-location">Event Location *</label>
-                  <input type="text" id="ce-location" class="form-input"
-                    placeholder="e.g. Kigali Convention Centre — Auditorium A" required />
-                </div>
-
-                <div class="form-field" style="margin-bottom: 12px;">
-                  <label class="form-label" for="ce-techlead">
-                    Select Event Tech Lead *
-                    <span class="muted-text" id="ce-techlead-role-hint" style="font-weight: 400; font-size: 11px;">(Auto-filtered by system Tech
-                      Lead role)</span>
-                    <span id="ce-techlead-auto-tag"
-                      style="display: none; font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Logged-in
-                      Tech Lead)</span>
-                  </label>
-                  <select id="ce-techlead" class="form-input" required></select>
-                </div>
-
-                <div id="ce-leadership-section" style="margin-bottom: 12px;">
-                  <div id="ce-leadership-grid" style="display: grid; grid-template-columns: 1fr; gap: 10px;">
-                    <div class="form-field" id="ce-pm-wrap" style="margin: 0;">
-                      <label class="form-label" for="ce-pm"
-                        style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                        <span>
-                          Project Manager <span id="ce-pm-req-star" style="display: none;">*</span>
-                          <span id="ce-pm-auto-tag"
-                            style="display: none; font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Request
-                            Owner)</span>
-                        </span>
-                      </label>
-                      <select id="ce-pm" class="form-input"></select>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="ce-support-request-box" id="ce-support-request-box">
-                  <div class="ce-support-request-head">
-                    <div>
-                      <strong class="ce-support-request-title">Tier 4 · Support &amp; Security Request <span class="ce-optional-pill">Optional</span></strong>
-                      <div class="ce-support-request-desc">Assign a Security Manager to confirm Support Staff in parallel with Tech Lead. Leave at 0 / unassigned if no Support Staff are needed.</div>
-                    </div>
-                  </div>
-                  <div class="ce-support-request-grid">
-                    <div class="form-field" style="margin: 0;">
-                      <label class="form-label" for="ce-security-manager">
-                        Security Manager
-                        <span class="muted-text" style="font-weight: 400; font-size: 10.5px;">(Security Manager role)</span>
-                      </label>
-                      <select id="ce-security-manager" class="form-input"></select>
-                    </div>
-                    <div class="form-field" style="margin: 0;">
-                      <label class="form-label" for="ce-support-count">Support Staff Needed</label>
-                      <input type="number" id="ce-support-count" class="form-input" min="0" max="99" value="0" />
-                    </div>
-                  </div>
-                  <div class="form-field" style="margin: 8px 0 0 0;">
-                    <label class="form-label" for="ce-support-notes">Support / Security Brief <span class="muted-text" style="font-weight: 400; font-size: 10.5px;">(Optional)</span></label>
-                    <input type="text" id="ce-support-notes" class="form-input"
-                      placeholder="e.g. 2x perimeter security officers, 1x logistics driver, VIP gate runners..." />
-                  </div>
-                </div>
-
-                <div class="form-field" style="margin-bottom: 12px;">
-                  <label class="form-label" for="ce-calltime">Call Time (24h CAT)</label>
-                  <input type="time" id="ce-calltime" class="form-input" value="08:00" required />
-                </div>
-
-                <div class="form-field" style="margin-bottom: 12px;">
-                  <label class="form-label" for="ce-modal-image">Event Background Image (Upload)</label>
-                  <div class="image-upload-dropzone" id="ce-dropzone" style="padding: 12px;">
-                    <input type="file" id="ce-modal-image" accept="image/*" style="display: none;" />
-                    <div class="dropzone-prompt" id="ce-dropzone-prompt">
-                      <img src="assets/upload-15.svg" alt="" class="svg-icon"
-                        style="width: 18px; height: 18px; opacity: 0.7;" />
-                      <span style="font-size: 12px; font-weight: 600; margin-top: 4px;">Upload Event Background
-                        Cover</span>
-                      <span style="font-size: 11px; color: var(--text-muted);">Drag &amp; drop or click to choose JPG,
-                        PNG, or WEBP</span>
-                    </div>
-                    <div class="dropzone-preview" id="ce-dropzone-preview" style="display: none;">
-                      <img id="ce-preview-img" src="" alt="Preview" class="dropzone-thumb" />
-                      <div style="flex: 1; min-width: 0;">
-                        <span id="ce-preview-filename" class="dropzone-filename">cover.png</span>
-                        <button type="button" class="btn btn-secondary-32" id="ce-remove-image-btn"
-                          style="margin-top: 4px; height: 24px; font-size: 11px;">Replace Image</button>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="create-event-cover-preview" id="ce-cover-preview">
-                    <img id="ce-cover-preview-img" src="" alt="" style="display: none;" />
-                    <div class="create-event-cover-caption">
-                      <span
-                        style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85;"
-                        id="ce-cover-preview-dates">Today · 1 day</span>
-                      <strong style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                        id="ce-cover-preview-title">Event Cover Preview</strong>
-                      <span
-                        style="font-size: 11px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                        id="ce-cover-preview-meta">Location &amp; Tech Lead will appear here</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div id="ce-disabled-banner"
-                  style="display: none; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #b45309; font-size: 12px; line-height: 1.45; margin-top: 10px;">
-                </div>
-
-                <div style="display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-secondary-38" id="ce-disable-btn"
-                    style="display: none; color: #b45309; border-color: #fde68a;">Disable Event</button>
-                  <button type="button" class="btn btn-secondary-38" id="ce-enable-btn"
-                    style="display: none; color: #15803d; border-color: #86efac;">Re-enable Event</button>
-                  <button type="button" class="btn btn-secondary-38" id="ce-cancel-edit-btn"
-                    style="display: none;">Cancel Edit</button>
-                  <button type="submit" class="btn btn-primary-38" id="ce-submit-btn" style="flex: 1;">
-                    <img src="assets/plus-white.svg" alt="" class="svg-icon" />
-                    <span>Save &amp; Create Event</span>
-                  </button>
-                </div>
-              </form>
-            </section>
-
-            <!-- Right Column: Created Events Showcase Grid -->
+            <!-- Active Events & Scheduled Production Showcase Grid (Create Event form now opens in #create-event-modal) -->
             <section class="directory-card" style="padding: 20px;">
               <div
                 style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
@@ -8961,12 +8803,180 @@
     </div>
   </div>
 
+  <!-- Create Event Large Modal (modal-lg) -->
+  <div class="modal-backdrop create-event-modal-backdrop" id="create-event-modal" tabindex="-1" role="dialog" aria-labelledby="ce-form-heading" aria-hidden="true" style="display: none;">
+    <div class="modal-dialog modal-lg create-event-modal-dialog" role="document">
+      <div class="modal-content create-event-modal-content">
+        <div class="create-event-modal-header">
+          <div class="create-event-modal-header-copy">
+            <div class="create-event-modal-title-row">
+              <h2 class="directory-title-18" id="ce-form-heading" style="margin:0;">Create Event Details</h2>
+              <span class="create-event-duration-pill" id="ce-duration-pill">1 day</span>
+            </div>
+            <p class="directory-desc" style="margin:2px 0 0 0;">Complete the fields below to publish an event workspace &amp; checkpoint.</p>
+          </div>
+          <button type="button" class="btn-icon-close js-close-create-event-modal" aria-label="Close"><svg class="ui-svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="create-event-modal-body">
+          <section class="directory-card create-event-form-card is-in-modal">
+            <form id="create-event-form">
+              <input type="hidden" id="ce-event-id" value="" />
+
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="ce-title">Event Name *</label>
+                <input type="text" id="ce-title" class="form-input" placeholder="e.g. Kigali Global AI Summit 2026"
+                  required />
+              </div>
+
+              <div class="create-event-date-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div class="form-field" style="margin: 0;">
+                  <label class="form-label" for="ce-start-date">Event Start Date *</label>
+                  <input type="date" id="ce-start-date" class="form-input" required />
+                </div>
+                <div class="form-field" style="margin: 0;">
+                  <label class="form-label" for="ce-end-date">Event End Date *</label>
+                  <input type="date" id="ce-end-date" class="form-input" required />
+                </div>
+                <div class="form-field" style="margin: 0;">
+                  <label class="form-label" for="ce-duration">Duration (Auto)</label>
+                  <input type="text" id="ce-duration" class="form-input" value="1 day" readonly
+                    style="background: var(--bg-subtle); font-weight: 700; color: var(--brand-primary);" />
+                </div>
+              </div>
+
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="ce-location">Event Location *</label>
+                <input type="text" id="ce-location" class="form-input"
+                  placeholder="e.g. Kigali Convention Centre — Auditorium A" required />
+              </div>
+
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="ce-techlead">
+                  Select Event Tech Lead *
+                  <span class="muted-text" id="ce-techlead-role-hint" style="font-weight: 400; font-size: 11px;">(Auto-filtered by system Tech
+                    Lead role)</span>
+                  <span id="ce-techlead-auto-tag"
+                    style="display: none; font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Logged-in
+                    Tech Lead)</span>
+                </label>
+                <select id="ce-techlead" class="form-input" required></select>
+              </div>
+
+              <div id="ce-leadership-section" style="margin-bottom: 12px;">
+                <div id="ce-leadership-grid" style="display: grid; grid-template-columns: 1fr; gap: 10px;">
+                  <div class="form-field" id="ce-pm-wrap" style="margin: 0;">
+                    <label class="form-label" for="ce-pm"
+                      style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                      <span>
+                        Project Manager <span id="ce-pm-req-star" style="display: none;">*</span>
+                        <span id="ce-pm-auto-tag"
+                          style="display: none; font-size: 10px; font-weight: 600; color: var(--brand-primary);">(Request
+                          Owner)</span>
+                      </span>
+                    </label>
+                    <select id="ce-pm" class="form-input"></select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ce-support-request-box" id="ce-support-request-box">
+                <div class="ce-support-request-head">
+                  <div>
+                    <strong class="ce-support-request-title">Tier 4 · Support &amp; Security Request <span class="ce-optional-pill">Optional</span></strong>
+                    <div class="ce-support-request-desc">Assign a Security Manager to confirm Support Staff in parallel with Tech Lead. Leave at 0 / unassigned if no Support Staff are needed.</div>
+                  </div>
+                </div>
+                <div class="ce-support-request-grid">
+                  <div class="form-field" style="margin: 0;">
+                    <label class="form-label" for="ce-security-manager">
+                      Security Manager
+                      <span class="muted-text" style="font-weight: 400; font-size: 10.5px;">(Security Manager role)</span>
+                    </label>
+                    <select id="ce-security-manager" class="form-input"></select>
+                  </div>
+                  <div class="form-field" style="margin: 0;">
+                    <label class="form-label" for="ce-support-count">Support Staff Needed</label>
+                    <input type="number" id="ce-support-count" class="form-input" min="0" max="99" value="0" />
+                  </div>
+                </div>
+                <div class="form-field" style="margin: 8px 0 0 0;">
+                  <label class="form-label" for="ce-support-notes">Support / Security Brief <span class="muted-text" style="font-weight: 400; font-size: 10.5px;">(Optional)</span></label>
+                  <input type="text" id="ce-support-notes" class="form-input"
+                    placeholder="e.g. 2x perimeter security officers, 1x logistics driver, VIP gate runners..." />
+                </div>
+              </div>
+
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="ce-calltime">Call Time (24h CAT)</label>
+                <input type="time" id="ce-calltime" class="form-input" value="08:00" required />
+              </div>
+
+              <div class="form-field" style="margin-bottom: 12px;">
+                <label class="form-label" for="ce-modal-image">Event Background Image (Upload)</label>
+                <div class="image-upload-dropzone" id="ce-dropzone" style="padding: 12px;">
+                  <input type="file" id="ce-modal-image" accept="image/*" style="display: none;" />
+                  <div class="dropzone-prompt" id="ce-dropzone-prompt">
+                    <img src="assets/upload-15.svg" alt="" class="svg-icon"
+                      style="width: 18px; height: 18px; opacity: 0.7;" />
+                    <span style="font-size: 12px; font-weight: 600; margin-top: 4px;">Upload Event Background
+                      Cover</span>
+                    <span style="font-size: 11px; color: var(--text-muted);">Drag &amp; drop or click to choose JPG,
+                      PNG, or WEBP</span>
+                  </div>
+                  <div class="dropzone-preview" id="ce-dropzone-preview" style="display: none;">
+                    <img id="ce-preview-img" src="" alt="Preview" class="dropzone-thumb" />
+                    <div style="flex: 1; min-width: 0;">
+                      <span id="ce-preview-filename" class="dropzone-filename">cover.png</span>
+                      <button type="button" class="btn btn-secondary-32" id="ce-remove-image-btn"
+                        style="margin-top: 4px; height: 24px; font-size: 11px;">Replace Image</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="create-event-cover-preview" id="ce-cover-preview">
+                  <img id="ce-cover-preview-img" src="" alt="" style="display: none;" />
+                  <div class="create-event-cover-caption">
+                    <span
+                      style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85;"
+                      id="ce-cover-preview-dates">Today · 1 day</span>
+                    <strong style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                      id="ce-cover-preview-title">Event Cover Preview</strong>
+                    <span
+                      style="font-size: 11px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                      id="ce-cover-preview-meta">Location &amp; Tech Lead will appear here</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="ce-disabled-banner"
+                style="display: none; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #b45309; font-size: 12px; line-height: 1.45; margin-top: 10px;">
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary-38" id="ce-disable-btn"
+                  style="display: none; color: #b45309; border-color: #fde68a;">Disable Event</button>
+                <button type="button" class="btn btn-secondary-38" id="ce-enable-btn"
+                  style="display: none; color: #15803d; border-color: #86efac;">Re-enable Event</button>
+                <button type="button" class="btn btn-secondary-38" id="ce-cancel-edit-btn"
+                  style="display: none;">Cancel Edit</button>
+                <button type="button" class="btn btn-secondary-38 js-close-create-event-modal">Cancel</button>
+                <button type="submit" class="btn btn-primary-38" id="ce-submit-btn" style="flex: 1;">
+                  <img src="assets/plus-white.svg" alt="" class="svg-icon" />
+                  <span>Save &amp; Create Event</span>
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Stack -->
   <div class="toast-stack" id="toast-notification" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v94"></script>
+  <script src="app.js?v=20261221_v95"></script>
 </body>
 
 </html>

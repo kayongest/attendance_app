@@ -12369,19 +12369,110 @@ html[data-reduced-motion="1"] *::after {
 
 .create-event-layout {
   display: grid;
-  grid-template-columns: minmax(360px, 470px) minmax(0, 1fr);
+  grid-template-columns: 1fr;
   gap: 18px;
   align-items: start;
 }
 
-@media (max-width: 1080px) {
-  .create-event-layout {
-    grid-template-columns: 1fr;
+.create-event-form-card {
+  padding: 20px;
+}
+
+.create-event-form-card.is-in-modal {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+}
+
+/* Create Event Large Modal (modal-lg) */
+@keyframes createEventModalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-.create-event-form-card {
+.create-event-modal-backdrop {
   padding: 20px;
+  z-index: 460;
+  backdrop-filter: blur(4px);
+}
+
+.create-event-modal-dialog.modal-lg {
+  width: 100%;
+  max-width: 820px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  animation: createEventModalPopIn 0.18s ease-out;
+}
+
+.create-event-modal-content {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .create-event-modal-content {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.create-event-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.create-event-modal-header-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.create-event-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.create-event-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px 22px;
+}
+
+@media (max-width: 640px) {
+  .create-event-modal-backdrop {
+    padding: 10px;
+  }
+
+  .create-event-modal-header {
+    padding: 14px 16px 12px;
+  }
+
+  .create-event-modal-body {
+    padding: 14px 16px 18px;
+  }
+
+  .create-event-date-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 .create-event-duration-pill {

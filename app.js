@@ -2092,7 +2092,6 @@
     const canDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
     const canEvents = isScreenPermittedForCurrentUser('events');
     const canWrapUp = isScreenPermittedForCurrentUser('wrapup-reports');
-    const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
     const canTerminals = isScreenPermittedForCurrentUser('terminals');
     const canPortals = isScreenPermittedForCurrentUser('standalone-portals');
     const canRelief = isScreenPermittedForCurrentUser('shift-relief');
@@ -2142,7 +2141,6 @@
           actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
           tabCount++;
         }
-        if (canCreateEvent) { actionsHtml += buildBtn('create-event', '+ Create Event', { isCta: true }); tabCount++; }
       } else if (hub === 'gates-terminals') {
         if (isStockMgrOnly) {
           if (canEvents) { tabsHtml += buildBtn('events', 'Facility Gates & Warehouses'); tabCount++; }
@@ -4934,7 +4932,7 @@
 
     card.querySelectorAll('.js-od-create-ev-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        switchScreen('create-event');
+        openCreateEventModal();
       });
     });
 
@@ -19170,7 +19168,7 @@
           </div>
         </div>
       `;
-      diagramEl.querySelector('.js-df-empty-create-btn')?.addEventListener('click', () => switchScreen('create-event'));
+      diagramEl.querySelector('.js-df-empty-create-btn')?.addEventListener('click', () => openCreateEventModal());
       return;
     }
 
@@ -20108,7 +20106,7 @@
         </div>
       `;
       diagramEl.querySelector('.js-df-empty-create-btn')?.addEventListener('click', () => {
-        switchScreen('create-event');
+        openCreateEventModal();
       });
       if (inspectorEl) {
         inspectorEl.innerHTML = '';
@@ -22231,6 +22229,39 @@
     document.getElementById('create-event-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  function openCreateEventModal(ev = null) {
+    if (!isScreenPermittedForCurrentUser('create-event')) {
+      showToast('You do not have permission to create events.', 'warning');
+      return;
+    }
+    if (ev) {
+      loadEventIntoCreateEventForm(ev);
+    } else {
+      resetCreateEventForm();
+    }
+    const modal = document.getElementById('create-event-modal');
+    if (!modal) {
+      switchScreen('create-event');
+      return;
+    }
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    const body = modal.querySelector('.create-event-modal-body');
+    if (body) body.scrollTop = 0;
+    setTimeout(() => {
+      document.getElementById('ce-title')?.focus();
+    }, 40);
+  }
+
+  function closeCreateEventModal() {
+    const modal = document.getElementById('create-event-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
   function renderCreateEventPage() {
     const startEl = document.getElementById('ce-start-date');
     const endEl = document.getElementById('ce-end-date');
@@ -22263,8 +22294,8 @@
 
     if (!filtered.length) {
       const emptyMsg = !q && isCurrentUserEventScopedRole()
-        ? 'No events are currently assigned to you. Use the form on the left to create an event.'
-        : 'No events match the filter yet. Use the form on the left to create an event.';
+        ? 'No events are currently assigned to you. Click New Event above to create an event.'
+        : 'No events match the filter yet. Click New Event above to create an event.';
       gridEl.innerHTML = `<div style="grid-column:1/-1;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:12px;">${emptyMsg}</div>`;
       return;
     }
@@ -25574,6 +25605,10 @@
           switchScreen('terminals', tab === 'mypass' ? 'pane-kiosk-tech-pass-card' : 'pane-kiosk');
           return;
         }
+        if (screen === 'create-event') {
+          openCreateEventModal();
+          return;
+        }
         switchScreen(screen);
         return;
       }
@@ -26216,8 +26251,7 @@
     const dispatchPageCreateEvBtn = document.getElementById('dispatch-page-create-event-btn');
     if (dispatchPageCreateEvBtn) {
       dispatchPageCreateEvBtn.addEventListener('click', () => {
-        resetCreateEventForm();
-        switchScreen('create-event');
+        openCreateEventModal();
       });
     }
 
@@ -26271,17 +26305,34 @@
       renderCreateEventPage();
     });
 
-    document.getElementById('create-event-reset-btn')?.addEventListener('click', resetCreateEventForm);
-    document.getElementById('ce-cancel-edit-btn')?.addEventListener('click', resetCreateEventForm);
+    document.getElementById('create-event-reset-btn')?.addEventListener('click', () => openCreateEventModal());
+    document.getElementById('ce-cancel-edit-btn')?.addEventListener('click', () => {
+      resetCreateEventForm();
+      closeCreateEventModal();
+    });
     document.getElementById('ce-disable-btn')?.addEventListener('click', async () => {
       const evId = document.getElementById('ce-event-id')?.value.trim() || '';
       const evTitle = document.getElementById('ce-title')?.value.trim() || 'this Event';
-      if (evId) await confirmAndDisableEventVenue(evId, evTitle);
+      if (evId) {
+        await confirmAndDisableEventVenue(evId, evTitle);
+        closeCreateEventModal();
+      }
     });
     document.getElementById('ce-enable-btn')?.addEventListener('click', async () => {
       const evId = document.getElementById('ce-event-id')?.value.trim() || '';
       const evTitle = document.getElementById('ce-title')?.value.trim() || 'this Event';
-      if (evId) await enableEventVenue(evId, evTitle);
+      if (evId) {
+        await enableEventVenue(evId, evTitle);
+        closeCreateEventModal();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const ceModal = document.getElementById('create-event-modal');
+        if (ceModal && ceModal.classList.contains('open')) {
+          closeCreateEventModal();
+        }
+      }
     });
     document.getElementById('create-event-open-dispatch-btn')?.addEventListener('click', () => switchScreen('dispatch-flow'));
     document.getElementById('create-event-open-new-tab-btn')?.addEventListener('click', () => {
@@ -26346,6 +26397,7 @@
           if (res.ok && data && data.ok) {
             if (data.event_id) state.selectedDispatchEventId = String(data.event_id);
             resetCreateEventForm();
+            closeCreateEventModal();
             applyBootstrapPayload(data, true);
             renderAll();
             showToast(data.message || `Event "${titleVal}" saved (${durCheck.label}).`, 'success');
@@ -27369,6 +27421,10 @@
       }
       if (e.target.closest('.js-close-wrapup-modal') || e.target.id === 'event-wrapup-modal') {
         closeEventWrapUpReportModal();
+        return;
+      }
+      if (e.target.closest('.js-close-create-event-modal') || e.target.id === 'create-event-modal') {
+        closeCreateEventModal();
         return;
       }
       const wuStageBtn = e.target.closest('#wrapup-page-stage-pills .wrapup-stage-pill[data-wu-stage]');
