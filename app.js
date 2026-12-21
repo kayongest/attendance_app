@@ -139,7 +139,9 @@
     usersFilterDept: 'all',
     usersFilterTier: 'all',
     usersPage: 1,
-    usersPerPage: 5,
+    usersPerPage: 4,
+    usersDisplayMode: 'cards',
+    usersFiltersOpen: false,
     selectedUserIds: new Set(),
     lastFilteredUserIds: [],
     bulkUploadRows: [],
@@ -6808,17 +6810,22 @@
     }
     const bulkUploadBtn = document.getElementById('open-bulk-upload-users-btn');
     if (bulkUploadBtn) {
-      bulkUploadBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'inline-flex' : 'none';
+      bulkUploadBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'flex' : 'none';
       bulkUploadBtn.disabled = !canAddOrBulkEditUsers;
     }
     const bulkEditBtn = document.getElementById('open-bulk-edit-users-btn');
     if (bulkEditBtn) {
-      bulkEditBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'inline-flex' : 'none';
+      bulkEditBtn.style.display = (canAddOrBulkEditUsers && isPersonnelSubtab) ? 'flex' : 'none';
       bulkEditBtn.disabled = !canAddOrBulkEditUsers;
     }
     const deptBadgesBtn = document.getElementById('open-dept-badges-btn');
     if (deptBadgesBtn) {
-      deptBadgesBtn.style.display = (isCurrentUserAdmin() && isPersonnelSubtab) ? 'inline-flex' : 'none';
+      deptBadgesBtn.style.display = (isCurrentUserAdmin() && isPersonnelSubtab) ? 'flex' : 'none';
+    }
+    const moreToolsWrap = document.getElementById('users-more-tools-wrap');
+    if (moreToolsWrap) {
+      const showMoreTools = isPersonnelSubtab && (canAddOrBulkEditUsers || isCurrentUserAdmin());
+      moreToolsWrap.style.display = showMoreTools ? 'inline-flex' : 'none';
     }
 
     renderUsersDelegationBanner();
@@ -7040,6 +7047,36 @@
     }).join('');
   }
 
+  function updateUserDropdownStats() {
+    const eventsEl = document.getElementById('user-menu-stat-events');
+    const alertsEl = document.getElementById('user-menu-stat-alerts');
+    const onsiteEl = document.getElementById('user-menu-stat-onsite');
+    if (!eventsEl && !alertsEl && !onsiteEl) return;
+
+    const activeEventsCount = (typeof getVisibleEventsList === 'function' ? getVisibleEventsList() : [])
+      .filter((e) => Number(e.is_active ?? 1) === 1).length;
+
+    const notifBadge = document.getElementById('topbar-notif-badge');
+    const notifBadgeVal = notifBadge && notifBadge.style.display !== 'none'
+      ? Number.parseInt(notifBadge.textContent || '0', 10)
+      : Number.NaN;
+    const alertsCount = Number.isFinite(notifBadgeVal)
+      ? notifBadgeVal
+      : (Array.isArray(state.notifications)
+        ? state.notifications.filter((n) => !n.is_read).length || state.notifications.length
+        : 0);
+
+    const onsiteCount = Number(
+      state.summary?.currently_on_site
+      ?? (Array.isArray(state.crew) ? state.crew.filter((c) => c.daily_state === 'checked_in').length : 0)
+      ?? 0
+    );
+
+    if (eventsEl) eventsEl.textContent = String(Math.max(0, activeEventsCount));
+    if (alertsEl) alertsEl.textContent = String(Math.max(0, alertsCount));
+    if (onsiteEl) onsiteEl.textContent = String(Math.max(0, onsiteCount));
+  }
+
   function renderTopbarAndKpis() {
     const dbText = document.getElementById('topbar-db-text');
     if (dbText) {
@@ -7085,6 +7122,8 @@
 
       const menuBadge = document.getElementById('user-menu-badge');
       if (menuBadge) menuBadge.textContent = u.badge_code || '--';
+
+      updateUserDropdownStats();
 
       // Sidebar Account Footer (#account-footer-btn)
       const footerBtn = document.getElementById('account-footer-btn');
@@ -10972,9 +11011,13 @@
 
     const canManageUsers = canCurrentUserAddUser();
     if (addStaffBtn) addStaffBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
-    if (deptBadgesTopBtn) deptBadgesTopBtn.style.display = (mode === 'personnel' && isCurrentUserAdmin()) ? 'inline-flex' : 'none';
-    if (bulkUploadTopBtn) bulkUploadTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
-    if (bulkEditTopBtn) bulkEditTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'inline-flex' : 'none';
+    if (deptBadgesTopBtn) deptBadgesTopBtn.style.display = (mode === 'personnel' && isCurrentUserAdmin()) ? 'flex' : 'none';
+    if (bulkUploadTopBtn) bulkUploadTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'flex' : 'none';
+    if (bulkEditTopBtn) bulkEditTopBtn.style.display = (mode === 'personnel' && canManageUsers) ? 'flex' : 'none';
+    const moreToolsWrapMode = document.getElementById('users-more-tools-wrap');
+    if (moreToolsWrapMode) {
+      moreToolsWrapMode.style.display = (mode === 'personnel' && (canManageUsers || isCurrentUserAdmin())) ? 'inline-flex' : 'none';
+    }
     if (addRoleBtn) addRoleBtn.style.display = mode === 'roles' ? 'inline-flex' : 'none';
     if (addTierTopBtn) addTierTopBtn.style.display = mode === 'matrix' ? 'inline-flex' : 'none';
     if (addDeptTopBtn) addDeptTopBtn.style.display = mode === 'departments' ? 'inline-flex' : 'none';
@@ -23593,6 +23636,36 @@
     populateBulkDropdowns();
   }
 
+  function countAssignedEventsForUser(user) {
+    if (!user) return 0;
+    const venues = state.checkpoints?.event_venues || [];
+    if (!Array.isArray(venues) || venues.length === 0) return 0;
+    const uid = Number(user.id || 0);
+    const badge = String(user.badge_code || '').trim().toUpperCase();
+    const name = String(user.full_name || '').trim().toLowerCase();
+    let count = 0;
+    venues.forEach((ev) => {
+      let matched = false;
+      if (Array.isArray(ev.assigned_crew)) {
+        matched = ev.assigned_crew.some((m) => {
+          if (uid && Number(m?.id ?? m?.user_id ?? 0) === uid) return true;
+          const mb = String(m?.badge_code || '').trim().toUpperCase();
+          if (badge && mb && mb === badge) return true;
+          const mn = String(m?.full_name || m?.name || '').trim().toLowerCase();
+          return Boolean(name && mn && mn === name);
+        });
+      }
+      if (!matched && name) {
+        const leadNames = [ev.tech_lead, ev.project_manager, ev.security_manager]
+          .map((v) => String(v || '').trim().toLowerCase())
+          .filter(Boolean);
+        matched = leadNames.includes(name);
+      }
+      if (matched) count += 1;
+    });
+    return count;
+  }
+
   function renderUsersScreen() {
     const rowsEl = document.getElementById('users-table-rows') || document.getElementById('users-table-body');
     if (!rowsEl) return;
@@ -23628,11 +23701,19 @@
     const elDepts = document.getElementById('users-kpi-depts');
     const elBadge = document.getElementById('users-badge-count');
 
-    if (elTotal) elTotal.textContent = String(totalCount).padStart(2, '0');
-    if (elActive) elActive.textContent = String(activeBadges).padStart(2, '0');
-    if (elStock) elStock.textContent = String(stockAuth).padStart(2, '0');
-    if (elDepts) elDepts.textContent = String(deptCount).padStart(2, '0');
+    if (elTotal) elTotal.textContent = String(totalCount);
+    if (elActive) elActive.textContent = String(activeBadges);
+    if (elStock) elStock.textContent = String(stockAuth);
+    if (elDepts) elDepts.textContent = String(deptCount);
     if (elBadge) elBadge.textContent = `${totalCount} Staff`;
+    const elHeaderSummary = document.getElementById('users-header-summary');
+    if (elHeaderSummary) {
+      elHeaderSummary.textContent = `${totalCount} personnel across ${deptCount} department${deptCount === 1 ? '' : 's'}`;
+    }
+    const filterActiveDot = document.getElementById('users-filter-active-dot');
+    if (filterActiveDot) {
+      filterActiveDot.style.display = state.usersTab && state.usersTab !== 'all' ? 'inline-block' : 'none';
+    }
     const elPillCrew = document.getElementById('pill-personnel-count');
     if (elPillCrew) elPillCrew.textContent = String(totalCount);
     const elPillMatrix = document.getElementById('pill-matrix-count');
@@ -23712,7 +23793,7 @@
 
     // Pagination
     const totalItems = filtered.length;
-    const perPage = state.usersPerPage || 5;
+    const perPage = state.usersPerPage || 4;
     const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
 
     if (state.usersPage > totalPages) state.usersPage = totalPages;
@@ -23722,14 +23803,130 @@
     const endIndex = Math.min(startIndex + perPage, totalItems);
     const pagedUsers = filtered.slice(startIndex, endIndex);
     const canBulkEdit = canCurrentUserAddUser();
+    const displayMode = state.usersDisplayMode === 'table' ? 'table' : 'cards';
 
-    // Render Table Rows
+    // Sync Cards vs Table view containers
+    const wrapEl = document.getElementById('users-table-wrap');
+    const innerEl = document.getElementById('users-table-inner');
+    const headerEl = document.getElementById('users-table-header');
+    if (wrapEl) {
+      wrapEl.classList.toggle('is-cards-mode', displayMode === 'cards');
+      wrapEl.classList.toggle('is-table-mode', displayMode === 'table');
+    }
+    if (innerEl) innerEl.style.minWidth = displayMode === 'cards' ? '0' : '1120px';
+    if (headerEl) headerEl.style.display = displayMode === 'cards' ? 'none' : '';
+    rowsEl.classList.toggle('crew-profile-grid', displayMode === 'cards');
+    document.querySelectorAll('#users-display-toggle .users-view-switch-btn').forEach((btn) => {
+      const active = btn.getAttribute('data-display-mode') === displayMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    // Render Cards or Table Rows
     if (pagedUsers.length === 0) {
       rowsEl.innerHTML = `
-        <div style="padding: 36px 20px; text-align: center; color: var(--text-secondary); font-size: 13px; border-bottom: 1px solid var(--border-color);">
+        <div class="users-empty-state">
           No personnel found matching the selected filter criteria.
         </div>
       `;
+    } else if (displayMode === 'cards') {
+      const avatarToneClasses = ['tone-teal', 'tone-rose', 'tone-purple', 'tone-blue', 'tone-amber', 'tone-emerald'];
+      rowsEl.innerHTML = pagedUsers.map((c) => {
+        const uidNum = Number(c.id);
+        const isSelected = canBulkEdit && state.selectedUserIds.has(uidNum);
+        const isSusp = c.badge_status !== 'active' || Number(c.is_active) === 0;
+        const isOnSite = !isSusp && c.daily_state === 'checked_in';
+        const statusTone = isSusp ? 'is-suspended' : (isOnSite ? 'is-onsite' : 'is-active');
+        const statusLabel = isSusp ? 'Suspended' : (isOnSite ? 'On-Site' : 'Active');
+        const toneCls = avatarToneClasses[uidNum % avatarToneClasses.length];
+        const avatarInner = c.profile_image_url
+          ? `<img src="${escapeHtml(c.profile_image_url)}" alt="${escapeHtml(c.full_name)}" class="crew-card-avatar-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+             <span class="crew-card-avatar-fallback" style="display:none;">${escapeHtml(c.initials)}</span>`
+          : `<span class="crew-card-avatar-fallback">${escapeHtml(c.initials)}</span>`;
+        const locationLabel = c.assigned_checkpoint_name
+          || c.last_checkpoint_name
+          || (c.stock_authorized ? 'All Venues & Facility Gates' : 'Event Venues');
+        const gateLine = c.daily_state === 'checked_in'
+          ? `On-Site${c.check_in_time ? ' · ' + c.check_in_time : ''}`
+          : (c.daily_state === 'checked_out' ? `Checked Out${c.check_out_time ? ' · ' + c.check_out_time : ''}` : 'Ready');
+        const eventsCount = countAssignedEventsForUser(c);
+        const tierCode = String(c.clearance_code || 'L2').toUpperCase();
+        const canUnbind = Number(c.trusted_device_count || 0) > 0 && (isCurrentUserAdmin() || isCurrentUserStockManager());
+
+        return `
+          <article class="crew-profile-card ${isSelected ? 'is-bulk-selected' : ''}" data-user-id="${c.id}">
+            <div class="crew-card-top-bar">
+              <div class="crew-card-select-slot">
+                ${canBulkEdit ? `<input type="checkbox" class="bulk-row-checkbox js-user-select-cb" data-user-id="${uidNum}" ${isSelected ? 'checked' : ''} aria-label="Select ${escapeHtml(c.full_name)}" />` : ''}
+              </div>
+              <div class="crew-card-menu-wrap">
+                <button type="button" class="crew-card-kebab-btn js-crew-card-menu-btn" aria-label="More actions for ${escapeHtml(c.full_name)}" aria-haspopup="true" aria-expanded="false">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+                </button>
+                <div class="crew-card-kebab-menu" style="display: none;">
+                  <button type="button" class="crew-kebab-item js-view-user-btn" data-user-id="${uidNum}">View Profile &amp; Badge</button>
+                  <button type="button" class="crew-kebab-item js-edit-user-btn" data-user-id="${c.id}">Edit User</button>
+                  ${canUnbind ? `<button type="button" class="crew-kebab-item js-reset-device-btn" data-user-id="${c.id}" data-user-name="${escapeHtml(c.full_name)}">Unbind Device</button>` : ''}
+                  <button type="button" class="crew-kebab-item is-danger js-delete-user-btn" data-user-id="${c.id}" data-user-name="${escapeHtml(c.full_name)}">Delete User</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="crew-card-hero">
+              <button type="button" class="crew-card-avatar-btn js-view-user-btn ${toneCls}" data-user-id="${uidNum}" title="View profile &amp; badge">
+                ${avatarInner}
+                <span class="crew-card-status-dot ${statusTone}" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="crew-card-name js-view-user-btn" data-user-id="${uidNum}" title="${escapeHtml(c.full_name)}">${escapeHtml(c.full_name)}</button>
+              <div class="crew-card-role" title="${escapeHtml(c.role_display)}">${escapeHtml(c.role_display)}</div>
+              <div class="crew-card-pills">
+                <span class="crew-card-dept-pill" title="${escapeHtml(c.department)}">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/></svg>
+                  <span>${escapeHtml(c.department)}</span>
+                </span>
+                <span class="crew-card-status-pill ${statusTone}">
+                  <span class="dot"></span>
+                  <span>${escapeHtml(statusLabel)}</span>
+                </span>
+              </div>
+            </div>
+
+            <ul class="crew-card-meta-list">
+              <li title="${escapeHtml(c.email)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
+                <span>${escapeHtml(c.email || '—')}</span>
+              </li>
+              <li title="${escapeHtml(c.phone)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <span>${escapeHtml(c.phone || '—')}</span>
+              </li>
+              <li title="${escapeHtml(locationLabel)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>${escapeHtml(locationLabel)}</span>
+              </li>
+              <li title="${escapeHtml(c.badge_code)} · ${escapeHtml(c.rfid_uid)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                <span>${escapeHtml(c.badge_code)} · ${escapeHtml(c.rfid_uid)}</span>
+              </li>
+              <li title="@${escapeHtml(c.username)} · ${escapeHtml(gateLine)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>@${escapeHtml(c.username)} · ${escapeHtml(gateLine)}</span>
+              </li>
+            </ul>
+
+            <div class="crew-card-footer">
+              <div class="crew-card-stat">
+                <span class="crew-card-stat-val">${eventsCount}</span>
+                <span class="crew-card-stat-lbl">Events</span>
+              </div>
+              <div class="crew-card-stat">
+                <span class="crew-card-stat-val is-tier-${escapeHtml(tierCode)}">${escapeHtml(tierCode)}</span>
+                <span class="crew-card-stat-lbl">${escapeHtml(c.clearance_short || 'Access')}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
     } else {
       rowsEl.innerHTML = pagedUsers.map((c) => {
         const uidNum = Number(c.id);
@@ -27593,7 +27790,10 @@
       }
       const isOpen = userDropdown.style.display === 'block';
       closeAllTopbarDropdowns();
-      if (!isOpen) userDropdown.style.display = 'block';
+      if (!isOpen) {
+        updateUserDropdownStats();
+        userDropdown.style.display = 'block';
+      }
     };
     if (userTrigger && userDropdown) {
       userTrigger.addEventListener('click', handleAccountTriggerClick);
@@ -33098,13 +33298,81 @@
     // Per-page selector for Personnel Directory
     const usersPerPageSel = document.getElementById('users-per-page-select');
     if (usersPerPageSel) {
-      usersPerPageSel.value = String(state.usersPerPage || 5);
+      usersPerPageSel.value = String(state.usersPerPage || 4);
       usersPerPageSel.addEventListener('change', (e) => {
-        state.usersPerPage = Math.max(5, Number(e.target.value) || 5);
+        state.usersPerPage = Math.max(4, Number(e.target.value) || 4);
         state.usersPage = 1;
         renderUsersScreen();
       });
     }
+
+    // More Tools Dropdown, Filters Drawer Toggle, Card/Table Toggle & Card Kebab Menus
+    const moreToolsBtn = document.getElementById('users-more-tools-btn');
+    const moreToolsMenu = document.getElementById('users-more-tools-menu');
+    if (moreToolsBtn && moreToolsMenu) {
+      moreToolsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = moreToolsMenu.style.display === 'flex';
+        moreToolsMenu.style.display = isOpen ? 'none' : 'flex';
+        moreToolsBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+      });
+      moreToolsMenu.addEventListener('click', () => {
+        moreToolsMenu.style.display = 'none';
+        moreToolsBtn.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    const filtersToggleBtn = document.getElementById('users-filters-toggle-btn');
+    const filtersDrawer = document.getElementById('users-filters-drawer');
+    if (filtersToggleBtn && filtersDrawer) {
+      filtersToggleBtn.addEventListener('click', () => {
+        state.usersFiltersOpen = !state.usersFiltersOpen;
+        filtersDrawer.style.display = state.usersFiltersOpen ? 'flex' : 'none';
+        filtersToggleBtn.setAttribute('aria-expanded', state.usersFiltersOpen ? 'true' : 'false');
+        filtersToggleBtn.classList.toggle('is-active', state.usersFiltersOpen);
+      });
+    }
+
+    const displayToggleEl = document.getElementById('users-display-toggle');
+    if (displayToggleEl) {
+      displayToggleEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.users-view-switch-btn[data-display-mode]');
+        if (!btn) return;
+        const nextMode = btn.getAttribute('data-display-mode') === 'table' ? 'table' : 'cards';
+        if (state.usersDisplayMode === nextMode) return;
+        state.usersDisplayMode = nextMode;
+        renderUsersScreen();
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      const kebabBtn = e.target.closest('.js-crew-card-menu-btn');
+      if (kebabBtn) {
+        e.stopPropagation();
+        const wrap = kebabBtn.closest('.crew-card-menu-wrap');
+        const menu = wrap?.querySelector('.crew-card-kebab-menu');
+        const willOpen = menu && menu.style.display !== 'flex';
+        document.querySelectorAll('.crew-card-kebab-menu').forEach((m) => { m.style.display = 'none'; });
+        document.querySelectorAll('.js-crew-card-menu-btn').forEach((b) => { b.setAttribute('aria-expanded', 'false'); });
+        if (menu && willOpen) {
+          menu.style.display = 'flex';
+          kebabBtn.setAttribute('aria-expanded', 'true');
+        }
+        return;
+      }
+      if (!e.target.closest('.crew-card-kebab-menu')) {
+        document.querySelectorAll('.crew-card-kebab-menu').forEach((m) => { m.style.display = 'none'; });
+        document.querySelectorAll('.js-crew-card-menu-btn').forEach((b) => { b.setAttribute('aria-expanded', 'false'); });
+      }
+      if (e.target.closest('.crew-kebab-item')) {
+        document.querySelectorAll('.crew-card-kebab-menu').forEach((m) => { m.style.display = 'none'; });
+        document.querySelectorAll('.js-crew-card-menu-btn').forEach((b) => { b.setAttribute('aria-expanded', 'false'); });
+      }
+      if (moreToolsMenu && !e.target.closest('#users-more-tools-wrap')) {
+        moreToolsMenu.style.display = 'none';
+        moreToolsBtn?.setAttribute('aria-expanded', 'false');
+      }
+    });
 
     // Bulk Upload (Excel) & Bulk Edit Departments / Roles event listeners
     document.getElementById('open-bulk-upload-users-btn')?.addEventListener('click', () => openBulkUploadModal());
@@ -33130,7 +33398,7 @@
       if (!uid) return;
       if (cb.checked) state.selectedUserIds.add(uid);
       else state.selectedUserIds.delete(uid);
-      const rowEl = cb.closest('.data-table-row');
+      const rowEl = cb.closest('.data-table-row, .crew-profile-card');
       if (rowEl) rowEl.classList.toggle('is-bulk-selected', cb.checked);
       const visibleIds = Array.from(document.querySelectorAll('#users-table-rows .js-user-select-cb'))
         .map((el) => Number(el.getAttribute('data-user-id')))

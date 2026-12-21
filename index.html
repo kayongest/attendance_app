@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v97" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v99" />
 </head>
 
 <body>
@@ -297,66 +297,82 @@
               title="User Account &amp; Access" style="cursor: pointer;">--</div>
             <div class="topbar-dropdown user-dropdown" id="topbar-user-dropdown" style="display: none;">
               <div class="user-dropdown-header">
-                <div class="avatar-circle avatar-jl" id="user-menu-avatar"
-                  style="width: 42px; height: 42px; font-size: 15px;">--</div>
-                <div class="user-menu-info">
-                  <div class="user-menu-name" id="user-menu-name">Loading...</div>
-                  <div class="user-menu-role" id="user-menu-role">Active Session</div>
-                  <div class="user-menu-badge" id="user-menu-badge">--</div>
+                <div class="user-dropdown-profile-row">
+                  <div class="user-menu-avatar-wrap">
+                    <div class="avatar-circle avatar-jl" id="user-menu-avatar">--</div>
+                    <span class="user-menu-online-dot" aria-hidden="true"></span>
+                  </div>
+                  <div class="user-menu-info">
+                    <div class="user-menu-name-row">
+                      <div class="user-menu-name" id="user-menu-name">Loading...</div>
+                      <span class="user-menu-badge-pill">
+                        <svg class="svg-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>
+                        <span class="user-menu-badge" id="user-menu-badge">--</span>
+                      </span>
+                    </div>
+                    <div class="user-menu-role" id="user-menu-role">Active Session</div>
+                  </div>
+                </div>
+
+                <div class="user-menu-stats-grid" aria-label="Live operational stats">
+                  <div class="user-menu-stat-card">
+                    <span class="user-menu-stat-value" id="user-menu-stat-events">0</span>
+                    <span class="user-menu-stat-label">Active Events</span>
+                  </div>
+                  <div class="user-menu-stat-card">
+                    <span class="user-menu-stat-value" id="user-menu-stat-alerts">0</span>
+                    <span class="user-menu-stat-label">Alerts</span>
+                  </div>
+                  <div class="user-menu-stat-card">
+                    <span class="user-menu-stat-value" id="user-menu-stat-onsite">0</span>
+                    <span class="user-menu-stat-label">On-Site</span>
+                  </div>
                 </div>
               </div>
-              <div class="topbar-dropdown-divider"></div>
-              <div class="topbar-dropdown-menu">
-                <button type="button" class="topbar-dropdown-item" id="topbar-menu-mybadge">
-                  <img src="assets/id-card.svg" alt="" class="svg-icon"
-                    style="width: 16px; height: 16px; flex-shrink: 0;" />
-                  <div class="item-content">
-                    <span class="item-title">My Digital ID Badge</span>
-                    <span class="item-sub">View personal RFID &amp; clearance</span>
-                  </div>
+
+              <div class="topbar-dropdown-menu user-dropdown-menu">
+                <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-menu-mybadge">
+                  <span class="user-menu-icon-tile tone-mint" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  </span>
+                  <span class="item-title">My Digital ID Badge</span>
                 </button>
-                <button type="button" class="topbar-dropdown-item" id="topbar-menu-switch-user">
-                  <img src="assets/metric-users.svg" alt="" class="svg-icon"
-                    style="width: 16px; height: 16px; flex-shrink: 0;" />
-                  <div class="item-content">
-                    <span class="item-title">Switch Active Operator</span>
-                    <span class="item-sub">Switch user persona on terminal</span>
-                  </div>
+
+                <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-user-settings">
+                  <span class="user-menu-icon-tile tone-slate" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  </span>
+                  <span class="item-title">Settings &amp; Flow Explorer</span>
                 </button>
-                <button type="button" class="topbar-dropdown-item" id="topbar-menu-auth-modal">
-                  <img src="assets/lock.svg" alt="" class="svg-icon"
-                    style="width: 16px; height: 16px; flex-shrink: 0;" />
-                  <div class="item-content">
-                    <span class="item-title" id="topbar-menu-auth-title">Sign In / Switch Operator</span>
-                    <span class="item-sub" id="topbar-menu-auth-sub">Login with credentials</span>
-                  </div>
+
+                <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-menu-switch-user">
+                  <span class="user-menu-icon-tile tone-emerald" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                  </span>
+                  <span class="item-title">Switch Active Operator</span>
                 </button>
-                <button type="button" class="topbar-dropdown-item" id="topbar-menu-theme-btn">
-                  <svg class="svg-icon" id="user-menu-theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                  </svg>
-                  <div class="item-content">
-                    <span class="item-title" id="user-menu-theme-title">Theme: Dark Mode</span>
-                    <span class="item-sub" id="user-menu-theme-sub">Toggle dark/light interface</span>
-                  </div>
+
+                <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-menu-auth-modal">
+                  <span class="user-menu-icon-tile tone-blue" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  </span>
+                  <span class="item-title" id="topbar-menu-auth-title">Register Staff &amp; Badge</span>
                 </button>
-                <button type="button" class="topbar-dropdown-item" id="topbar-user-settings">
-                  <img src="assets/nav-settings.svg" alt="" class="svg-icon"
-                    style="width: 16px; height: 16px; flex-shrink: 0;" />
-                  <div class="item-content">
-                    <span class="item-title">Settings &amp; Flow Explorer</span>
-                    <span class="item-sub">System flows &amp; admin controls</span>
-                  </div>
+
+                <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-menu-theme-btn">
+                  <span class="user-menu-icon-tile tone-indigo" aria-hidden="true">
+                    <svg class="svg-icon" id="user-menu-theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  </span>
+                  <span class="item-title" id="user-menu-theme-title">Theme: Dark Mode</span>
                 </button>
-                <div class="topbar-dropdown-divider"></div>
-                <button type="button" class="topbar-dropdown-item" id="topbar-menu-logout" style="color: #dc2626;">
-                  <img src="assets/log-out.svg" alt="" class="svg-icon"
-                    style="width: 16px; height: 16px; flex-shrink: 0;" />
-                  <div class="item-content">
-                    <span class="item-title" style="color: #dc2626; font-weight: 600;">Sign Out</span>
-                    <span class="item-sub">End current operator session</span>
-                  </div>
+
+                <div class="topbar-dropdown-divider user-dropdown-divider"></div>
+
+                <button type="button" class="topbar-dropdown-item user-dropdown-item is-danger" id="topbar-menu-logout">
+                  <span class="user-menu-icon-tile tone-danger" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  </span>
+                  <span class="item-title">Sign Out</span>
                 </button>
               </div>
             </div>
@@ -2249,37 +2265,40 @@
           <div class="js-hub-subnav-mount" data-hub="crew-badges"></div>
           <div class="page-intro">
             <div class="page-intro-heading">
-              <h1 class="page-title">Staff, Technicians &amp; Role Management</h1>
-              <p class="page-subtitle">
-                Unified personnel directory and access controls. Manage technicians, engineers, controllers, security
-                clearance levels, and RFID badge credentials.
-              </p>
+              <h1 class="page-title">Crew &amp; Personnel</h1>
+              <p class="page-subtitle" id="users-header-summary">Loading personnel directory...</p>
             </div>
             <div class="page-actions" style="flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary-38" id="users-export-btn">
                 <img src="assets/download.svg" alt="" class="svg-icon" />
-                <span>Export Roster</span>
+                <span>Export</span>
               </button>
-              <button type="button" class="btn btn-secondary-38" id="open-dept-badges-btn"
-                style="border-color: rgba(79, 70, 229, 0.4); color: #4f46e5;"
-                title="Configure per-department badge prefixes (e.g. REAV-01, REMGT-01, REPDCT-01) and bulk re-number badges">
-                <img src="assets/id-card.svg" alt="" class="svg-icon" />
-                <span>Badge Codes by Dept</span>
-              </button>
-              <button type="button" class="btn btn-secondary-38" id="open-bulk-edit-users-btn"
-                title="Edit Departments &amp; Roles in bulk across multiple users">
-                <img src="assets/edit.svg" alt="" class="svg-icon" />
-                <span>Bulk Edit Dept &amp; Role</span>
-              </button>
-              <button type="button" class="btn btn-secondary-38" id="open-bulk-upload-users-btn"
-                style="border-color: rgba(16, 185, 129, 0.45); color: #059669;"
-                title="Download Excel template and bulk upload users from .xlsx or .csv">
-                <img src="assets/upload-15.svg" alt="" class="svg-icon" />
-                <span>Bulk Upload (Excel)</span>
-              </button>
-              <button type="button" class="btn btn-primary-38" id="open-add-user-btn">
+              <div class="users-more-tools-wrap" id="users-more-tools-wrap">
+                <button type="button" class="btn btn-secondary-38" id="users-more-tools-btn" aria-haspopup="true" aria-expanded="false">
+                  <span>More Tools</span>
+                  <svg class="svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="users-more-tools-menu" id="users-more-tools-menu" style="display: none;">
+                  <button type="button" class="users-tool-menu-item" id="open-dept-badges-btn"
+                    title="Configure per-department badge prefixes (e.g. REAV-01, REMGT-01, REPDCT-01) and bulk re-number badges">
+                    <img src="assets/id-card.svg" alt="" class="svg-icon" />
+                    <span>Badge Codes by Dept</span>
+                  </button>
+                  <button type="button" class="users-tool-menu-item" id="open-bulk-edit-users-btn"
+                    title="Edit Departments &amp; Roles in bulk across multiple users">
+                    <img src="assets/edit.svg" alt="" class="svg-icon" />
+                    <span>Bulk Edit Dept &amp; Role</span>
+                  </button>
+                  <button type="button" class="users-tool-menu-item" id="open-bulk-upload-users-btn"
+                    title="Download Excel template and bulk upload users from .xlsx or .csv">
+                    <img src="assets/upload-15.svg" alt="" class="svg-icon" />
+                    <span>Bulk Upload (Excel)</span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary-38 users-add-emerald-btn" id="open-add-user-btn">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
-                <span>Add New User</span>
+                <span>Add Personnel</span>
               </button>
               <button type="button" class="btn btn-primary-38" id="open-add-role-btn"
                 style="display: none; background: #5c3dbb;">
@@ -2362,77 +2381,115 @@
 
         <!-- TAB 1: PERSONNEL DIRECTORY VIEW CONTAINER -->
         <div id="personnel-view-container">
-          <!-- Top Metrics Cards -->
-          <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-heading">
-                <span class="metric-label-reg">Total Personnel</span>
-                <img src="assets/metric-users.svg" alt="" class="svg-icon" />
+          <!-- Top Horizontal KPI Strip -->
+          <div class="users-kpi-strip">
+            <div class="users-kpi-card">
+              <div class="users-kpi-icon tone-mint" aria-hidden="true">
+                <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               </div>
-              <span class="metric-value-30" id="users-kpi-total">21</span>
-              <span class="metric-context">Registered Staff &amp; Crew</span>
+              <div class="users-kpi-copy">
+                <span class="users-kpi-label">Total Personnel</span>
+                <span class="users-kpi-value" id="users-kpi-total">0</span>
+              </div>
             </div>
 
-            <div class="metric-card">
-              <div class="metric-heading">
-                <span class="metric-label-reg">Active Badges</span>
-                <img src="assets/metric-circle-check.svg" alt="" class="svg-icon" />
+            <div class="users-kpi-card">
+              <div class="users-kpi-icon tone-emerald" aria-hidden="true">
+                <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               </div>
-              <span class="metric-value-30" id="users-kpi-active">21</span>
-              <span class="metric-context">Operational RFID Badges</span>
+              <div class="users-kpi-copy">
+                <span class="users-kpi-label">Active</span>
+                <span class="users-kpi-value is-emerald" id="users-kpi-active">0</span>
+              </div>
             </div>
 
-            <div class="metric-card">
-              <div class="metric-heading">
-                <span class="metric-label-reg">Multi-Site Authorized (L2–L4)</span>
-                <img src="assets/metric-radio.svg" alt="" class="svg-icon" />
+            <div class="users-kpi-card">
+              <div class="users-kpi-icon tone-amber" aria-hidden="true">
+                <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
               </div>
-              <span class="metric-value-30" id="users-kpi-stock">18</span>
-              <span class="metric-context">Facility &amp; Venue Gate Access</span>
+              <div class="users-kpi-copy">
+                <span class="users-kpi-label">Multi-Site (L2–L4)</span>
+                <span class="users-kpi-value is-amber" id="users-kpi-stock">0</span>
+              </div>
             </div>
 
-            <div class="metric-card">
-              <div class="metric-heading">
-                <span class="metric-label-reg">Active Departments</span>
-                <img src="assets/metric-calendar-clock.svg" alt="" class="svg-icon" />
+            <div class="users-kpi-card">
+              <div class="users-kpi-icon tone-blue" aria-hidden="true">
+                <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg>
               </div>
-              <span class="metric-value-30" id="users-kpi-depts">08</span>
-              <span class="metric-context">Audio, Video, Rigging, Stage &amp; More</span>
+              <div class="users-kpi-copy">
+                <span class="users-kpi-label">Departments</span>
+                <span class="users-kpi-value" id="users-kpi-depts">0</span>
+              </div>
             </div>
           </div>
 
-          <!-- Personnel Directory Card -->
-          <section class="directory-card" style="margin-top: 20px;">
-            <div class="directory-header">
-              <div class="directory-heading">
-                <div class="directory-title-row">
-                  <h2 class="directory-title-18">Personnel &amp; Access Directory</h2>
-                  <span class="status-badge status-badge-purple-sm" id="users-badge-count">21 Staff</span>
-                </div>
-                <p class="directory-desc">
-                  Review and manage user profiles, technical roles, clearance tier privileges (L1–L4), and assigned
-                  badge hardware credentials.
-                </p>
-              </div>
-            </div>
+          <span id="users-badge-count" style="display: none;">0 Staff</span>
 
-            <!-- Status Tabs -->
-            <div class="status-tabs" id="users-status-tabs">
+          <!-- Unified Floating Toolbar -->
+          <div class="users-toolbar-card">
+            <label class="table-search-box users-toolbar-search" for="users-search-input">
+              <img src="assets/search-table.svg" alt="" class="svg-icon" />
+              <input type="text" id="users-search-input" class="table-search-input"
+                placeholder="Search personnel by name, badge, phone, role..." />
+            </label>
+
+            <div class="users-toolbar-controls">
+              <select id="users-filter-dept" class="scan-mode-select users-toolbar-select"
+                aria-label="Filter Department">
+                <option value="all">All Departments</option>
+              </select>
+
+              <select id="users-filter-tier" class="scan-mode-select users-toolbar-select"
+                aria-label="Filter Clearance">
+                <option value="all">All Clearances</option>
+                <option value="L1">L1 - Event Venue Basic</option>
+                <option value="L2">L2 - Technical &amp; Stage</option>
+                <option value="L3">L3 - Gate Controller</option>
+                <option value="L4">L4 - Executive All-Access</option>
+              </select>
+
+              <button type="button" class="btn btn-secondary-38 users-filters-toggle-btn" id="users-filters-toggle-btn"
+                aria-expanded="false" aria-controls="users-filters-drawer">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span>Filters</span>
+                <span class="users-filter-active-dot" id="users-filter-active-dot" style="display: none;"></span>
+              </button>
+
+              <div class="users-display-toggle" id="users-display-toggle" role="group" aria-label="Directory display view">
+                <button type="button" class="users-view-switch-btn is-active" data-display-mode="cards" title="Card Grid View" aria-label="Card Grid View">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                </button>
+                <button type="button" class="users-view-switch-btn" data-display-mode="table" title="Table View" aria-label="Table View">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                </button>
+              </div>
+
+              <label class="users-select-all-chip" for="users-select-all-page" title="Select / deselect all visible personnel on this page">
+                <input type="checkbox" id="users-select-all-page" class="bulk-row-checkbox" />
+                <span>Select all</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Collapsible Filter Drawer: Role Status Tabs & Per-Page -->
+          <div class="users-filters-drawer" id="users-filters-drawer" style="display: none;">
+            <div class="status-tabs users-drawer-tabs" id="users-status-tabs">
               <button type="button" class="status-tab active" data-tab="all">
                 <span class="status-tab-label">All Personnel</span>
-                <span class="status-tab-count" id="users-tab-count-all">21</span>
+                <span class="status-tab-count" id="users-tab-count-all">0</span>
               </button>
               <button type="button" class="status-tab" data-tab="technicians">
                 <span class="status-tab-label">Technicians &amp; Crew</span>
-                <span class="status-tab-count" id="users-tab-count-tech">16</span>
+                <span class="status-tab-count" id="users-tab-count-tech">0</span>
               </button>
               <button type="button" class="status-tab" data-tab="stock_controllers">
                 <span class="status-tab-label">Gate Controllers</span>
-                <span class="status-tab-count" id="users-tab-count-stock">2</span>
+                <span class="status-tab-count" id="users-tab-count-stock">0</span>
               </button>
               <button type="button" class="status-tab" data-tab="managers">
                 <span class="status-tab-label">Managers &amp; Admins</span>
-                <span class="status-tab-count" id="users-tab-count-mgmt">3</span>
+                <span class="status-tab-count" id="users-tab-count-mgmt">0</span>
               </button>
               <button type="button" class="status-tab" data-tab="suspended">
                 <span class="status-tab-label">Suspended / Inactive</span>
@@ -2440,83 +2497,60 @@
               </button>
             </div>
 
-            <!-- Filter & Search Bar -->
-            <div class="table-tools" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-              <label class="table-search-box" for="users-search-input" style="flex: 1 1 260px; min-width: 240px;">
-                <img src="assets/search-table.svg" alt="" class="svg-icon" />
-                <input type="text" id="users-search-input" class="table-search-input"
-                  placeholder="Search by name, username, badge, phone, role, department..." />
+            <div class="users-drawer-perpage">
+              <label for="users-per-page-select" class="users-drawer-label">Per page</label>
+              <select id="users-per-page-select" class="scan-mode-select" style="min-width: 108px;"
+                aria-label="Items Per Page">
+                <option value="4" selected>4 / page</option>
+                <option value="8">8 / page</option>
+                <option value="12">12 / page</option>
+                <option value="24">24 / page</option>
+                <option value="500">Show All</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Contextual Bulk Edit Departments & Roles Bar (Appears when 1+ items selected) -->
+          <div id="users-bulk-action-bar" class="bulk-action-bar" style="display: none; margin-top: 12px; border-radius: 12px;">
+            <div class="bulk-action-bar-left">
+              <span class="bulk-selected-pill" id="users-bulk-selected-count">0 selected</span>
+              <button type="button" class="bulk-link-btn" id="users-bulk-select-all-filtered">Select all filtered</button>
+              <button type="button" class="bulk-link-btn" id="users-bulk-clear-selection">Clear</button>
+            </div>
+            <div class="bulk-action-bar-controls">
+              <select id="users-bulk-dept-select" class="scan-mode-select" style="min-width: 155px;"
+                aria-label="Bulk Set Department">
+                <option value="">— Keep Department —</option>
+              </select>
+              <select id="users-bulk-role-select" class="scan-mode-select" style="min-width: 185px;"
+                aria-label="Bulk Set Role">
+                <option value="">— Keep Role —</option>
+              </select>
+              <label class="bulk-sync-label" title="Automatically update each user's Clearance Tier (L1–L4) to match the newly assigned Role">
+                <input type="checkbox" id="users-bulk-sync-clearance" checked />
+                <span>Sync Tier</span>
               </label>
-
-              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <select id="users-filter-dept" class="scan-mode-select" style="min-width: 150px;"
-                  aria-label="Filter Department">
-                  <option value="all">All Departments</option>
-                </select>
-
-                <select id="users-filter-tier" class="scan-mode-select" style="min-width: 150px;"
-                  aria-label="Filter Clearance">
-                  <option value="all">All Clearances</option>
-                  <option value="L1">L1 - Event Venue Basic</option>
-                  <option value="L2">L2 - Technical &amp; Stage</option>
-                  <option value="L3">L3 - Gate Controller</option>
-                  <option value="L4">L4 - Executive All-Access</option>
-                </select>
-
-                <select id="users-per-page-select" class="scan-mode-select" style="min-width: 105px;"
-                  aria-label="Rows Per Page">
-                  <option value="5">5 / page</option>
-                  <option value="10">10 / page</option>
-                  <option value="25">25 / page</option>
-                  <option value="50">50 / page</option>
-                  <option value="500">Show All</option>
-                </select>
-              </div>
+              <label class="bulk-sync-label" title="When changing Department, also issue the next sequential badge code for the new department (e.g. REAV-01)">
+                <input type="checkbox" id="users-bulk-sync-badge" />
+                <span>Update Badge</span>
+              </label>
+              <button type="button" class="btn btn-primary-32" id="users-bulk-apply-btn">
+                Apply to Selected
+              </button>
+              <button type="button" class="btn btn-secondary-32" id="users-bulk-open-grid-btn"
+                title="Edit each selected user's Department &amp; Role individually in one table">
+                Grid Editor
+              </button>
             </div>
+          </div>
 
-            <!-- Contextual Bulk Edit Departments & Roles Bar (Appears when 1+ rows selected) -->
-            <div id="users-bulk-action-bar" class="bulk-action-bar" style="display: none;">
-              <div class="bulk-action-bar-left">
-                <span class="bulk-selected-pill" id="users-bulk-selected-count">0 selected</span>
-                <button type="button" class="bulk-link-btn" id="users-bulk-select-all-filtered">Select all filtered</button>
-                <button type="button" class="bulk-link-btn" id="users-bulk-clear-selection">Clear</button>
-              </div>
-              <div class="bulk-action-bar-controls">
-                <select id="users-bulk-dept-select" class="scan-mode-select" style="min-width: 155px;"
-                  aria-label="Bulk Set Department">
-                  <option value="">— Keep Department —</option>
-                </select>
-                <select id="users-bulk-role-select" class="scan-mode-select" style="min-width: 185px;"
-                  aria-label="Bulk Set Role">
-                  <option value="">— Keep Role —</option>
-                </select>
-                <label class="bulk-sync-label" title="Automatically update each user's Clearance Tier (L1–L4) to match the newly assigned Role">
-                  <input type="checkbox" id="users-bulk-sync-clearance" checked />
-                  <span>Sync Tier</span>
-                </label>
-                <label class="bulk-sync-label" title="When changing Department, also issue the next sequential badge code for the new department (e.g. REAV-01)">
-                  <input type="checkbox" id="users-bulk-sync-badge" />
-                  <span>Update Badge</span>
-                </label>
-                <button type="button" class="btn btn-primary-32" id="users-bulk-apply-btn">
-                  Apply to Selected
-                </button>
-                <button type="button" class="btn btn-secondary-32" id="users-bulk-open-grid-btn"
-                  title="Edit each selected user's Department &amp; Role individually in one table">
-                  Grid Editor
-                </button>
-              </div>
-            </div>
-
-            <!-- Table Container with Horizontal Scroll Support -->
-            <div class="users-table-wrap" style="overflow-x: auto; width: 100%; margin-top: 14px;">
-              <div style="min-width: 1120px;">
-                <!-- Users Table Header -->
-                <div class="data-table-header">
-                  <div class="col-user-select" style="width: 38px; display: flex; align-items: center; justify-content: center;">
-                    <input type="checkbox" id="users-select-all-page" class="bulk-row-checkbox"
-                      title="Select / deselect all visible personnel on this page" aria-label="Select all visible personnel" />
-                  </div>
+          <!-- Directory Stage (Card Grid Default + Classic Table Toggle) -->
+          <section class="users-directory-stage">
+            <div class="users-table-wrap is-cards-mode" id="users-table-wrap">
+              <div id="users-table-inner" style="min-width: 0;">
+                <!-- Users Table Header (Visible only in Table Mode) -->
+                <div class="data-table-header" id="users-table-header" style="display: none;">
+                  <div class="col-user-select" style="width: 38px; display: flex; align-items: center; justify-content: center;"></div>
                   <div class="col-user-personnel" style="flex: 1 0 240px; min-width: 0;"><span
                       class="th-label">Personnel</span></div>
                   <div class="col-user-role" style="width: 170px;"><span class="th-label">Role &amp; Department</span>
@@ -2531,15 +2565,14 @@
                       class="th-label">Actions</span></div>
                 </div>
 
-                <!-- Users Table Rows Container -->
-                <div id="users-table-rows"></div>
+                <!-- Users Cards / Table Rows Container -->
+                <div id="users-table-rows" class="crew-profile-grid"></div>
               </div>
             </div>
 
-            <!-- Table Pagination Footer -->
-            <div class="table-footer"
-              style="display: flex; align-items: center; justify-content: space-between; padding: 14px 4px 6px; border-top: 1px solid var(--border-color); margin-top: 10px;">
-              <span class="results-count" id="users-results-footer">Showing 1-5 of 21 personnel</span>
+            <!-- Pagination Footer -->
+            <div class="table-footer users-directory-footer">
+              <span class="results-count" id="users-results-footer">Showing 0 personnel</span>
               <div class="page-controls" id="users-page-controls" style="display: flex; gap: 4px; align-items: center;">
                 <!-- Prev / Page numbers / Next -->
               </div>
@@ -8975,7 +9008,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v97"></script>
+  <script src="app.js?v=20261221_v99"></script>
 </body>
 
 </html>
