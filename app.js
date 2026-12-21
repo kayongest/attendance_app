@@ -170,6 +170,8 @@
     bulkEditGridRows: [],
     bulkEditGridSearch: '',
     viewingUserId: 0,
+    profileTargetUserId: null,
+    profileReturnScreen: null,
     deptBadgeDraftPrefixes: [],
     deptBadgePreviewPlan: [],
 
@@ -1307,6 +1309,8 @@
     state.techLogsReportRows = [];
     state.techLogsActionFilter = 'all';
     state.techLogsRange = 'recent';
+    state.profileTargetUserId = null;
+    state.profileReturnScreen = null;
     state.techLogsDateFrom = '';
     state.techLogsDateTo = '';
     state.techLogsSearch = '';
@@ -7202,13 +7206,15 @@
     if (viewAllLogsFooter) {
       viewAllLogsFooter.style.display = isScreenPermittedForCurrentUser('overview') ? '' : 'none';
     }
+    const menuUserSettings = document.getElementById('topbar-user-settings');
     const menuSwitch = document.getElementById('topbar-menu-switch-user');
     const menuAuth = document.getElementById('topbar-menu-auth-modal');
+    if (menuUserSettings) menuUserSettings.style.display = isScreenPermittedForCurrentUser('settings') ? 'flex' : 'none';
     if (menuSwitch) menuSwitch.style.display = isAdmin ? 'flex' : 'none';
     if (menuAuth) menuAuth.style.display = isAdmin ? 'flex' : 'none';
     const quickLogout = document.getElementById('topbar-logout-quick-btn');
     if (quickLogout) {
-      quickLogout.style.display = isAdmin ? 'none' : 'inline-flex';
+      quickLogout.style.display = 'none';
     }
 
     // 5. Breadcrumb Workspace Title
@@ -7577,7 +7583,7 @@
         footerRole.title = displayRole;
       }
       if (footerBtn) {
-        footerBtn.title = `Signed in as ${displayName} (@${u.username || 'user'}) · ${displayRole}`;
+        footerBtn.title = `${displayName} (@${u.username || 'user'}) · ${displayRole} — Click to open My Profile & Digital ID Badge`;
       }
 
       const isAdmin = isCurrentUserAdmin();
@@ -8724,8 +8730,8 @@
     container.style.setProperty('--hero-radius', `${cfg.border_radius || 16}px`);
   }
 
-  function buildCrewHeroBannerMarkup(cfg, meCrew, isTechSelf) {
-    const fullName = meCrew.full_name || state.currentUser?.full_name || 'Crew Member';
+  function buildCrewHeroBannerMarkup(cfg, meCrew, isTechSelf, isSelfView = true) {
+    const fullName = meCrew.full_name || (isSelfView ? state.currentUser?.full_name : '') || 'Crew Member';
     const initials = meCrew.initials || fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'CR';
     const roleLabel = meCrew.role_display || meCrew.role || 'Field Crew';
     const dept = meCrew.department || 'Operations';
@@ -8737,25 +8743,35 @@
     const statusLabel = dailyState === 'checked_in'
       ? 'Checked In · On Site'
       : (dailyState === 'checked_out' ? 'Checked Out · Transit' : 'Standby / Ready');
-    const kicker = isTechSelf ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS';
+    const kicker = isSelfView
+      ? (isTechSelf ? 'MY DIGITAL CREW PASS' : 'PERSONAL DIGITAL ID PASS')
+      : 'OFFICIAL STAFF ID BADGE';
     const avatarHtml = meCrew.photo_url || meCrew.profile_image_url
       ? `<img src="${escapeHtml(meCrew.photo_url || meCrew.profile_image_url)}" alt="${escapeHtml(fullName)}" />`
       : escapeHtml(initials);
-    const devCount = Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0);
+    const devCount = isSelfView
+      ? Number(state.passQrData?.trusted_device_count ?? meCrew.trusted_device_count ?? 0)
+      : Number(meCrew.trusted_device_count ?? 0);
     const firstName = String(fullName).trim().split(/\s+/)[0] || 'Crew';
     const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const statusTone = dailyState === 'checked_in' ? 'is-in' : (dailyState === 'checked_out' ? 'is-out' : 'is-standby');
     const prefix = String(cfg.greeting_prefix ?? 'Welcome back,').trim();
-    const headingText = prefix ? `${prefix} ${firstName}` : fullName;
+    const headingText = isSelfView
+      ? (prefix ? `${prefix} ${firstName}` : fullName)
+      : fullName;
     const customSub = String(cfg.custom_subtitle || '').trim();
-    const descHtml = customSub
-      ? escapeHtml(customSub)
-      : `Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`;
+    const descHtml = isSelfView
+      ? (customSub
+          ? escapeHtml(customSub)
+          : `Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`)
+      : `Official staff digital ID badge for <strong>${escapeHtml(roleLabel)}</strong> (${escapeHtml(dept)}) — currently <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Scan the badge QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`;
 
     const chipsHtml = cfg.show_chips
       ? `
         <div class="crew-hero-chips">
-          <span class="crew-hero-chip">✦ <span class="js-crew-pass-rotate-label">Anti-Shadowing 30s QR</span></span>
+          ${isSelfView
+            ? '<span class="crew-hero-chip">✦ <span class="js-crew-pass-rotate-label">Anti-Shadowing 30s QR</span></span>'
+            : `<span class="crew-hero-chip">✦ ${escapeHtml(kicker)}</span>`}
           <span class="crew-hero-chip ${statusTone}"><span class="crew-hero-dot"></span>${escapeHtml(statusLabel)}</span>
         </div>
       `
@@ -8782,30 +8798,55 @@
       ? `<div class="crew-hero-stats">${statsItemsHtml}${identityHtml}</div>`
       : '';
 
+    const canManageStaff = canCurrentUserAddUser();
     const actionsHtml = cfg.show_actions
-      ? `
-        <div class="crew-hero-actions">
-          <button type="button" class="crew-hero-btn is-ghost js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone</span></button>
-          <button type="button" class="crew-hero-btn is-solid js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR</span></button>
-        </div>
-      `
+      ? (isSelfView
+          ? `
+            <div class="crew-hero-actions">
+              <button type="button" class="crew-hero-btn is-ghost js-rebind-device-totp-btn">${svgIconHtml('smartphone', 'width:13px;height:13px;')}<span>Rebind Phone</span></button>
+              <button type="button" class="crew-hero-btn is-solid js-refresh-dynamic-pass-btn">${svgIconHtml('refresh-cw', 'width:13px;height:13px;')}<span>Rotate QR</span></button>
+            </div>
+          `
+          : `
+            <div class="crew-hero-actions">
+              <button type="button" class="crew-hero-btn is-ghost js-profile-hero-copy-badge-btn" data-badge-code="${escapeHtml(badgeCode)}">${svgIconHtml('clipboard', 'width:13px;height:13px;')}<span>Copy Badge</span></button>
+              ${canManageStaff
+                ? `<button type="button" class="crew-hero-btn is-solid js-profile-hero-edit-btn" data-user-id="${Number(meCrew.id || 0)}">${svgIconHtml('edit', 'width:13px;height:13px;')}<span>Edit Staff</span></button>`
+                : `<button type="button" class="crew-hero-btn is-solid js-profile-hero-print-btn">${svgIconHtml('id-card', 'width:13px;height:13px;')}<span>Print ID</span></button>`}
+            </div>
+          `)
       : '';
 
     const dateHtml = cfg.show_date
       ? `<div class="crew-hero-date">${escapeHtml(todayLabel)}</div>`
       : '';
 
+    const staticStaffQrMarkup = (!isSelfView && window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function')
+      ? window.AbilityQRCode.toSvg(badgeCode, 140)
+      : buildBadgeQrSvg(badgeCode);
+
     const qrTileHtml = cfg.show_qr_tile
-      ? `
-        <div class="crew-hero-qr-tile">
-          <div class="crew-hero-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
-          <div class="crew-hero-qr-meta">
-            <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
-            <span class="crew-hero-qr-token js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
-            <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill js-crew-pass-progress" style="width:100%;"></div></div>
-          </div>
-        </div>
-      `
+      ? (isSelfView
+          ? `
+            <div class="crew-hero-qr-tile">
+              <div class="crew-hero-qr-box js-crew-pass-qr-box">${buildBadgeQrSvg(badgeCode)}</div>
+              <div class="crew-hero-qr-meta">
+                <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
+                <span class="crew-hero-qr-token js-crew-pass-live-code">${escapeHtml(rfidUid)}</span>
+                <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill js-crew-pass-progress" style="width:100%;"></div></div>
+              </div>
+            </div>
+          `
+          : `
+            <div class="crew-hero-qr-tile">
+              <div class="crew-hero-qr-box">${staticStaffQrMarkup}</div>
+              <div class="crew-hero-qr-meta">
+                <span class="crew-hero-qr-code">${escapeHtml(badgeCode)}</span>
+                <span class="crew-hero-qr-token">${escapeHtml(rfidUid)} · Static ID QR</span>
+                <div class="crew-hero-qr-progress"><div class="crew-hero-qr-progress-fill crew-hero-qr-static-bar"></div></div>
+              </div>
+            </div>
+          `)
       : '';
 
     const hasRight = Boolean(cfg.show_actions || cfg.show_date || cfg.show_qr_tile);
@@ -8824,6 +8865,111 @@
     `;
   }
 
+  function resolveProfileTargetUser() {
+    const current = state.currentUser;
+    if (!current) return { target: null, isSelf: true };
+    const currentUid = Number(current.id || 0);
+    const reqUid = Number(state.profileTargetUserId || currentUid || 0);
+    const matched = (state.crew || []).find((c) => Number(c.id) === reqUid);
+    if (matched) {
+      return { target: matched, isSelf: Number(matched.id) === currentUid };
+    }
+    const selfCrew = (state.crew || []).find((c) => Number(c.id) === currentUid) || current;
+    return { target: selfCrew, isSelf: true };
+  }
+
+  function openUserProfilePage(userId = null) {
+    if (!state.currentUser) return;
+    if (state.activeScreen && state.activeScreen !== 'profile') {
+      state.profileReturnScreen = state.activeScreen;
+    }
+    const targetUid = Number(userId || state.currentUser.id || 0);
+    state.profileTargetUserId = targetUid;
+    state.viewingUserId = targetUid;
+    document.getElementById('user-view-modal')?.classList.remove('open');
+    closeAllTopbarDropdowns();
+    const inlineEdit = document.getElementById('profile-inline-badge-edit');
+    if (inlineEdit) inlineEdit.style.display = 'none';
+    switchScreen('profile');
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (_) { }
+  }
+
+  function printStaffIdBadgeCard(targetCrew) {
+    if (!targetCrew) return;
+    const fullName = targetCrew.full_name || targetCrew.username || 'Staff Member';
+    const initials = targetCrew.initials || computeInitials(fullName);
+    const roleLabel = targetCrew.role_display || targetCrew.role || 'Staff';
+    const dept = targetCrew.department || 'Operations';
+    const badgeCode = targetCrew.badge_code || `REW-BADGE-${String(targetCrew.id || 0).padStart(4, '0')}`;
+    const staffCode = targetCrew.staff_code || `ABL-${String(targetCrew.id || 0).padStart(3, '0')}`;
+    const rfidUid = targetCrew.rfid_uid || 'RFID-UNASSIGNED';
+    const clearanceCode = targetCrew.clearance_code || 'L2';
+    const clearanceTitle = targetCrew.clearance_title || targetCrew.clearance_level || clearanceCode;
+    const avatarSrc = targetCrew.photo_url || targetCrew.profile_image_url || '';
+    const qrSvg = (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function')
+      ? window.AbilityQRCode.toSvg(badgeCode, 176)
+      : buildBadgeQrSvg(badgeCode);
+    const win = window.open('', '_blank', 'width=460,height=680');
+    if (!win) {
+      showToast('Pop-up blocked — allow pop-ups to print the ID badge.', 'error');
+      return;
+    }
+    const avatarBlock = avatarSrc
+      ? `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(fullName)}" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,0.85);" />`
+      : `<div style="width:76px;height:76px;border-radius:50%;background:rgba(255,255,255,0.18);border:3px solid rgba(255,255,255,0.75);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;">${escapeHtml(initials)}</div>`;
+    win.document.open();
+    win.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Staff ID Badge — ${escapeHtml(fullName)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .id-card { width: 340px; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16); border: 1px solid #e2e8f0; }
+    .id-head { background: linear-gradient(135deg, #0d4a35, #082c20); color: #fff; padding: 22px 20px 18px; text-align: center; }
+    .id-brand { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.8; font-weight: 700; margin-bottom: 14px; }
+    .id-avatar-wrap { display: flex; justify-content: center; margin-bottom: 10px; }
+    .id-name { font-size: 19px; font-weight: 800; margin: 0; }
+    .id-role { font-size: 12.5px; opacity: 0.88; margin-top: 4px; }
+    .id-pill { display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.16); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+    .id-body { padding: 20px; text-align: center; }
+    .id-qr { width: 176px; height: 176px; margin: 0 auto 12px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+    .id-qr svg { width: 100%; height: 100%; display: block; }
+    .id-badge-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: 0.04em; }
+    .id-meta-grid { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left; }
+    .id-meta-cell { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 10px; }
+    .id-meta-cell span { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 700; }
+    .id-meta-cell strong { display: block; font-size: 11.5px; color: #0f172a; margin-top: 2px; word-break: break-all; }
+    @media print { body { background: #fff; padding: 0; } .id-card { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="id-card">
+    <div class="id-head">
+      <div class="id-brand">RE_LOCATE · OFFICIAL STAFF ID</div>
+      <div class="id-avatar-wrap">${avatarBlock}</div>
+      <h1 class="id-name">${escapeHtml(fullName)}</h1>
+      <div class="id-role">${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
+      <div class="id-pill">${escapeHtml(clearanceCode)} · ${escapeHtml(clearanceTitle)}</div>
+    </div>
+    <div class="id-body">
+      <div class="id-qr">${qrSvg}</div>
+      <div class="id-badge-code">${escapeHtml(badgeCode)}</div>
+      <div class="id-meta-grid">
+        <div class="id-meta-cell"><span>Staff Code</span><strong>${escapeHtml(staffCode)}</strong></div>
+        <div class="id-meta-cell"><span>RFID UID</span><strong>${escapeHtml(rfidUid)}</strong></div>
+      </div>
+    </div>
+  </div>
+  <script>window.onload = function () { setTimeout(function () { window.print(); }, 180); };<\/script>
+</body>
+</html>`);
+    win.document.close();
+  }
+
   function renderMyProfileScreen() {
     const credBody = document.getElementById('profile-credentials-body');
     const actBody = document.getElementById('profile-activity-body');
@@ -8831,22 +8977,79 @@
     const gateBadge = document.getElementById('profile-gate-state-badge');
     if (!credBody || !actBody || !state.currentUser) return;
 
-    const u = state.currentUser;
-    const meCrew = (state.crew || []).find((c) => Number(c.id) === Number(u.id)) || u;
-    const fullName = meCrew.full_name || u.full_name || u.username || 'User';
+    const { target: meCrew, isSelf } = resolveProfileTargetUser();
+    if (!meCrew) return;
+    const targetUid = Number(meCrew.id || 0);
+    state.viewingUserId = targetUid;
+
+    const fullName = meCrew.full_name || meCrew.username || 'User';
     const initials = meCrew.initials || computeInitials(fullName);
-    const avatarSrc = meCrew.photo_url || meCrew.profile_image_url || u.profile_image_url || '';
+    const avatarSrc = meCrew.photo_url || meCrew.profile_image_url || '';
     const avatarHtml = avatarSrc
       ? `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(fullName)}" onerror="this.remove();" />`
       : escapeHtml(initials);
-    const roleLabel = meCrew.role_display || u.role_display || u.role || 'Staff';
-    const dept = meCrew.department || u.department || 'Operations';
-    const badgeCode = meCrew.badge_code || u.badge_code || `REW-BADGE-${String(u.id || 0).padStart(4, '0')}`;
-    const staffCode = meCrew.staff_code || u.staff_code || `ABL-${String(u.id || 0).padStart(3, '0')}`;
-    const rfidUid = meCrew.rfid_uid || u.rfid_uid || '—';
-    const clearanceCode = meCrew.clearance_code || u.clearance_code || 'L2';
+    const roleLabel = meCrew.role_display || meCrew.role || 'Staff';
+    const dept = meCrew.department || 'Operations';
+    const badgeCode = meCrew.badge_code || `REW-BADGE-${String(targetUid).padStart(4, '0')}`;
+    const staffCode = meCrew.staff_code || `ABL-${String(targetUid).padStart(3, '0')}`;
+    const rfidUid = meCrew.rfid_uid || '—';
+    const clearanceCode = meCrew.clearance_code || 'L2';
     const clearanceTitle = meCrew.clearance_title || meCrew.clearance_level || clearanceCode;
     const isSusp = meCrew.badge_status === 'suspended' || Number(meCrew.is_active ?? 1) === 0;
+    const canManage = canCurrentUserAddUser();
+    const deptPrefix = findDepartmentPrefixLive(dept);
+
+    // Update dynamic page title, subtitle, breadcrumb, and contextual action buttons
+    const titleEl = document.getElementById('profile-page-title');
+    const subEl = document.getElementById('profile-page-subtitle');
+    const credDescEl = document.getElementById('profile-credentials-desc');
+    const actDescEl = document.getElementById('profile-activity-desc');
+    const switchSelfBtn = document.getElementById('profile-switch-self-btn');
+    const leavesBtn = document.getElementById('profile-open-leaves-btn');
+    const backLblEl = document.getElementById('profile-back-btn-label');
+    const bc = document.getElementById('breadcrumb-page');
+
+    if (titleEl) {
+      titleEl.textContent = isSelf ? 'My Profile & Digital ID Badge' : `${fullName} — Staff Profile & ID Badge`;
+    }
+    if (subEl) {
+      subEl.textContent = isSelf
+        ? "Your personal anti-shadowing 30-second QR pass, security clearance tier, badge credentials, and today's gate status."
+        : `Official staff ID badge, clearance tier, gate permissions, and live checkpoint activity for ${fullName}.`;
+    }
+    if (credDescEl) {
+      credDescEl.textContent = isSelf
+        ? 'Your official identity, clearance tier, and physical/digital RFID badge assignment.'
+        : 'Official staff identity, gate permissions, and physical/digital RFID badge assignment.';
+    }
+    if (actDescEl) {
+      actDescEl.textContent = isSelf
+        ? 'Live checkpoint presence, trusted phone binding, and your latest gate scans.'
+        : `Live checkpoint presence, bound devices, and recent gate scans for ${fullName}.`;
+    }
+    if (switchSelfBtn) {
+      switchSelfBtn.style.display = isSelf ? 'none' : 'inline-flex';
+    }
+    if (leavesBtn) {
+      leavesBtn.style.display = isScreenPermittedForCurrentUser('leave-requests') ? 'inline-flex' : 'none';
+    }
+    if (backLblEl) {
+      const returnNames = {
+        overview: 'Dashboard',
+        users: 'Crew & Badges',
+        'leave-requests': 'Leave Requests',
+        'dispatch-flow': 'Dispatch Flow',
+        events: 'Checkpoints & Venues',
+        terminals: isCurrentUserTechnician() ? 'My Workspace' : 'Gates & Terminals',
+        attendees: 'Gate Roster',
+        rollcall: 'Roll-Call',
+      };
+      const retKey = state.profileReturnScreen;
+      backLblEl.textContent = (retKey && returnNames[retKey]) ? `← Back to ${returnNames[retKey]}` : '← Back';
+    }
+    if (bc && state.activeScreen === 'profile') {
+      bc.textContent = isSelf ? 'My Profile & Digital ID Badge' : `Profile · ${fullName}`;
+    }
 
     if (accBadge) {
       accBadge.className = `status-badge ${isSusp ? 'status-badge-red-sm' : 'status-badge-green-sm'}`;
@@ -8867,15 +9070,35 @@
       }
     }
 
+    const stockLabelMap = { all: 'Full Facility Gates', assigned_only: 'Assigned Gates Only', none: 'Venue Only' };
+    const venueLabelMap = { all: 'All Venues', assigned_only: 'Assigned Venues', none: 'Restricted' };
+    const gatePermLabel = `${stockLabelMap[meCrew.stock_access_mode] || meCrew.stock_access_mode || 'Assigned'} / ${venueLabelMap[meCrew.venue_access_mode] || meCrew.venue_access_mode || 'All Venues'}`;
+    const emailVal = meCrew.email || '';
+    const phoneVal = meCrew.phone || '';
+    const emailHtml = emailVal
+      ? `<a href="mailto:${escapeHtml(emailVal)}" style="color:inherit;text-decoration:none;">${escapeHtml(emailVal)}</a>`
+      : '—';
+    const phoneHtml = phoneVal
+      ? `<a href="tel:${escapeHtml(phoneVal)}" style="color:inherit;text-decoration:none;">${escapeHtml(phoneVal)}</a>`
+      : '—';
+    const validityText = meCrew.issued_at
+      ? `Issued ${meCrew.issued_at}${meCrew.expires_at ? ` · Exp ${meCrew.expires_at}` : ''}`
+      : (meCrew.expires_at ? `Expires ${meCrew.expires_at}` : 'Active credential');
+    const trustedDevCount = Number(meCrew.trusted_device_count || 0);
+    const trustedDevText = meCrew.trusted_device_label
+      ? meCrew.trusted_device_label
+      : (trustedDevCount > 0 ? `${trustedDevCount} trusted phone(s)` : 'Auto-binds on first QR scan');
+
     credBody.innerHTML = `
       <div class="profile-identity-row">
         <div class="profile-avatar-lg">${avatarHtml}</div>
         <div style="min-width:0;">
           <div class="profile-identity-name">${escapeHtml(fullName)}</div>
-          <div class="profile-identity-sub">@${escapeHtml(meCrew.username || u.username || '—')} · ${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
+          <div class="profile-identity-sub">@${escapeHtml(meCrew.username || '—')} · ${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
             <span class="tier-code-badge tier-code-${escapeHtml(clearanceCode)}">${escapeHtml(clearanceCode)}</span>
-            <span class="status-badge status-badge-purple-sm">${escapeHtml(badgeCode)}</span>
+            <button type="button" class="status-badge status-badge-purple-sm profile-badge-copy-pill js-profile-copy-badge-code" data-badge-code="${escapeHtml(badgeCode)}" title="Click to copy badge code">${escapeHtml(badgeCode)}</button>
+            ${canManage ? `<span class="dept-badge-prefix-pill" title="Configured badge prefix for ${escapeHtml(dept)}">Dept Prefix: ${escapeHtml(deptPrefix)}</span>` : ''}
           </div>
         </div>
       </div>
@@ -8885,42 +9108,69 @@
         <div class="profile-kv-item"><span>RFID Hardware UID</span><strong>${escapeHtml(rfidUid)}</strong></div>
         <div class="profile-kv-item"><span>Clearance Tier</span><strong>${escapeHtml(clearanceTitle)}</strong></div>
         <div class="profile-kv-item"><span>Department</span><strong>${escapeHtml(dept)}</strong></div>
-        <div class="profile-kv-item"><span>Email</span><strong>${escapeHtml(meCrew.email || u.email || '—')}</strong></div>
-        <div class="profile-kv-item"><span>Phone</span><strong>${escapeHtml(meCrew.phone || u.phone || '—')}</strong></div>
-        <div class="profile-kv-item"><span>Trusted Device</span><strong>${meCrew.trusted_device_label ? escapeHtml(meCrew.trusted_device_label) : 'Auto-binds on first QR scan'}</strong></div>
+        <div class="profile-kv-item"><span>Gate Permissions</span><strong>${escapeHtml(gatePermLabel)}</strong></div>
+        <div class="profile-kv-item"><span>Email</span><strong>${emailHtml}</strong></div>
+        <div class="profile-kv-item"><span>Phone</span><strong>${phoneHtml}</strong></div>
+        <div class="profile-kv-item"><span>Trusted Device</span><strong>${escapeHtml(trustedDevText)}</strong></div>
+        <div class="profile-kv-item"><span>Badge Validity</span><strong>${escapeHtml(validityText)}</strong></div>
       </div>
     `;
 
-    const curUid = Number(u.id || 0);
-    const myLogs = (Array.isArray(state.myAttendanceLogs) && state.myAttendanceLogs.length > 0)
-      ? state.myAttendanceLogs.slice(0, 5)
-      : (state.activityTimeline || []).filter((r) => Number(r.user_id || 0) === curUid).slice(0, 5);
+    // Configure manager/admin badge & profile management controls
+    const adminBar = document.getElementById('profile-admin-actions-bar');
+    const autogenBtn = document.getElementById('profile-admin-autogen-badge-btn');
+    const unbindBtn = document.getElementById('profile-admin-unbind-btn');
+    const prefixHintEl = document.getElementById('profile-dept-prefix-hint');
+    if (adminBar) {
+      adminBar.style.display = canManage ? 'flex' : 'none';
+      if (autogenBtn) autogenBtn.textContent = `Assign ${deptPrefix}-XX`;
+      if (prefixHintEl) prefixHintEl.textContent = `Suggested for ${dept}: ${deptPrefix}-XX`;
+      if (unbindBtn) {
+        const canUnbind = trustedDevCount > 0 && (isCurrentUserAdmin() || isCurrentUserStockManager());
+        unbindBtn.style.display = canUnbind ? 'inline-flex' : 'none';
+      }
+    }
+
+    const userLogs = isSelf
+      ? ((Array.isArray(state.myAttendanceLogs) && state.myAttendanceLogs.length > 0)
+          ? state.myAttendanceLogs.slice(0, 6)
+          : (state.activityTimeline || []).filter((r) => Number(r.user_id || 0) === targetUid).slice(0, 6))
+      : (state.activityTimeline || []).filter((r) => Number(r.user_id || 0) === targetUid).slice(0, 6);
 
     const inTime = meCrew.check_in_full || meCrew.check_in_short || '—';
     const outTime = meCrew.check_out_full || meCrew.check_out_short || '—';
-    const totpText = state.totpEnabled ? 'Enrolled (Active)' : 'Not Enrolled';
+    const fourthLabel = isSelf ? 'Authenticator (2FA)' : 'Assigned / Locked Gate';
+    const fourthVal = isSelf
+      ? (state.totpEnabled ? 'Enrolled (Active)' : 'Not Enrolled')
+      : (meCrew.assigned_checkpoint_name || 'Any Authorized Gate');
 
     actBody.innerHTML = `
       <div class="profile-kv-grid" style="margin-bottom: 14px;">
         <div class="profile-kv-item"><span>Today's Check-In</span><strong>${escapeHtml(inTime)}</strong></div>
         <div class="profile-kv-item"><span>Today's Check-Out</span><strong>${escapeHtml(outTime)}</strong></div>
         <div class="profile-kv-item"><span>Active Checkpoint</span><strong>${escapeHtml(meCrew.last_checkpoint_name || 'No check-in today')}</strong></div>
-        <div class="profile-kv-item"><span>Authenticator (2FA)</span><strong>${escapeHtml(totpText)}</strong></div>
+        <div class="profile-kv-item"><span>${escapeHtml(fourthLabel)}</span><strong>${escapeHtml(fourthVal)}</strong></div>
       </div>
-      <div class="profile-recent-heading">Latest Personal Gate Scans</div>
-      ${myLogs.length === 0
+      <div class="profile-recent-heading">${isSelf ? 'Latest Personal Gate Scans' : `Latest Gate Scans · ${escapeHtml(fullName)}`}</div>
+      ${userLogs.length === 0
         ? '<div class="profile-recent-empty">No recent gate check-in or check-out scans recorded yet.</div>'
         : `<div class="profile-recent-scans-list">
-            ${myLogs.map((lg) => {
-              const act = String(lg.scan_action || '').toLowerCase();
-              const granted = String(lg.access_status || 'granted').toLowerCase() === 'granted';
-              const badgeCls = !granted ? 'status-badge-red-sm' : (act === 'check_out' ? 'status-badge-blue-sm' : 'status-badge-green-sm');
-              const actLbl = !granted ? 'Denied' : (act === 'check_out' ? 'Check-Out' : (act === 'access_verify' ? 'Verified' : 'Check-In'));
+            ${userLogs.map((lg) => {
+              const rawAct = String(lg.scan_action || lg.action || '').toLowerCase();
+              const granted = lg.access_status !== undefined
+                ? String(lg.access_status).toLowerCase() === 'granted'
+                : !rawAct.includes('denied');
+              const isOut = rawAct.includes('check_out') || rawAct.includes('out');
+              const isVerify = rawAct.includes('verify');
+              const badgeCls = !granted ? 'status-badge-red-sm' : (isOut ? 'status-badge-blue-sm' : 'status-badge-green-sm');
+              const actLbl = !granted ? 'Denied' : (isOut ? 'Check-Out' : (isVerify ? 'Verified' : 'Check-In'));
+              const cpLbl = lg.checkpoint_name || lg.location || 'Gate Checkpoint';
+              const timeLbl = lg.formatted_time || lg.time_label || lg.scanned_at || lg.created_at || '';
               return `
                 <div class="profile-recent-scan-row">
                   <div>
-                    <div class="profile-scan-cp">${escapeHtml(lg.checkpoint_name || 'Gate Checkpoint')}</div>
-                    <div class="profile-scan-time">${escapeHtml(lg.formatted_time || lg.scanned_at || '')}</div>
+                    <div class="profile-scan-cp">${escapeHtml(cpLbl)}</div>
+                    <div class="profile-scan-time">${escapeHtml(timeLbl)}</div>
                   </div>
                   <span class="status-badge ${badgeCls}">${escapeHtml(actLbl)}</span>
                 </div>
@@ -8958,39 +9208,64 @@
       return;
     }
 
-    const meCrew = (state.crew || []).find((c) => Number(c.id) === Number(state.currentUser.id)) || state.currentUser;
+    const { target: targetCrew, isSelf } = resolveProfileTargetUser();
+    if (!targetCrew) {
+      profileCard.style.display = 'none';
+      profileCard.innerHTML = '';
+      return;
+    }
+
     const heroCfg = getNormalizedHeroBannerConfig();
-    const passMarkup = buildCrewHeroBannerMarkup(heroCfg, meCrew, isTechSelf);
+    const passMarkup = buildCrewHeroBannerMarkup(heroCfg, targetCrew, isSelf && isTechSelf, isSelf);
 
     const bindPassActions = (container) => {
       if (!container) return;
-      container.querySelector('.js-refresh-dynamic-pass-btn')?.addEventListener('click', () => fetchLiveDynamicPassQr(true));
-      container.querySelector('.js-rebind-device-totp-btn')?.addEventListener('click', async () => {
-        const totpCode = window.prompt('Enter your 6-digit Authenticator (TOTP) code to bind this device as your sole check-in phone:');
-        if (!totpCode) return;
-        try {
-          const res = await fetch('api.php?action=rebind_trusted_device_totp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'rebind_trusted_device_totp',
-              device_token: getOrCreateClientDeviceToken(),
-              device_label: inferClientDeviceLabel(),
-              totp_code: totpCode.trim(),
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.ok) {
-            showToast(data.error || 'Could not rebind device.');
-            return;
+      if (isSelf) {
+        container.querySelector('.js-refresh-dynamic-pass-btn')?.addEventListener('click', () => fetchLiveDynamicPassQr(true));
+        container.querySelector('.js-rebind-device-totp-btn')?.addEventListener('click', async () => {
+          const totpCode = window.prompt('Enter your 6-digit Authenticator (TOTP) code to bind this device as your sole check-in phone:');
+          if (!totpCode) return;
+          try {
+            const res = await fetch('api.php?action=rebind_trusted_device_totp', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'rebind_trusted_device_totp',
+                device_token: getOrCreateClientDeviceToken(),
+                device_label: inferClientDeviceLabel(),
+                totp_code: totpCode.trim(),
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              showToast(data.error || 'Could not rebind device.');
+              return;
+            }
+            applyBootstrapPayload(data, true);
+            fetchLiveDynamicPassQr(true);
+            showToast(data.message || 'Trusted device updated.');
+          } catch (err) {
+            showToast('Network error rebinding device.');
           }
-          applyBootstrapPayload(data, true);
-          fetchLiveDynamicPassQr(true);
-          showToast(data.message || 'Trusted device updated.');
-        } catch (err) {
-          showToast('Network error rebinding device.');
-        }
-      });
+        });
+      } else {
+        container.querySelector('.js-profile-hero-copy-badge-btn')?.addEventListener('click', async (ev) => {
+          const code = ev.currentTarget.getAttribute('data-badge-code') || '';
+          if (!code) return;
+          try {
+            await navigator.clipboard.writeText(code);
+            showToast(`Copied badge code: ${code}`);
+          } catch (_) {
+            showToast(`Badge code: ${code}`);
+          }
+        });
+        container.querySelector('.js-profile-hero-edit-btn')?.addEventListener('click', () => {
+          if (targetCrew?.id) openUserModal(Number(targetCrew.id));
+        });
+        container.querySelector('.js-profile-hero-print-btn')?.addEventListener('click', () => {
+          printStaffIdBadgeCard(targetCrew);
+        });
+      }
     };
 
     profileCard.style.display = 'grid';
@@ -8998,9 +9273,11 @@
     profileCard.innerHTML = passMarkup;
     bindPassActions(profileCard);
 
-    renderCrewDigitalPassQrOnly();
-    fetchLiveDynamicPassQr(false);
-    ensurePassQrRotationTimer();
+    if (isSelf) {
+      renderCrewDigitalPassQrOnly();
+      fetchLiveDynamicPassQr(false);
+      ensurePassQrRotationTimer();
+    }
   }
 
   async function refreshKioskVenueQr() {
@@ -11993,11 +12270,11 @@
     });
     card.querySelectorAll('.js-show-my-pass-qr').forEach((btn) => {
       btn.addEventListener('click', () => {
-        switchScreen('profile');
+        openUserProfilePage(state.currentUser?.id || null);
       });
     });
     card.querySelector('.js-header-show-my-pass-qr')?.addEventListener('click', () => {
-      switchScreen('profile');
+      openUserProfilePage(state.currentUser?.id || null);
     });
     card.querySelectorAll('.js-open-assignment-dispatch').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -25331,11 +25608,7 @@
   function openUserViewModal(userId) {
     const uid = Number(userId || 0);
     if (!uid) return;
-    state.viewingUserId = uid;
-    const inlineEdit = document.getElementById('user-view-inline-badge-edit');
-    if (inlineEdit) inlineEdit.style.display = 'none';
-    renderUserViewModal(uid);
-    document.getElementById('user-view-modal')?.classList.add('open');
+    openUserProfilePage(uid);
   }
 
   function renderUserViewModal(userId) {
@@ -25499,7 +25772,14 @@
         showToast(data.message || `Updated badge code to ${data.badge_code}`);
         const inlineEdit = document.getElementById('user-view-inline-badge-edit');
         if (inlineEdit) inlineEdit.style.display = 'none';
-        renderUserViewModal(uid);
+        const profInlineEdit = document.getElementById('profile-inline-badge-edit');
+        if (profInlineEdit) profInlineEdit.style.display = 'none';
+        if (state.activeScreen === 'profile') {
+          renderMyProfileScreen();
+          renderCrewDigitalPassCard();
+        } else {
+          renderUserViewModal(uid);
+        }
       } else {
         showToast(data?.error || 'Could not update badge code.', 'error');
       }
@@ -26039,9 +26319,9 @@
           switchScreen('terminals', 'pane-kiosk');
         } else if (act === 'go-attendees') {
           if (isScreenPermittedForCurrentUser('attendees')) switchScreen('attendees');
-          else switchScreen('profile');
+          else openUserProfilePage(state.currentUser?.id || null);
         } else if (act === 'go-profile') {
-          switchScreen('profile');
+          openUserProfilePage(state.currentUser?.id || null);
         } else if (act === 'go-events') {
           switchScreen('events');
         } else if (act === 'go-overview') {
@@ -28302,7 +28582,7 @@
       });
     }
 
-    // User Avatar & Account Menu Dropdown (ONLY FOR ADMIN)
+    // User Avatar & Account Menu Dropdown (ALL SIGNED-IN ROLES)
     const topAvatar = document.getElementById('topbar-avatar');
     const userDropdown = document.getElementById('topbar-user-dropdown');
     const quickLogout = document.getElementById('topbar-logout-quick-btn');
@@ -28314,19 +28594,7 @@
     const userTrigger = document.getElementById('topbar-user-trigger') || topAvatar;
     const handleAccountTriggerClick = (e) => {
       e.stopPropagation();
-      if (!isCurrentUserAdmin()) {
-        // Non-Admin: Direct access to personal Digital ID Badge (User Dropdown is restricted to Admin)
-        closeAllTopbarDropdowns();
-        const u = state.currentUser;
-        if (u) {
-          state.selectedCrewId = u.id;
-          state.currentVerification = buildClientVerificationFromMember(u);
-          renderVerificationDeck();
-          highlightSelectedCrewRow(u.id);
-          openKioskModal(u);
-        }
-        return;
-      }
+      if (!state.currentUser || !userDropdown) return;
       const isOpen = userDropdown.style.display === 'block';
       closeAllTopbarDropdowns();
       if (!isOpen) {
@@ -28338,8 +28606,23 @@
       userTrigger.addEventListener('click', handleAccountTriggerClick);
     }
     const accountFooterBtn = document.getElementById('account-footer-btn');
-    if (accountFooterBtn && userDropdown) {
-      accountFooterBtn.addEventListener('click', handleAccountTriggerClick);
+    if (accountFooterBtn) {
+      accountFooterBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeAllTopbarDropdowns();
+        if (state.currentUser) {
+          openUserProfilePage(state.currentUser.id);
+        }
+      });
+      accountFooterBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          closeAllTopbarDropdowns();
+          if (state.currentUser) {
+            openUserProfilePage(state.currentUser.id);
+          }
+        }
+      });
     }
 
     const menuMyBadge = document.getElementById('topbar-menu-mybadge');
@@ -28347,7 +28630,7 @@
       menuMyBadge.addEventListener('click', () => {
         closeAllTopbarDropdowns();
         if (state.currentUser) {
-          switchScreen('profile');
+          openUserProfilePage(state.currentUser.id);
         }
       });
     }
@@ -28355,7 +28638,7 @@
       el.addEventListener('click', () => {
         closeAllTopbarDropdowns();
         if (state.currentUser) {
-          switchScreen('profile');
+          openUserProfilePage(state.currentUser.id);
         }
       });
       el.addEventListener('keydown', (e) => {
@@ -28363,17 +28646,102 @@
           e.preventDefault();
           closeAllTopbarDropdowns();
           if (state.currentUser) {
-            switchScreen('profile');
+            openUserProfilePage(state.currentUser.id);
           }
         }
       });
     });
     document.getElementById('profile-back-home-btn')?.addEventListener('click', () => {
+      const ret = state.profileReturnScreen;
+      state.profileReturnScreen = null;
+      if (ret && ret !== 'profile' && isScreenPermittedForCurrentUser(ret)) {
+        switchScreen(ret);
+        return;
+      }
       const home = getDefaultPermittedScreenForCurrentUser();
       switchScreen(home === 'profile' ? 'overview' : home);
     });
+    document.getElementById('profile-switch-self-btn')?.addEventListener('click', () => {
+      if (state.currentUser) openUserProfilePage(state.currentUser.id);
+    });
+    document.getElementById('profile-print-badge-btn')?.addEventListener('click', () => {
+      const { target } = resolveProfileTargetUser();
+      if (target) printStaffIdBadgeCard(target);
+    });
     document.getElementById('profile-open-leaves-btn')?.addEventListener('click', () => {
       switchScreen('leave-requests');
+    });
+
+    // Unified Profile Page: Copy badge code pill & Admin badge/staff actions
+    document.getElementById('profile-credentials-body')?.addEventListener('click', async (ev) => {
+      const copyBtn = ev.target.closest('.js-profile-copy-badge-code');
+      if (!copyBtn) return;
+      const code = (copyBtn.getAttribute('data-badge-code') || '').trim();
+      if (!code || code === '—') return;
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast(`Copied badge code: ${code}`);
+      } catch (_) {
+        showToast(`Badge code: ${code}`);
+      }
+    });
+    document.getElementById('profile-admin-edit-btn')?.addEventListener('click', () => {
+      const { target } = resolveProfileTargetUser();
+      if (target?.id) openUserModal(Number(target.id));
+    });
+    document.getElementById('profile-admin-autogen-badge-btn')?.addEventListener('click', () => {
+      const { target } = resolveProfileTargetUser();
+      if (target?.id) regenerateSingleUserBadge(Number(target.id), '');
+    });
+    document.getElementById('profile-admin-custom-badge-toggle-btn')?.addEventListener('click', () => {
+      const box = document.getElementById('profile-inline-badge-edit');
+      const inp = document.getElementById('profile-custom-badge-input');
+      const { target } = resolveProfileTargetUser();
+      if (!box) return;
+      const isShowing = box.style.display === 'flex';
+      box.style.display = isShowing ? 'none' : 'flex';
+      if (!isShowing && inp) {
+        inp.value = String(target?.badge_code || '').trim();
+        inp.focus();
+        inp.select();
+      }
+    });
+    document.getElementById('profile-cancel-custom-badge-btn')?.addEventListener('click', () => {
+      const box = document.getElementById('profile-inline-badge-edit');
+      if (box) box.style.display = 'none';
+    });
+    document.getElementById('profile-save-custom-badge-btn')?.addEventListener('click', () => {
+      const { target } = resolveProfileTargetUser();
+      const val = (document.getElementById('profile-custom-badge-input')?.value || '').trim().toUpperCase();
+      if (!val) {
+        showToast('Enter a badge code (e.g. REAV-01) or click Assign Dept Badge.', 'error');
+        return;
+      }
+      if (target?.id) regenerateSingleUserBadge(Number(target.id), val);
+    });
+    document.getElementById('profile-admin-unbind-btn')?.addEventListener('click', async () => {
+      const { target } = resolveProfileTargetUser();
+      const uid = Number(target?.id || 0);
+      if (!uid) return;
+      if (!confirm(`Reset trusted phone/device binding for ${target?.full_name || 'this user'}?`)) return;
+      try {
+        const res = await fetch('api.php?action=reset_user_trusted_device', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset_user_trusted_device', user_id: uid }),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          showToast(data.message || 'Device binding reset.');
+          await fetchBootstrap(false);
+          renderMyProfileScreen();
+          renderCrewDigitalPassCard();
+        } else {
+          showToast(data?.error || 'Could not unbind device.', 'error');
+        }
+      } catch (_) {
+        showToast('Network error resetting device binding.', 'error');
+      }
     });
 
     const menuSwitch = document.getElementById('topbar-menu-switch-user');
@@ -34379,6 +34747,10 @@
             document.getElementById('user-crud-modal')?.classList.remove('open');
             await fetchBootstrap(false);
             renderUsersScreen();
+            if (state.activeScreen === 'profile') {
+              renderMyProfileScreen();
+              renderCrewDigitalPassCard();
+            }
           } else {
             showToast(data.error || 'Failed to save personnel record');
           }

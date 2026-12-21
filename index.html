@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v107" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v109" />
 </head>
 
 <body>
@@ -130,14 +130,14 @@
           ↗</a>
       </div>
 
-      <!-- Account Footer -->
-      <div class="account-footer" id="account-footer-btn" data-node-id="2:3322" title="Active Signed-In Account">
+      <!-- Account Footer (Opens My Profile & Digital ID Badge for all roles) -->
+      <div class="account-footer" id="account-footer-btn" data-node-id="2:3322" role="button" tabindex="0" title="Open My Profile &amp; Digital ID Badge">
         <div class="avatar-circle avatar-jl" id="account-footer-avatar" data-node-id="2:3323">--</div>
         <div class="account-details" data-node-id="2:3325">
           <span class="account-name" id="account-footer-name" data-node-id="2:3326">Loading...</span>
           <span class="account-role" id="account-footer-role" data-node-id="2:3327">Active Session</span>
         </div>
-        <img src="assets/chevrons-up-down.svg" alt="" class="svg-icon" />
+        <img src="assets/chevron-right.svg" alt="" class="svg-icon" />
       </div>
     </aside>
 
@@ -5590,20 +5590,32 @@
       </main>
 
       <!-- ================================================================== -->
-      <!-- SCREEN 17: MY PROFILE & DIGITAL ID BADGE (ALL ROLES)               -->
+      <!-- SCREEN 17: UNIFIED USER PROFILE & DIGITAL ID BADGE (ALL USERS)     -->
       <!-- ================================================================== -->
       <main class="screen-view" id="screen-profile">
         <div class="overview-top-block">
           <div class="page-intro">
             <div class="page-intro-heading">
-              <h1 class="page-title">My Profile &amp; Digital ID Badge</h1>
-              <p class="page-subtitle">
+              <h1 class="page-title" id="profile-page-title">My Profile &amp; Digital ID Badge</h1>
+              <p class="page-subtitle" id="profile-page-subtitle">
                 Your personal anti-shadowing 30-second QR pass, security clearance tier, badge credentials, and today's gate status.
               </p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" id="profile-page-actions">
               <button type="button" class="btn btn-secondary-38" id="profile-back-home-btn">
-                <span>← Back</span>
+                <span id="profile-back-btn-label">← Back</span>
+              </button>
+              <button type="button" class="btn btn-secondary-38" id="profile-switch-self-btn" style="display: none;">
+                <img src="assets/id-card.svg" alt="" class="svg-icon" />
+                <span>My Profile</span>
+              </button>
+              <button type="button" class="btn btn-secondary-38" id="profile-print-badge-btn">
+                <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                  <rect x="6" y="14" width="12" height="8"></rect>
+                </svg>
+                <span>Print ID Badge</span>
               </button>
               <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="profile-open-leaves-btn">
                 <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
@@ -5613,7 +5625,7 @@
           </div>
         </div>
 
-        <!-- Authoritative Live Personal Digital ID Badge & 30s Rotating QR Pass -->
+        <!-- Unified Digital ID Badge Hero Card (Live 30s Rotating QR for Self · Official Staff Badge QR for Others) -->
         <section class="crew-digital-pass-card" id="profile-digital-pass-card" style="display: none;"></section>
 
         <!-- Two-Column Profile Details & Live Gate Status Grid -->
@@ -5625,10 +5637,26 @@
                   <h2 class="directory-title-18" style="margin: 0;">Account &amp; Badge Credentials</h2>
                   <span class="status-badge status-badge-green-sm" id="profile-account-status-badge">Active</span>
                 </div>
-                <p class="directory-desc">Official identity, clearance tier, and physical/digital RFID badge assignment.</p>
+                <p class="directory-desc" id="profile-credentials-desc">Official identity, clearance tier, and physical/digital RFID badge assignment.</p>
               </div>
             </div>
             <div id="profile-credentials-body" class="profile-card-body"></div>
+
+            <!-- Manager / Admin Badge & Staff Controls (shown only when permitted) -->
+            <div class="profile-admin-actions-wrap" id="profile-admin-actions-bar" style="display: none;">
+              <div class="profile-admin-actions-row">
+                <button type="button" class="btn btn-secondary-32" id="profile-admin-edit-btn">Edit Staff</button>
+                <button type="button" class="btn btn-secondary-32" id="profile-admin-autogen-badge-btn">Assign Dept Badge</button>
+                <button type="button" class="btn btn-secondary-32" id="profile-admin-custom-badge-toggle-btn">Custom Badge</button>
+                <button type="button" class="btn btn-secondary-32 profile-btn-danger-soft" id="profile-admin-unbind-btn" style="display: none;">Reset Device Lock</button>
+              </div>
+              <div class="profile-inline-badge-edit" id="profile-inline-badge-edit" style="display: none;">
+                <input type="text" id="profile-custom-badge-input" class="form-input" placeholder="e.g. REAV-01" maxlength="40" autocomplete="off" />
+                <button type="button" class="btn btn-primary-32 lr-btn-emerald" id="profile-save-custom-badge-btn">Save</button>
+                <button type="button" class="btn btn-secondary-32" id="profile-cancel-custom-badge-btn">Cancel</button>
+              </div>
+              <div class="profile-admin-prefix-hint" id="profile-dept-prefix-hint"></div>
+            </div>
           </section>
 
           <section class="directory-card profile-info-card" id="profile-activity-card">
@@ -5638,7 +5666,7 @@
                   <h2 class="directory-title-18" style="margin: 0;">Today's Gate Status &amp; Recent Scans</h2>
                   <span class="status-badge status-badge-neutral-sm" id="profile-gate-state-badge">Standby</span>
                 </div>
-                <p class="directory-desc">Live checkpoint presence, trusted phone binding, and your latest gate scans.</p>
+                <p class="directory-desc" id="profile-activity-desc">Live checkpoint presence, trusted phone binding, and latest gate scans.</p>
               </div>
             </div>
             <div id="profile-activity-body" class="profile-card-body"></div>
@@ -9349,7 +9377,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v107"></script>
+  <script src="app.js?v=20261221_v109"></script>
 </body>
 
 </html>
