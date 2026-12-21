@@ -1044,7 +1044,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v37') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v38') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1528,7 +1528,27 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_stock_ctrl_dashboard_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261221_v37') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v37'")->execute();
+        // One-time migration: grant HR (hr) CTO-style company-wide monitoring navigation (Dashboard + Events & Dispatch)
+        $migHrNav = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_hr_monitor_v1' LIMIT 1");
+        $migHrNav->execute();
+        if ($forceReset || !$migHrNav->fetchColumn()) {
+            $selHrNav = $pdo->prepare("SELECT `allowed_roles` FROM `navigation_items` WHERE `nav_key` = ? LIMIT 1");
+            $updHrNav = $pdo->prepare("UPDATE `navigation_items` SET `allowed_roles` = ? WHERE `nav_key` = ?");
+            foreach (['overview', 'dispatch_flow'] as $hrNavKey) {
+                $selHrNav->execute([$hrNavKey]);
+                $curHrRoles = trim((string) ($selHrNav->fetchColumn() ?: ''));
+                if ($curHrRoles !== '' && strtolower($curHrRoles) !== 'all') {
+                    $toks = array_values(array_filter(array_map('trim', explode(',', $curHrRoles))));
+                    if (!in_array('hr', array_map('strtolower', $toks), true)) {
+                        $toks[] = 'hr';
+                        $updHrNav->execute([implode(',', $toks), $hrNavKey]);
+                    }
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_hr_monitor_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261221_v38') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v38'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2192,7 +2212,7 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_schema_ver' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v33') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v34') {
                     $owVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -2407,7 +2427,50 @@ function ensureOverviewWidgetsTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_stock_ctrl_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261221_v33') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v33'")->execute();
+        // One-time migration: grant HR (hr) CTO-equivalent company-wide Dashboard monitoring widgets
+        $migOwHrV1 = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'overview_widgets_migrated_hr_monitor_v1' LIMIT 1");
+        $migOwHrV1->execute();
+        if ($forceReset || !$migOwHrV1->fetchColumn()) {
+            $hrWidgetKeys = [
+                'overview_page_intro',
+                'overview_checkpoint_bar',
+                'overview_cp_type_toggle',
+                'overview_cp_select',
+                'overview_cp_meta',
+                'overview_metrics_grid',
+                'overview_kpi_badges',
+                'overview_kpi_onsite',
+                'overview_kpi_checkins',
+                'overview_kpi_exceptions',
+                'overview_dispatch_requests',
+                'overview_timeline_card',
+                'overview_timeline_filters',
+                'overview_shift_report_toolbar',
+                'overview_timeline_export_csv',
+                'overview_timeline_print_pdf',
+                'overview_timeline_pagination',
+                'overview_allocation_card',
+                'overview_allocation_switcher',
+                'overview_traffic_chart_view',
+                'overview_cos_view',
+            ];
+            $selOwHr = $pdo->prepare("SELECT `allowed_roles` FROM `overview_widget_controls` WHERE `widget_key` = ? LIMIT 1");
+            $updOwHr = $pdo->prepare("UPDATE `overview_widget_controls` SET `allowed_roles` = ? WHERE `widget_key` = ?");
+            foreach ($hrWidgetKeys as $wk) {
+                $selOwHr->execute([$wk]);
+                $curRolesStr = trim((string) ($selOwHr->fetchColumn() ?: ''));
+                if ($curRolesStr !== '' && strtolower($curRolesStr) !== 'all') {
+                    $toks = array_values(array_filter(array_map('trim', explode(',', $curRolesStr))));
+                    if (!in_array('hr', array_map('strtolower', $toks), true)) {
+                        $toks[] = 'hr';
+                        $updOwHr->execute([implode(',', $toks), $wk]);
+                    }
+                }
+            }
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_migrated_hr_monitor_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('overview_widgets_schema_ver', '20261221_v34') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v34'")->execute();
         $owVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2958,14 +3021,14 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
         case 'get_whatsapp_dispatch_links':
         case 'event_wrapup_report':
         case 'all_events_wrapup_report':
-            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager'], true)) {
-                return ['ok' => false, 'error' => 'Permission denied: This event report or dispatch action requires Command, Technical Lead, Security Manager, or Administrator privileges.'];
+            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'hr', 'hr_manager', 'human_resources'], true)) {
+                return ['ok' => false, 'error' => 'Permission denied: This event report or dispatch action requires Command, Technical Lead, Security Manager, HR, or Administrator privileges.'];
             }
             break;
 
         case 'dashboard_reports':
         case 'workforce_analytics_summary':
-            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller', 'hr'], true)) {
+            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller', 'hr', 'hr_manager', 'human_resources'], true)) {
                 return ['ok' => false, 'error' => 'Permission denied: Viewing Event, Gate & Workforce Analytics Reports requires Command, Tech Lead, Security Manager, HR, Stock/Gate Supervisor, or Administrator privileges.'];
             }
             break;
@@ -10900,7 +10963,20 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             exit;
         }
 
-        $pdo->prepare("DELETE FROM `departments` WHERE `id` = ?")->execute([$id]);
+        // Mark initial seeding complete so deleted default departments are never re-inserted
+        try {
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('departments_seeded_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        } catch (Throwable $e) {}
+
+        $delStmt = $pdo->prepare("DELETE FROM `departments` WHERE `id` = ?");
+        $delStmt->execute([$id]);
+        if ($delStmt->rowCount() <= 0) {
+            echo json_encode([
+                'ok' => false,
+                'error' => "Failed to delete department '{$deptName}'. Please refresh and try again.",
+            ]);
+            exit;
+        }
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
         echo json_encode([
             'ok' => true,
@@ -11916,8 +11992,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $lookup = loadCheckpointsLookup($pdo);
 
         $isSupervisorOrGate = in_array($callerRole, [
-            'admin', 'manager', 'administrator', 'cto', 'executive', 'director', 'project_manager', 'event_coordinator',
-            'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller',
+            'admin', 'manager', 'administrator', 'cto', 'executive', 'director', 'hr', 'hr_manager', 'human_resources',
+            'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller',
         ], true);
         $wantsMyOnly = ($myOnlyParam === '1' || $myOnlyParam === 'true');
         if ($wantsMyOnly && !$caller) {

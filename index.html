@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v105" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v107" />
 </head>
 
 <body>
@@ -302,7 +302,7 @@
               title="User Account &amp; Access" style="cursor: pointer;">--</div>
             <div class="topbar-dropdown user-dropdown" id="topbar-user-dropdown" style="display: none;">
               <div class="user-dropdown-header">
-                <div class="user-dropdown-profile-row">
+                <div class="user-dropdown-profile-row js-open-my-profile-screen" role="button" tabindex="0" title="Open My Profile &amp; Digital ID Badge">
                   <div class="user-menu-avatar-wrap">
                     <div class="avatar-circle avatar-jl" id="user-menu-avatar">--</div>
                     <span class="user-menu-online-dot" aria-hidden="true"></span>
@@ -340,7 +340,7 @@
                   <span class="user-menu-icon-tile tone-mint" aria-hidden="true">
                     <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                   </span>
-                  <span class="item-title">My Digital ID Badge</span>
+                  <span class="item-title">My Profile &amp; ID Badge</span>
                 </button>
 
                 <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-user-settings">
@@ -1627,7 +1627,7 @@
           <!-- Page Introduction -->
           <div class="page-intro" data-node-id="2:8556">
             <div class="page-intro-heading" data-node-id="2:8557">
-              <h1 class="page-title" data-node-id="2:8558">Staff ID Badges</h1>
+              <h1 class="page-title" data-node-id="2:8558">Gate Roster &amp; Timeline</h1>
               <p class="page-subtitle" data-node-id="2:8559">
                 Dynamic Access Matrix verification and paired Check-In (In) &amp; Check-Out (Out) gate attendance
                 timestamps.
@@ -1697,9 +1697,6 @@
         <section class="as-banner-card" id="my-rollcall-alert-card" style="display: none;"></section>
         <section class="directory-card" id="my-assignments-inbox-card"
           style="display: none; padding: 16px 20px; margin-bottom: 14px;"></section>
-
-        <!-- Dedicated Field Crew Digital ID Badge Pass -->
-        <section class="crew-digital-pass-card" id="crew-digital-pass-card" style="display: none;"></section>
 
         <!-- Split Row: Crew Roster & Paired Gate Controls Table (Left) + User Activity Timeline Widget (Right) Side-by-Side -->
         <div class="split-row attendees-kiosk-split-row">
@@ -1885,12 +1882,6 @@
                 checkpoint verification.
               </p>
             </div>
-            <div class="page-actions" id="terminals-page-actions">
-              <button type="button" class="btn btn-secondary-38" data-action="go-attendees">
-                <img src="assets/nav-attendees-inactive.svg" alt="" class="svg-icon" />
-                <span>View ID Badges &amp; Crew Roster</span>
-              </button>
-            </div>
           </div>
 
           <!-- Stock Controller Assigned Scope Banner -->
@@ -1920,8 +1911,8 @@
               </button>
               <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
                 data-terminals-tab="mypass" id="terminals-tab-mypass">
-                <img src="assets/nav-attendees-inactive.svg" alt="" class="svg-icon" />
-                <span>My Pass &amp; Deployments</span>
+                <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" />
+                <span>My Deployments &amp; Logs</span>
                 <span class="hub-subnav-badge" id="terminals-tab-badge-asg">0</span>
               </button>
             </div>
@@ -2174,11 +2165,8 @@
         </section>
         </div>
 
-        <!-- FOCUS TAB 2: MY PASS & DEPLOYMENTS -->
+        <!-- FOCUS TAB 2: MY DEPLOYMENTS & LOGS -->
         <div class="terminals-tab-panel" id="terminals-panel-mypass" data-terminals-panel="mypass" role="tabpanel">
-          <!-- Prominent 30s Digital Crew Pass QR Card -->
-          <section class="crew-digital-pass-card" id="pane-kiosk-tech-pass-card" style="display: none; margin-bottom: 0;"></section>
-
           <!-- Event Dispatch Assignments Inbox -->
           <div class="kiosk-assignments-inbox-card" id="pane-kiosk-assignments-card" style="display: none;"></div>
 
@@ -3544,94 +3532,97 @@
         <!-- Self Roll-Call Alert + Random Roll-Call Check-In / Check-Out Engine -->
         <section class="as-banner-card" id="page-rc-my-alert-card" style="display: none;"></section>
 
-        <section class="directory-card" id="random-rollcall-card" style="padding: 18px 20px; margin-bottom: 16px;">
-          <div
-            style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-            <div>
-              <h2 class="directory-title-18" style="margin:0;">Random Premise Roll-Call Verification</h2>
-              <p class="directory-desc" style="margin-top:2px;">
-                Sample checked-in staff weighted by time since last verification. Missed checks past deadline auto
-                check-out (or flag unaccounted) to prevent buddy punching.
-              </p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="rc-controls-bar">
-              <select id="rc-scope-select" class="form-input" style="height:34px;font-size:12px;min-width:170px;">
-                <option value="all|all">All Checkpoints</option>
-              </select>
-              <select id="rc-mode-select" class="form-input" style="height:34px;font-size:12px;">
-                <option value="random_count">Random Count</option>
-                <option value="random_percent">Random %</option>
-              </select>
-              <input type="number" id="rc-sample-value" class="form-input" min="1" max="100" value="5"
-                style="width:74px;height:34px;font-size:12px;" title="Staff count or % to sample" />
-              <select id="rc-deadline-mins" class="form-input" style="height:34px;font-size:12px;">
-                <option value="5">5 min window</option>
-                <option value="10" selected>10 min window</option>
-                <option value="15">15 min window</option>
-                <option value="30">30 min window</option>
-              </select>
-              <label
-                style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-secondary);cursor:pointer;">
-                <input type="checkbox" id="rc-auto-checkout-chk" checked />
-                <span>Auto Check-Out Misses</span>
-              </label>
-              <button type="button" class="btn btn-primary-32" id="rc-trigger-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Trigger Random Roll-Call</span></button>
-            </div>
-          </div>
-          <div id="random-rollcall-sessions-wrap" style="display:flex;flex-direction:column;gap:10px;"></div>
-        </section>
-
-        <section class="directory-card">
-          <div class="directory-header">
-            <div class="directory-heading">
-              <div class="directory-title-row">
-                <h2 class="directory-title-18">Live On-Site Crew Muster List</h2>
-                <span class="status-badge status-badge-green-sm"><span class="js-stat-onsite">0</span> On-Site
-                  Now</span>
+        <!-- Side-by-side Row: Random Premise Roll-Call + Live On-Site Crew Muster List -->
+        <div class="rollcall-split-row" id="rollcall-split-row">
+          <section class="directory-card" id="random-rollcall-card" style="padding: 18px 20px;">
+            <div
+              style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <h2 class="directory-title-18" style="margin:0;">Random Premise Roll-Call Verification</h2>
+                <p class="directory-desc" style="margin-top:2px;">
+                  Sample checked-in staff weighted by time since last verification. Missed checks past deadline auto
+                  check-out (or flag unaccounted) to prevent buddy punching.
+                </p>
               </div>
-              <p class="directory-desc" id="page-rc-desc">View everyone currently checked in on site by role (Stock
-                Managers, Gate Controllers, Tech Leads, Technicians) or checkpoint.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;" id="rc-controls-bar">
+                <select id="rc-scope-select" class="form-input" style="height:34px;font-size:12px;min-width:170px;">
+                  <option value="all|all">All Checkpoints</option>
+                </select>
+                <select id="rc-mode-select" class="form-input" style="height:34px;font-size:12px;">
+                  <option value="random_count">Random Count</option>
+                  <option value="random_percent">Random %</option>
+                </select>
+                <input type="number" id="rc-sample-value" class="form-input" min="1" max="100" value="5"
+                  style="width:74px;height:34px;font-size:12px;" title="Staff count or % to sample" />
+                <select id="rc-deadline-mins" class="form-input" style="height:34px;font-size:12px;">
+                  <option value="5">5 min window</option>
+                  <option value="10" selected>10 min window</option>
+                  <option value="15">15 min window</option>
+                  <option value="30">30 min window</option>
+                </select>
+                <label
+                  style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-secondary);cursor:pointer;">
+                  <input type="checkbox" id="rc-auto-checkout-chk" checked />
+                  <span>Auto Check-Out Misses</span>
+                </label>
+                <button type="button" class="btn btn-primary-32" id="rc-trigger-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Trigger Random Roll-Call</span></button>
+              </div>
             </div>
-          </div>
+            <div id="random-rollcall-sessions-wrap" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </section>
 
-          <div class="status-tabs" id="page-rc-role-pills"
-            style="padding: 0 20px; border-bottom: 1px solid var(--border-color); display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="status-tab active js-rc-role-tab" data-role-cat="all">
-              <span class="status-tab-label">All On-Site</span>
-              <span class="status-tab-count" id="rc-tab-count-all">0</span>
-            </button>
-            <button type="button" class="status-tab js-rc-role-tab" data-role-cat="supervisor">
-              <span class="status-tab-label">Stock Mgr &amp; Supervisors</span>
-              <span class="status-tab-count" id="rc-tab-count-supervisor">0</span>
-            </button>
-            <button type="button" class="status-tab js-rc-role-tab" data-role-cat="controller">
-              <span class="status-tab-label">Gate Controllers</span>
-              <span class="status-tab-count" id="rc-tab-count-controller">0</span>
-            </button>
-            <button type="button" class="status-tab js-rc-role-tab" data-role-cat="technician">
-              <span class="status-tab-label">Technicians</span>
-              <span class="status-tab-count" id="rc-tab-count-technician">0</span>
-            </button>
-            <button type="button" class="status-tab js-rc-role-tab" data-role-cat="crew">
-              <span class="status-tab-label">Other Crew</span>
-              <span class="status-tab-count" id="rc-tab-count-crew">0</span>
-            </button>
-          </div>
+          <section class="directory-card" id="rollcall-muster-card">
+            <div class="directory-header">
+              <div class="directory-heading">
+                <div class="directory-title-row">
+                  <h2 class="directory-title-18">Live On-Site Crew Muster List</h2>
+                  <span class="status-badge status-badge-green-sm"><span class="js-stat-onsite">0</span> On-Site
+                    Now</span>
+                </div>
+                <p class="directory-desc" id="page-rc-desc">View everyone currently checked in on site by role (Stock
+                  Managers, Gate Controllers, Tech Leads, Technicians) or checkpoint.</p>
+              </div>
+            </div>
 
-          <div class="table-tools" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-            <label class="table-search-box" for="page-rc-search-input" style="flex: 1 1 240px;">
-              <img src="assets/search-table.svg" alt="" class="svg-icon" />
-              <input type="text" id="page-rc-search-input" class="table-search-input"
-                placeholder="Search by staff name, badge code, role, department, or checkpoint..." />
-            </label>
-            <select id="page-rc-cp-filter" class="scan-mode-select" style="min-width: 200px;">
-              <option value="all">All Checkpoints</option>
-            </select>
-          </div>
+            <div class="status-tabs" id="page-rc-role-pills"
+              style="padding: 0 20px; border-bottom: 1px solid var(--border-color); display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="status-tab active js-rc-role-tab" data-role-cat="all">
+                <span class="status-tab-label">All On-Site</span>
+                <span class="status-tab-count" id="rc-tab-count-all">0</span>
+              </button>
+              <button type="button" class="status-tab js-rc-role-tab" data-role-cat="supervisor">
+                <span class="status-tab-label">Stock Mgr &amp; Supervisors</span>
+                <span class="status-tab-count" id="rc-tab-count-supervisor">0</span>
+              </button>
+              <button type="button" class="status-tab js-rc-role-tab" data-role-cat="controller">
+                <span class="status-tab-label">Gate Controllers</span>
+                <span class="status-tab-count" id="rc-tab-count-controller">0</span>
+              </button>
+              <button type="button" class="status-tab js-rc-role-tab" data-role-cat="technician">
+                <span class="status-tab-label">Technicians</span>
+                <span class="status-tab-count" id="rc-tab-count-technician">0</span>
+              </button>
+              <button type="button" class="status-tab js-rc-role-tab" data-role-cat="crew">
+                <span class="status-tab-label">Other Crew</span>
+                <span class="status-tab-count" id="rc-tab-count-crew">0</span>
+              </button>
+            </div>
 
-          <div id="page-rollcall-list" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
-          </div>
-        </section>
+            <div class="table-tools" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+              <label class="table-search-box" for="page-rc-search-input" style="flex: 1 1 240px;">
+                <img src="assets/search-table.svg" alt="" class="svg-icon" />
+                <input type="text" id="page-rc-search-input" class="table-search-input"
+                  placeholder="Search by staff name, badge code, role, department, or checkpoint..." />
+              </label>
+              <select id="page-rc-cp-filter" class="scan-mode-select" style="min-width: 200px;">
+                <option value="all">All Checkpoints</option>
+              </select>
+            </div>
+
+            <div id="page-rollcall-list" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+            </div>
+          </section>
+        </div>
       </main>
 
       <!-- ================================================================== -->
@@ -5596,6 +5587,63 @@
 
         <!-- DETAIL VIEW (Rendered dynamically on row click) -->
         <div id="lr-detail-view" style="display: none;"></div>
+      </main>
+
+      <!-- ================================================================== -->
+      <!-- SCREEN 17: MY PROFILE & DIGITAL ID BADGE (ALL ROLES)               -->
+      <!-- ================================================================== -->
+      <main class="screen-view" id="screen-profile">
+        <div class="overview-top-block">
+          <div class="page-intro">
+            <div class="page-intro-heading">
+              <h1 class="page-title">My Profile &amp; Digital ID Badge</h1>
+              <p class="page-subtitle">
+                Your personal anti-shadowing 30-second QR pass, security clearance tier, badge credentials, and today's gate status.
+              </p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary-38" id="profile-back-home-btn">
+                <span>← Back</span>
+              </button>
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="profile-open-leaves-btn">
+                <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
+                <span>Leave Requests</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Authoritative Live Personal Digital ID Badge & 30s Rotating QR Pass -->
+        <section class="crew-digital-pass-card" id="profile-digital-pass-card" style="display: none;"></section>
+
+        <!-- Two-Column Profile Details & Live Gate Status Grid -->
+        <div class="profile-details-grid" id="profile-details-grid">
+          <section class="directory-card profile-info-card" id="profile-credentials-card">
+            <div class="directory-header" style="padding-bottom: 12px;">
+              <div class="directory-heading">
+                <div class="directory-title-row">
+                  <h2 class="directory-title-18" style="margin: 0;">Account &amp; Badge Credentials</h2>
+                  <span class="status-badge status-badge-green-sm" id="profile-account-status-badge">Active</span>
+                </div>
+                <p class="directory-desc">Official identity, clearance tier, and physical/digital RFID badge assignment.</p>
+              </div>
+            </div>
+            <div id="profile-credentials-body" class="profile-card-body"></div>
+          </section>
+
+          <section class="directory-card profile-info-card" id="profile-activity-card">
+            <div class="directory-header" style="padding-bottom: 12px;">
+              <div class="directory-heading">
+                <div class="directory-title-row">
+                  <h2 class="directory-title-18" style="margin: 0;">Today's Gate Status &amp; Recent Scans</h2>
+                  <span class="status-badge status-badge-neutral-sm" id="profile-gate-state-badge">Standby</span>
+                </div>
+                <p class="directory-desc">Live checkpoint presence, trusted phone binding, and your latest gate scans.</p>
+              </div>
+            </div>
+            <div id="profile-activity-body" class="profile-card-body"></div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
@@ -9301,7 +9349,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v105"></script>
+  <script src="app.js?v=20261221_v107"></script>
 </body>
 
 </html>

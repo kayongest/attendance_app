@@ -1626,6 +1626,11 @@ if (!function_exists('defaultBadgePrefixForDepartment')) {
 
 function ensureDepartmentsTable(PDO $pdo): void
 {
+    static $verified = [];
+    $key = spl_object_id($pdo);
+    if (!empty($verified[$key])) {
+        return;
+    }
     try {
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS `departments` (
@@ -1648,23 +1653,39 @@ function ensureDepartmentsTable(PDO $pdo): void
             }
         } catch (Throwable $e) {}
 
-        $seedDepts = [
-            ['VID', 'REAV', 'Video', 'LED walls, SDI/fiber switching, cameras, and projection technicians.'],
-            ['SND', 'REAV', 'Sound', 'FOH audio arrays, monitor consoles, wireless RF, and sound engineering.'],
-            ['LGT', 'REAV', 'Lighting', 'DMX universes, moving fixtures, dimmers, and stage lighting control.'],
-            ['ELC', 'REAV', 'Electrical', 'Three-phase power distribution, generators, UPS, and stage power safety.'],
-            ['RIG', 'REAV', 'Rigging', 'Truss motors, overhead rigging, bridle loads, and fall-arrest safety.'],
-            ['INT', 'REAV', 'Interpretation', 'Simultaneous interpretation booths, Bosch/IR receivers, and language channels.'],
-            ['SUP', 'RESUP', 'Support Staff', 'Stagehands, loaders, runners, and general event operations crew.'],
-            ['OPS', 'REPDCT', 'Operations', 'Project Managers, Event Coordinators, and Technical Leads.'],
-            ['WHS', 'REWH', 'Warehouse', 'Facility gate controllers, staging vaults, and logistics dispatch.'],
-            ['SEC', 'RESEC', 'Security', 'Perimeter control, badge verification, and venue access enforcement.'],
-            ['EXC', 'REMGT', 'Executive', 'Directors and executive all-access oversight.'],
-            ['LOG', 'RELOG', 'Logistics', 'Fleet drivers and cross-site crew transport coordination.'],
-        ];
-        $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `badge_prefix`, `name`, `description`, `is_active`) VALUES (?, ?, ?, ?, 1)");
-        foreach ($seedDepts as $d) {
-            $ins->execute($d);
+        // Seed default departments ONLY ONCE on a brand-new empty table so deleted departments stay deleted
+        $seededFlag = '';
+        try {
+            $sChk = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'departments_seeded_v1' LIMIT 1");
+            $sChk->execute();
+            $seededFlag = (string) ($sChk->fetchColumn() ?: '');
+        } catch (Throwable $e) {}
+
+        if ($seededFlag !== '1') {
+            $existingCount = (int) $pdo->query("SELECT COUNT(*) FROM `departments`")->fetchColumn();
+            if ($existingCount === 0) {
+                $seedDepts = [
+                    ['VID', 'REAV', 'Video', 'LED walls, SDI/fiber switching, cameras, and projection technicians.'],
+                    ['SND', 'REAV', 'Sound', 'FOH audio arrays, monitor consoles, wireless RF, and sound engineering.'],
+                    ['LGT', 'REAV', 'Lighting', 'DMX universes, moving fixtures, dimmers, and stage lighting control.'],
+                    ['ELC', 'REAV', 'Electrical', 'Three-phase power distribution, generators, UPS, and stage power safety.'],
+                    ['RIG', 'REAV', 'Rigging', 'Truss motors, overhead rigging, bridle loads, and fall-arrest safety.'],
+                    ['INT', 'REAV', 'Interpretation', 'Simultaneous interpretation booths, Bosch/IR receivers, and language channels.'],
+                    ['SUP', 'RESUP', 'Support Staff', 'Stagehands, loaders, runners, and general event operations crew.'],
+                    ['OPS', 'REPDCT', 'Operations', 'Project Managers, Event Coordinators, and Technical Leads.'],
+                    ['WHS', 'REWH', 'Warehouse', 'Facility gate controllers, staging vaults, and logistics dispatch.'],
+                    ['SEC', 'RESEC', 'Security', 'Perimeter control, badge verification, and venue access enforcement.'],
+                    ['EXC', 'REMGT', 'Executive', 'Directors and executive all-access oversight.'],
+                    ['LOG', 'RELOG', 'Logistics', 'Fleet drivers and cross-site crew transport coordination.'],
+                ];
+                $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `badge_prefix`, `name`, `description`, `is_active`) VALUES (?, ?, ?, ?, 1)");
+                foreach ($seedDepts as $d) {
+                    $ins->execute($d);
+                }
+            }
+            try {
+                $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('departments_seeded_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+            } catch (Throwable $e) {}
         }
 
         // Backfill default badge_prefix ONLY for departments that do not have one yet
@@ -1678,6 +1699,7 @@ function ensureDepartmentsTable(PDO $pdo): void
                 }
             }
         } catch (Throwable $e) {}
+        $verified[$key] = true;
     } catch (Throwable $e) {}
 }
 

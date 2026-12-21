@@ -2208,7 +2208,7 @@
           tabsHtml += buildBtn('users', usersTabLbl);
           tabCount++;
         }
-        if (canAttendees) { tabsHtml += buildBtn('attendees', 'Staff ID Badges'); tabCount++; }
+        if (canUsers && canAttendees) { tabsHtml += buildBtn('attendees', 'Gate Roster & Timeline'); tabCount++; }
       }
 
       if (tabCount <= 1) {
@@ -2256,6 +2256,8 @@
       'stock_manager',
       'stock_controller',
       'hr',
+      'hr_manager',
+      'human_resources',
     ].includes(r);
   }
 
@@ -2287,7 +2289,8 @@
     }
     if (tabKey === 'productionCrew_Roaster') {
       if ((typeof isCurrentUserTechLeadOnly === 'function' && isCurrentUserTechLeadOnly())
-        || (typeof isCurrentUserExecutiveViewer === 'function' && isCurrentUserExecutiveViewer())) return false;
+        || (typeof isCurrentUserExecutiveViewer === 'function' && isCurrentUserExecutiveViewer())
+        || (typeof isCurrentUserHr === 'function' && isCurrentUserHr())) return false;
       const sec = document.getElementById('overview-section-roster');
       return Boolean(sec && sec.getAttribute('data-widget-hidden') !== 'true');
     }
@@ -3495,9 +3498,9 @@
       }
     }
 
-    // Crew & Badges hub: roles without Users & Roles access land seamlessly on Staff ID Badges
-    if (screenKey === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees')) {
-      screenKey = 'attendees';
+    // Route legacy 'users' clicks for non-manager roles safely to fallback screen
+    if (screenKey === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users')) {
+      screenKey = getDefaultPermittedScreenForCurrentUser();
     }
 
     if (screenKey === 'analytics' || screenKey === 'access-matrix') {
@@ -3584,6 +3587,7 @@
       'dispatch-flow': document.getElementById('screen-dispatch-flow'),
       'wrapup-reports': document.getElementById('screen-wrapup-reports'),
       'leave-requests': document.getElementById('screen-leave-requests'),
+      profile: document.getElementById('screen-profile'),
       users: document.getElementById('screen-users'),
       attendees: document.getElementById('screen-attendees'),
       terminals: document.getElementById('screen-terminals'),
@@ -3655,8 +3659,9 @@
       'dispatch-flow': 'Dispatch Flow',
       'wrapup-reports': 'Wrap-Up & Timesheet Reports',
       'leave-requests': 'Leave Requests',
+      profile: 'My Profile & Digital ID Badge',
       users: 'Staff, Technicians & Role Management',
-      attendees: isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges',
+      attendees: 'Gate Roster & Timeline',
       terminals: isCurrentUserTechnician() ? 'My Workspace' : 'Terminals (#pane-kiosk)',
       'shift-relief': 'Shift Relief & Swaps',
       calltime: 'Set Call Time',
@@ -3690,6 +3695,10 @@
     }
     if (resolvedKey === 'leave-requests') {
       loadLeaveRequests();
+    }
+    if (resolvedKey === 'profile') {
+      renderMyProfileScreen();
+      renderCrewDigitalPassCard();
     }
     if (resolvedKey === 'standalone-portals' && typeof loadOnsiteShareIntoPortalsPage === 'function') {
       loadOnsiteShareIntoPortalsPage();
@@ -4212,7 +4221,7 @@
     const hasOwConfig = owItems.some((it) => String(it.widget_key) === 'overview_dispatch_requests');
     const permitted = hasOwConfig
       ? isOverviewWidgetPermitted('overview_dispatch_requests')
-      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand() || isCurrentUserExecutiveViewer());
+      : (isCurrentUserSecurityManagerOnly() || isCurrentUserTechLeadOnly() || isCurrentUserEventCommand() || isCurrentUserExecutiveViewer() || isCurrentUserHr());
     if (!permitted) {
       if (isCurrentUserStockManagerOnly()) {
         const whList = state.checkpoints?.stock_warehouses || [];
@@ -4270,7 +4279,7 @@
     const isSecMgrOnly = isCurrentUserSecurityManagerOnly();
     const isTechLeadOnly = isCurrentUserTechLeadOnly();
     const isPmCommand = !isCurrentUserAdmin() && isCurrentUserEventCommand();
-    const isExecViewer = isCurrentUserExecutiveViewer();
+    const isExecViewer = isCurrentUserExecutiveViewer() || isCurrentUserHr();
     const canOpenDispatch = isScreenPermittedForCurrentUser('dispatch-flow');
     const canCreateEvent = isScreenPermittedForCurrentUser('create-event');
     const visibleEvents = getVisibleEventsList();
@@ -6691,6 +6700,12 @@
     return role === 'cto' || role === 'executive' || role === 'director';
   }
 
+  function isCurrentUserHr() {
+    if (!state.currentUser || isCurrentUserAdmin()) return false;
+    const role = (state.currentUser.role || '').toLowerCase();
+    return role === 'hr' || role === 'hr_manager' || role === 'human_resources';
+  }
+
   function isCurrentUserEventCommand() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
@@ -6822,16 +6837,16 @@
   function isCurrentUserTechnician() {
     if (!state.currentUser) return false;
     const role = (state.currentUser.role || '').toLowerCase();
-    return role === 'technician' || (!isCurrentUserAdmin() && !isCurrentUserExecutiveViewer() && !isCurrentUserEventCommand() && !isCurrentUserTechLead() && !isCurrentUserSecurityManager() && !isCurrentUserStockManager() && !isCurrentUserStockController());
+    return role === 'technician' || (!isCurrentUserAdmin() && !isCurrentUserExecutiveViewer() && !isCurrentUserHr() && !isCurrentUserEventCommand() && !isCurrentUserTechLead() && !isCurrentUserSecurityManager() && !isCurrentUserStockManager() && !isCurrentUserStockController());
   }
 
   function isScreenPermittedForCurrentUser(screenKey) {
     if (isCurrentUserAdmin()) return true;
     const normalizedKey = (screenKey === 'stock-manager' || screenKey === 'venue-security') ? 'events' : screenKey;
-    if (isCurrentUserExecutiveViewer()) {
-      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests'].includes(normalizedKey);
+    if (isCurrentUserExecutiveViewer() || isCurrentUserHr()) {
+      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests', 'profile'].includes(normalizedKey);
     }
-    if (normalizedKey === 'leave-requests') {
+    if (normalizedKey === 'leave-requests' || normalizedKey === 'profile') {
       return true;
     }
     if (normalizedKey === 'analytics' || normalizedKey === 'access-matrix') {
@@ -6858,7 +6873,7 @@
         return isOpsManager || isTech || isSecMgr || isStockMgr;
       }
       if (normalizedKey === 'attendees') {
-        return true;
+        return isOpsManager || isSecMgr || isStockMgr;
       }
       if (normalizedKey === 'events') {
         return isManager || isTech || isSecMgr || isStockMgr || isStockCtrl;
@@ -6918,8 +6933,8 @@
     if (isStockMgr) {
       return ['overview', 'events', 'users', 'attendees', 'terminals', 'shift-relief', 'calltime', 'rollcall', 'standalone-portals'].includes(normalizedKey);
     }
-    // Field Crew / Technicians / Support Staff: strict 2-screen self-service scope (My Workspace + My ID Badge)
-    return ['attendees', 'terminals'].includes(normalizedKey);
+    // Field Crew / Technicians / Support Staff: self-service scope (My Workspace, Leave Requests, My Profile & ID Badge)
+    return ['terminals', 'leave-requests', 'profile'].includes(normalizedKey);
   }
 
   function getDefaultPermittedScreenForCurrentUser() {
@@ -6927,8 +6942,8 @@
       return 'terminals';
     }
     if (isCurrentUserStockController()) {
+      if (isScreenPermittedForCurrentUser('overview')) return 'overview';
       if (isScreenPermittedForCurrentUser('terminals')) return 'terminals';
-      if (isScreenPermittedForCurrentUser('attendees')) return 'attendees';
     }
     if (isScreenPermittedForCurrentUser('overview')) {
       return 'overview';
@@ -7055,7 +7070,7 @@
     const isSecMgr = (rawRole === 'security_manager') && !isAdmin;
     const isStockMgr = (rawRole === 'stock_manager') && !isAdmin;
     const isStockCtrl = (rawRole === 'stock_controller');
-    const isExecViewer = isCurrentUserExecutiveViewer();
+    const isExecViewer = isCurrentUserExecutiveViewer() || isCurrentUserHr();
     const isFieldCrew = !isAdmin && !isExecViewer && !isManager && !isTech && !isSecMgr && !isStockMgr && !isStockCtrl;
     const isTechCrew = isFieldCrew;
 
@@ -7099,7 +7114,7 @@
       setVis(navOverview, isAdmin || isManager || isTech || isSecMgr || isStockMgr);
       setVis(navEvents, isAdmin || isManager || isTech || isSecMgr || isStockMgr || isStockCtrl);
       setVis(navUsers, isAdmin || isManager || isTech);
-      setVis(navAttendees, true);
+      setVis(navAttendees, false);
       setVis(navTerminals, true);
       if (navTerminals) {
         const termLbl = navTerminals.querySelector('.nav-item-label');
@@ -8029,12 +8044,8 @@
 
     if (isTechWorkspace) {
       if (pageTitleEl) pageTitleEl.textContent = 'My Workspace';
-      if (pageSubEl) pageSubEl.textContent = 'Your 30-second QR pass, scheduled event dispatches, roll-call alerts, and personal gate attendance logs.';
-      if (pageActionsEl) {
-        pageActionsEl.style.display = 'flex';
-        const btnSpan = pageActionsEl.querySelector('span');
-        if (btnSpan) btnSpan.textContent = 'My ID Badge';
-      }
+      if (pageSubEl) pageSubEl.textContent = 'Your scheduled event dispatches, roll-call alerts, and personal gate attendance logs. Open your profile menu anytime for your ID Badge & 30s QR Pass.';
+      if (pageActionsEl) pageActionsEl.style.display = 'none';
       if (cpControlsBar) cpControlsBar.style.display = 'none';
       if (heroHeader) heroHeader.style.display = 'none';
       if (heroCard) heroCard.classList.remove('is-terminal-locked');
@@ -8056,11 +8067,7 @@
 
     if (pageTitleEl) pageTitleEl.textContent = 'Terminals';
     if (pageSubEl) pageSubEl.textContent = 'Live Gate Terminal Barcode & Badge Scanner (#pane-kiosk), active shift call-time controls, and checkpoint verification.';
-    if (pageActionsEl) {
-      pageActionsEl.style.display = '';
-      const btnSpan = pageActionsEl.querySelector('span');
-      if (btnSpan) btnSpan.textContent = 'View ID Badges & Crew Roster';
-    }
+    if (pageActionsEl) pageActionsEl.style.display = 'none';
     if (cpControlsBar) cpControlsBar.style.display = '';
     if (heroHeader) heroHeader.style.display = '';
     syncTerminalsFocusTabs();
@@ -8817,31 +8824,137 @@
     `;
   }
 
+  function renderMyProfileScreen() {
+    const credBody = document.getElementById('profile-credentials-body');
+    const actBody = document.getElementById('profile-activity-body');
+    const accBadge = document.getElementById('profile-account-status-badge');
+    const gateBadge = document.getElementById('profile-gate-state-badge');
+    if (!credBody || !actBody || !state.currentUser) return;
+
+    const u = state.currentUser;
+    const meCrew = (state.crew || []).find((c) => Number(c.id) === Number(u.id)) || u;
+    const fullName = meCrew.full_name || u.full_name || u.username || 'User';
+    const initials = meCrew.initials || computeInitials(fullName);
+    const avatarSrc = meCrew.photo_url || meCrew.profile_image_url || u.profile_image_url || '';
+    const avatarHtml = avatarSrc
+      ? `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(fullName)}" onerror="this.remove();" />`
+      : escapeHtml(initials);
+    const roleLabel = meCrew.role_display || u.role_display || u.role || 'Staff';
+    const dept = meCrew.department || u.department || 'Operations';
+    const badgeCode = meCrew.badge_code || u.badge_code || `REW-BADGE-${String(u.id || 0).padStart(4, '0')}`;
+    const staffCode = meCrew.staff_code || u.staff_code || `ABL-${String(u.id || 0).padStart(3, '0')}`;
+    const rfidUid = meCrew.rfid_uid || u.rfid_uid || '—';
+    const clearanceCode = meCrew.clearance_code || u.clearance_code || 'L2';
+    const clearanceTitle = meCrew.clearance_title || meCrew.clearance_level || clearanceCode;
+    const isSusp = meCrew.badge_status === 'suspended' || Number(meCrew.is_active ?? 1) === 0;
+
+    if (accBadge) {
+      accBadge.className = `status-badge ${isSusp ? 'status-badge-red-sm' : 'status-badge-green-sm'}`;
+      accBadge.textContent = isSusp ? 'Suspended' : 'Active';
+    }
+
+    const dailySt = String(meCrew.daily_state || 'ready').toLowerCase();
+    if (gateBadge) {
+      if (dailySt === 'checked_in') {
+        gateBadge.className = 'status-badge status-badge-green-sm';
+        gateBadge.textContent = meCrew.last_checkpoint_name ? `On-Site · ${meCrew.last_checkpoint_name}` : 'Checked In · On-Site';
+      } else if (dailySt === 'checked_out') {
+        gateBadge.className = 'status-badge status-badge-blue-sm';
+        gateBadge.textContent = 'Checked Out';
+      } else {
+        gateBadge.className = 'status-badge status-badge-neutral-sm';
+        gateBadge.textContent = 'Standby';
+      }
+    }
+
+    credBody.innerHTML = `
+      <div class="profile-identity-row">
+        <div class="profile-avatar-lg">${avatarHtml}</div>
+        <div style="min-width:0;">
+          <div class="profile-identity-name">${escapeHtml(fullName)}</div>
+          <div class="profile-identity-sub">@${escapeHtml(meCrew.username || u.username || '—')} · ${escapeHtml(roleLabel)} · ${escapeHtml(dept)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <span class="tier-code-badge tier-code-${escapeHtml(clearanceCode)}">${escapeHtml(clearanceCode)}</span>
+            <span class="status-badge status-badge-purple-sm">${escapeHtml(badgeCode)}</span>
+          </div>
+        </div>
+      </div>
+      <div class="profile-kv-grid">
+        <div class="profile-kv-item"><span>Official Badge Code</span><strong>${escapeHtml(badgeCode)}</strong></div>
+        <div class="profile-kv-item"><span>Staff Code</span><strong>${escapeHtml(staffCode)}</strong></div>
+        <div class="profile-kv-item"><span>RFID Hardware UID</span><strong>${escapeHtml(rfidUid)}</strong></div>
+        <div class="profile-kv-item"><span>Clearance Tier</span><strong>${escapeHtml(clearanceTitle)}</strong></div>
+        <div class="profile-kv-item"><span>Department</span><strong>${escapeHtml(dept)}</strong></div>
+        <div class="profile-kv-item"><span>Email</span><strong>${escapeHtml(meCrew.email || u.email || '—')}</strong></div>
+        <div class="profile-kv-item"><span>Phone</span><strong>${escapeHtml(meCrew.phone || u.phone || '—')}</strong></div>
+        <div class="profile-kv-item"><span>Trusted Device</span><strong>${meCrew.trusted_device_label ? escapeHtml(meCrew.trusted_device_label) : 'Auto-binds on first QR scan'}</strong></div>
+      </div>
+    `;
+
+    const curUid = Number(u.id || 0);
+    const myLogs = (Array.isArray(state.myAttendanceLogs) && state.myAttendanceLogs.length > 0)
+      ? state.myAttendanceLogs.slice(0, 5)
+      : (state.activityTimeline || []).filter((r) => Number(r.user_id || 0) === curUid).slice(0, 5);
+
+    const inTime = meCrew.check_in_full || meCrew.check_in_short || '—';
+    const outTime = meCrew.check_out_full || meCrew.check_out_short || '—';
+    const totpText = state.totpEnabled ? 'Enrolled (Active)' : 'Not Enrolled';
+
+    actBody.innerHTML = `
+      <div class="profile-kv-grid" style="margin-bottom: 14px;">
+        <div class="profile-kv-item"><span>Today's Check-In</span><strong>${escapeHtml(inTime)}</strong></div>
+        <div class="profile-kv-item"><span>Today's Check-Out</span><strong>${escapeHtml(outTime)}</strong></div>
+        <div class="profile-kv-item"><span>Active Checkpoint</span><strong>${escapeHtml(meCrew.last_checkpoint_name || 'No check-in today')}</strong></div>
+        <div class="profile-kv-item"><span>Authenticator (2FA)</span><strong>${escapeHtml(totpText)}</strong></div>
+      </div>
+      <div class="profile-recent-heading">Latest Personal Gate Scans</div>
+      ${myLogs.length === 0
+        ? '<div class="profile-recent-empty">No recent gate check-in or check-out scans recorded yet.</div>'
+        : `<div class="profile-recent-scans-list">
+            ${myLogs.map((lg) => {
+              const act = String(lg.scan_action || '').toLowerCase();
+              const granted = String(lg.access_status || 'granted').toLowerCase() === 'granted';
+              const badgeCls = !granted ? 'status-badge-red-sm' : (act === 'check_out' ? 'status-badge-blue-sm' : 'status-badge-green-sm');
+              const actLbl = !granted ? 'Denied' : (act === 'check_out' ? 'Check-Out' : (act === 'access_verify' ? 'Verified' : 'Check-In'));
+              return `
+                <div class="profile-recent-scan-row">
+                  <div>
+                    <div class="profile-scan-cp">${escapeHtml(lg.checkpoint_name || 'Gate Checkpoint')}</div>
+                    <div class="profile-scan-time">${escapeHtml(lg.formatted_time || lg.scanned_at || '')}</div>
+                  </div>
+                  <span class="status-badge ${badgeCls}">${escapeHtml(actLbl)}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>`}
+    `;
+  }
+
   function renderCrewDigitalPassCard() {
-    const card = document.getElementById('crew-digital-pass-card');
-    const wsCard = document.getElementById('pane-kiosk-tech-pass-card');
+    const profileCard = document.getElementById('profile-digital-pass-card');
     const isTechSelf = isCurrentUserTechnician();
 
-    // Scope #screen-attendees strictly to personal My ID Badge for technicians (privacy + zero clutter)
     const screenAttendees = document.getElementById('screen-attendees');
     if (screenAttendees) {
-      screenAttendees.classList.toggle('is-technician-self-badge', isTechSelf);
+      screenAttendees.classList.remove('is-technician-self-badge');
       const attTitle = screenAttendees.querySelector('.page-title');
       const attSub = screenAttendees.querySelector('.page-subtitle');
       const attBtnSpan = screenAttendees.querySelector('.page-actions button span');
-      if (attTitle) attTitle.textContent = isTechSelf ? 'My ID Badge' : 'Staff ID Badges';
+      if (attTitle) attTitle.textContent = 'Gate Roster & Timeline';
       if (attSub) {
-        attSub.textContent = isTechSelf
-          ? 'Your personal anti-shadowing 30-second QR pass, security clearance tier, and trusted device binding.'
-          : 'Dynamic Access Matrix verification and paired Check-In (In) & Check-Out (Out) gate attendance timestamps.';
+        attSub.textContent = 'Dynamic Access Matrix verification and paired Check-In (In) & Check-Out (Out) gate attendance timestamps.';
       }
-      if (attBtnSpan) attBtnSpan.textContent = isTechSelf ? '← Back to My Workspace' : 'Open Terminals (#pane-kiosk)';
+      if (attBtnSpan) attBtnSpan.textContent = 'Open Terminals (#pane-kiosk)';
     }
 
-    if (!card && !wsCard) return;
+    if (state.activeScreen === 'profile') {
+      renderMyProfileScreen();
+    }
+
+    if (!profileCard) return;
     if (!state.currentUser) {
-      if (card) { card.style.display = 'none'; card.innerHTML = ''; }
-      if (wsCard) { wsCard.style.display = 'none'; wsCard.innerHTML = ''; }
+      profileCard.style.display = 'none';
+      profileCard.innerHTML = '';
       return;
     }
 
@@ -8880,18 +8993,10 @@
       });
     };
 
-    if (card) {
-      card.style.display = 'grid';
-      applyHeroBannerClassesAndVars(card, heroCfg);
-      card.innerHTML = passMarkup;
-      bindPassActions(card);
-    }
-    if (wsCard) {
-      wsCard.style.display = 'grid';
-      applyHeroBannerClassesAndVars(wsCard, heroCfg);
-      wsCard.innerHTML = passMarkup;
-      bindPassActions(wsCard);
-    }
+    profileCard.style.display = 'grid';
+    applyHeroBannerClassesAndVars(profileCard, heroCfg);
+    profileCard.innerHTML = passMarkup;
+    bindPassActions(profileCard);
 
     renderCrewDigitalPassQrOnly();
     fetchLiveDynamicPassQr(false);
@@ -11888,14 +11993,11 @@
     });
     card.querySelectorAll('.js-show-my-pass-qr').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const evId = String(btn.getAttribute('data-event-id') || '');
-        const matched = myAsg.find((item) => String(item.event_id) === evId) || null;
-        openTechnicianPassQrModal(matched);
+        switchScreen('profile');
       });
     });
     card.querySelector('.js-header-show-my-pass-qr')?.addEventListener('click', () => {
-      const firstConfirmed = myAsg.find((item) => String(item.confirmation_status || '').toLowerCase() === 'confirmed') || null;
-      openTechnicianPassQrModal(firstConfirmed);
+      switchScreen('profile');
     });
     card.querySelectorAll('.js-open-assignment-dispatch').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -14536,7 +14638,7 @@
   function isNavItemPermittedForCurrentUser(item) {
     if (!item || Number(item.is_enabled) !== 1) return false;
     const navTarget = String(item.nav_target || '').trim();
-    if (isCurrentUserExecutiveViewer()) {
+    if (isCurrentUserExecutiveViewer() || isCurrentUserHr()) {
       return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests'].includes(navTarget);
     }
     if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
@@ -14625,16 +14727,18 @@
         )
     );
     const isTechWorkspaceNav = isCurrentUserTechnician() && target === 'terminals';
-    const isBadgesOnlyUser = target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users') && isScreenPermittedForCurrentUser('attendees');
+    if (target === 'attendees') {
+      return '';
+    }
+    if (target === 'users' && state.currentUser && !isScreenPermittedForCurrentUser('users')) {
+      return '';
+    }
     const visible = isTechWorkspaceNav ? true : isNavItemPermittedForCurrentUser(item);
     let displayLabel = isTechWorkspaceNav
       ? 'My Workspace'
       : (isCurrentUserStockController() && target === 'terminals'
         ? 'Gate Scanner'
         : (isCurrentUserStockManagerOnly() && target === 'terminals' ? 'Facility Gates' : (item.label || target)));
-    if (isBadgesOnlyUser) {
-      displayLabel = isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges';
-    }
     if (target === 'settings' && displayLabel === 'Settings & Flow') {
       displayLabel = 'Settings';
     }
@@ -14643,7 +14747,7 @@
     const targetAttr = (!isShortcut && !isCustomUrl)
       ? `data-nav-target="${escapeHtml(target)}"`
       : `data-nav-action="${escapeHtml(target)}"`;
-    let badge = isBadgesOnlyUser ? null : getNavBadgeValueAndId(item);
+    let badge = getNavBadgeValueAndId(item);
     if (isTechWorkspaceNav) {
       const pendingAsgCount = (state.myPendingAssignments || []).filter((a) => String(a.confirmation_status || 'pending').toLowerCase() === 'pending').length;
       if (pendingAsgCount > 0) {
@@ -15092,7 +15196,7 @@
     if ((rawRole === 'technical_lead' && roleTokens.includes('tech_lead')) || (rawRole === 'tech_lead' && roleTokens.includes('technical_lead'))) {
       return true;
     }
-    if (isCurrentUserExecutiveViewer() && (roleTokens.includes('cto') || roleTokens.includes('executive') || roleTokens.includes('director'))) {
+    if ((isCurrentUserExecutiveViewer() || isCurrentUserHr()) && (roleTokens.includes('cto') || roleTokens.includes('executive') || roleTokens.includes('director') || roleTokens.includes('hr'))) {
       return true;
     }
     return roleTokens.includes(rawRole);
@@ -19241,7 +19345,8 @@
 
   function getCurrentUserDispatchTrackInfo(ctx) {
     const isAdmin = isCurrentUserAdmin();
-    const isExecViewer = !isAdmin && isCurrentUserExecutiveViewer();
+    const isHrViewer = !isAdmin && isCurrentUserHr();
+    const isExecViewer = !isAdmin && (isCurrentUserExecutiveViewer() || isHrViewer);
     const isEventCommand = !isAdmin && !isExecViewer && isCurrentUserEventCommand();
     const isTechLeadOnly = !isExecViewer && isCurrentUserTechLeadOnly();
     const isSecMgrOnly = !isExecViewer && isCurrentUserSecurityManagerOnly();
@@ -19266,7 +19371,7 @@
       scopeLabel = 'Full 5-Tier Command Pipeline (Administrator)';
     } else if (isExecViewer) {
       visibleTiers = ['tier1_command', 'tier2_tech_lead', 'tier3_technicians', 'tier4_support', 'site_ops'];
-      scopeLabel = 'Executive Read-Only · 5-Tier Pipeline';
+      scopeLabel = isHrViewer ? 'HR Monitoring · 5-Tier Pipeline' : 'Executive Read-Only · 5-Tier Pipeline';
     } else if (isEventCommand) {
       ownedTiers.add('tier1_command');
       visibleTiers = ['tier1_command'];
@@ -25933,7 +26038,10 @@
         if (act === 'go-kiosk') {
           switchScreen('terminals', 'pane-kiosk');
         } else if (act === 'go-attendees') {
-          switchScreen('attendees');
+          if (isScreenPermittedForCurrentUser('attendees')) switchScreen('attendees');
+          else switchScreen('profile');
+        } else if (act === 'go-profile') {
+          switchScreen('profile');
         } else if (act === 'go-events') {
           switchScreen('events');
         } else if (act === 'go-overview') {
@@ -28238,16 +28346,35 @@
     if (menuMyBadge) {
       menuMyBadge.addEventListener('click', () => {
         closeAllTopbarDropdowns();
-        const u = state.currentUser;
-        if (u) {
-          switchScreen('terminals', 'pane-kiosk');
-          state.selectedCrewId = u.id;
-          state.currentVerification = buildClientVerificationFromMember(u);
-          renderVerificationDeck();
-          highlightSelectedCrewRow(u.id);
+        if (state.currentUser) {
+          switchScreen('profile');
         }
       });
     }
+    document.querySelectorAll('.js-open-my-profile-screen').forEach((el) => {
+      el.addEventListener('click', () => {
+        closeAllTopbarDropdowns();
+        if (state.currentUser) {
+          switchScreen('profile');
+        }
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          closeAllTopbarDropdowns();
+          if (state.currentUser) {
+            switchScreen('profile');
+          }
+        }
+      });
+    });
+    document.getElementById('profile-back-home-btn')?.addEventListener('click', () => {
+      const home = getDefaultPermittedScreenForCurrentUser();
+      switchScreen(home === 'profile' ? 'overview' : home);
+    });
+    document.getElementById('profile-open-leaves-btn')?.addEventListener('click', () => {
+      switchScreen('leave-requests');
+    });
 
     const menuSwitch = document.getElementById('topbar-menu-switch-user');
     if (menuSwitch) {
@@ -32342,20 +32469,17 @@
             body: JSON.stringify({ id: did }),
           });
           const data = await res.json();
-          if (data && data.ok) {
+          if (res.ok && data && data.ok) {
             if (Array.isArray(data.departments)) state.departments = data.departments;
             else state.departments = state.departments.filter((x) => Number(x.id) !== did);
             renderDepartmentsScreen();
             populateRoleDropdowns();
-            showToast(data.message || `Department "${name}" deleted successfully.`);
+            showToast(data.message || `Department "${name}" deleted successfully.`, 'success');
           } else {
-            showToast(data.error || 'Failed to delete department.');
+            showToast(data?.error || 'Failed to delete department.', 'error');
           }
         } catch (err) {
-          state.departments = state.departments.filter((x) => Number(x.id) !== did);
-          renderDepartmentsScreen();
-          populateRoleDropdowns();
-          showToast(`Department "${name}" deleted (Offline mode).`);
+          showToast('Network error deleting department. Please check your connection and try again.', 'error');
         }
         return;
       }
