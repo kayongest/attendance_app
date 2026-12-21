@@ -6163,16 +6163,16 @@ try {
             }
         }
 
-        $currentPayload = $isEventGate
-            ? buildFullPayload($pdo, $activeDb, 'event_venue', $evNumId)
-            : buildFullPayload($pdo, $activeDb, 'stock_warehouse', $wid);
-        $activeCp = $currentPayload['activeCheckpoint'];
+        $activeCp = $isEventGate
+            ? loadFastActiveCheckpoint($pdo, 'event_venue', $evNumId)
+            : loadFastActiveCheckpoint($pdo, 'stock_warehouse', $wid);
         $visualConfirmed = !empty($_POST['visual_confirmed']) || !empty($jsonBody['visual_confirmed']);
         $lookupKey = $reqUserId > 0 ? (string) $reqUserId : $scanInput;
+        $fastCrewPool = loadFastCrewPoolForScan($pdo, $lookupKey);
 
         $resolved = resolveScanInputWithAntiShadowing(
             $pdo,
-            $currentPayload['crew'],
+            $fastCrewPool,
             $activeCp,
             $lookupKey,
             $scanMode,
@@ -6186,9 +6186,7 @@ try {
         }
         if (!empty($resolved['hold_preview'])) {
             $preview = $resolved['hold_preview'];
-            $preview['feed'] = $isEventGate
-                ? buildStandaloneEventGateFeedPayload($currentPayload, $evRow)
-                : buildStandaloneGateFeedPayload($currentPayload, $whRow);
+            $preview['fast_scan'] = true;
             echo json_encode($preview);
             exit;
         }
@@ -6204,15 +6202,12 @@ try {
             $scannedBy,
             $effectiveTs,
             $isOfflineSync,
-            ['checkin_method' => $isOfflineSync ? 'offline_operator_visual' : ($resolved['checkin_method'] ?? 'badge_scan')]
+            [
+                'checkin_method' => $isOfflineSync ? 'offline_operator_visual' : ($resolved['checkin_method'] ?? 'badge_scan'),
+                'fast_mode' => true,
+            ]
         );
 
-        if (isset($result['bootstrap']) && is_array($result['bootstrap'])) {
-            $result['feed'] = $isEventGate
-                ? buildStandaloneEventGateFeedPayload($result['bootstrap'], $evRow)
-                : buildStandaloneGateFeedPayload($result['bootstrap'], $whRow);
-            unset($result['bootstrap']);
-        }
         echo json_encode($result);
         exit;
     }
@@ -15014,15 +15009,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             ['dispatch_status' => $newStatus, 'tech_lead_approved' => true]
         );
 
-        echo json_encode(array_merge(
-            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
-            [
-                'ok' => true,
-                'dispatch_status' => $newStatus,
+        echo json_encode([
+            'ok' => true,
+            'fast_dispatch_patch' => true,
+            'event_id' => $realEventId,
+            'dispatch_status' => $newStatus,
+            'tech_lead_approved' => true,
+            'event_patch' => [
+                'tech_lead' => $updTl,
                 'tech_lead_approved' => true,
-                'message' => "Request approved by {$approverName} — Tier 2 · Tech Lead is now unlocked.",
-            ]
-        ));
+                'tech_lead_approved_by' => (int) ($caller['id'] ?? 1),
+                'tech_lead_approved_by_name' => $approverName,
+                'tech_lead_approved_at' => date('Y-m-d H:i:s'),
+                'tech_lead_approval_note' => $noteIn !== '' ? substr($noteIn, 0, 255) : '',
+                'dispatch_status' => $newStatus,
+            ],
+            'message' => "Request approved by {$approverName} — Tier 2 · Tech Lead is now unlocked.",
+        ]);
         exit;
     }
 
@@ -17028,14 +17031,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             ['timer_action' => $timerAction, 'event_timer' => $rosterArr['event_timer'] ?? null]
         );
 
-        echo json_encode(array_merge(
-            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
-            [
-                'ok' => true,
-                'event_timer' => $rosterArr['event_timer'] ?? null,
-                'message' => $toastMsg,
-            ]
-        ));
+        echo json_encode([
+            'ok' => true,
+            'fast_timer' => true,
+            'event_id' => $realEventId,
+            'event_timer' => $rosterArr['event_timer'] ?? null,
+            'message' => $toastMsg,
+        ]);
         exit;
     }
 
@@ -17104,15 +17106,23 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             ['dispatch_status' => $newStatus, 'security_manager_approved' => true]
         );
 
-        echo json_encode(array_merge(
-            buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
-            [
-                'ok' => true,
-                'dispatch_status' => $newStatus,
+        echo json_encode([
+            'ok' => true,
+            'fast_dispatch_patch' => true,
+            'event_id' => $realEventId,
+            'dispatch_status' => $newStatus,
+            'security_manager_approved' => true,
+            'event_patch' => [
+                'security_manager' => $updSm,
                 'security_manager_approved' => true,
-                'message' => "Tier 4 Support request approved by {$approverName} — confirm which Support Staff to deploy.",
-            ]
-        ));
+                'security_manager_approved_by' => (int) ($caller['id'] ?? 1),
+                'security_manager_approved_by_name' => $approverName,
+                'security_manager_approved_at' => date('Y-m-d H:i:s'),
+                'security_manager_approval_note' => $noteIn !== '' ? substr($noteIn, 0, 255) : '',
+                'dispatch_status' => $newStatus,
+            ],
+            'message' => "Tier 4 Support request approved by {$approverName} — confirm which Support Staff to deploy.",
+        ]);
         exit;
     }
 

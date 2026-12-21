@@ -1920,7 +1920,19 @@ if ($lanQrBaseUrl === '') {
           if (data.feed) {
             applyFeedData(data.feed);
           } else {
-            await loadFeed();
+            if (data.badge && data.badge.user_id && Array.isArray(allCrew)) {
+              const hit = allCrew.find((c) => Number(c.id) === Number(data.badge.user_id));
+              if (hit) {
+                if (data.badge.daily_state) hit.daily_state = data.badge.daily_state;
+                if (data.check_in_time !== undefined) hit.check_in_time = data.check_in_time;
+                if (data.check_out_time !== undefined) hit.check_out_time = data.check_out_time;
+                if (data.allowed) {
+                  hit.last_checkpoint_name = data.checkpoint_name || gateMeta.name || hit.last_checkpoint_name;
+                }
+              }
+              renderList();
+            }
+            setTimeout(() => { loadFeed().catch(() => {}); }, 80);
           }
 
           if (fromAutoSearchInput && searchInput) {

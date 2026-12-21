@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v91" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v92" />
 </head>
 
 <body>
@@ -175,8 +175,8 @@
           <div class="topbar-search-wrap">
             <label class="quick-search" for="topbar-search-input" data-node-id="2:3336">
               <img src="assets/search-topbar.svg" alt="" class="svg-icon" />
-              <input type="text" id="topbar-search-input" class="quick-search-input" placeholder="Scan REW-BADGE-..."
-                autocomplete="off" style="width: 145px;" />
+              <input type="text" id="topbar-search-input" class="quick-search-input" placeholder="Search crew, events, gates, actions..."
+                autocomplete="off" style="width: 210px;" />
               <span class="quick-search-shortcut" data-node-id="2:3339" title="Press ⌘K or Ctrl+K to focus">⌘ K</span>
             </label>
             <!-- Instant Search Suggestions Popover -->
@@ -1863,6 +1863,29 @@
               KIOSK MODE</span>
           </div>
 
+          <!-- 2-Tab Focus Mode: Gate Scanner vs My Pass & Deployments -->
+          <nav class="hub-subnav-bar terminals-focus-tabs" id="terminals-focus-tabs" role="tablist" aria-label="Terminal Focus Mode">
+            <div class="hub-subnav-tabs">
+              <button type="button" class="hub-subnav-tab is-active" role="tab" aria-selected="true"
+                data-terminals-tab="scanner" id="terminals-tab-scanner">
+                <img src="assets/scan-line-13.svg" alt="" class="svg-icon" />
+                <span>Gate Scanner</span>
+              </button>
+              <button type="button" class="hub-subnav-tab" role="tab" aria-selected="false"
+                data-terminals-tab="mypass" id="terminals-tab-mypass">
+                <img src="assets/nav-attendees-inactive.svg" alt="" class="svg-icon" />
+                <span>My Pass &amp; Deployments</span>
+                <span class="hub-subnav-badge" id="terminals-tab-badge-asg">0</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+
+        <!-- Random Roll-Call Alert Banner for Logged-In Technician (Always visible above tabs) -->
+        <section class="as-banner-card" id="pane-kiosk-rollcall-alert-card" style="display: none; margin-bottom: 14px;"></section>
+
+        <!-- FOCUS TAB 1: GATE SCANNER -->
+        <div class="terminals-tab-panel is-active" id="terminals-panel-scanner" data-terminals-panel="scanner" role="tabpanel">
           <!-- Checkpoint & Scan Mode Selector Bar -->
           <div class="checkpoint-controls-bar" id="terminals-checkpoint-controls-bar">
             <div class="checkpoint-left-group">
@@ -1895,16 +1918,9 @@
               </select>
             </div>
           </div>
-        </div>
 
-        <!-- Random Roll-Call Alert Banner for Logged-In Technician (#pane-kiosk-rollcall-alert-card) -->
-        <section class="as-banner-card" id="pane-kiosk-rollcall-alert-card" style="display: none; margin-bottom: 14px;"></section>
-
-        <!-- Prominent 30s Digital Crew Pass QR Card on Technician My Workspace -->
-        <section class="crew-digital-pass-card" id="pane-kiosk-tech-pass-card" style="display: none; margin-bottom: 14px;"></section>
-
-        <!-- Dedicated On-Page Gate Scanner Hero Deck (#pane-kiosk) -->
-        <section class="kiosk-scanner-hero-card" id="pane-kiosk">
+          <!-- Dedicated On-Page Gate Scanner Hero Deck (#pane-kiosk) -->
+          <section class="kiosk-scanner-hero-card" id="pane-kiosk">
           <div class="kiosk-scanner-hero-header" id="kiosk-scanner-hero-header">
             <div class="kiosk-scanner-hero-title">
               <span class="station-live-dot" id="terminal-hero-live-dot"></span>
@@ -1956,9 +1972,6 @@
 
           <!-- Live Expected Today Arrival Strip for Gate Controllers & Supervisors -->
           <div class="kiosk-expected-crew-strip" id="kiosk-expected-crew-strip" style="display: none;"></div>
-
-          <!-- Technician / Crew Event Dispatch Assignments (#pane-kiosk) -->
-          <div class="kiosk-assignments-inbox-card" id="pane-kiosk-assignments-card" style="display: none;"></div>
 
           <!-- Interactive Shift Call-Time Quickbar (Extension & Reset) -->
           <div class="kiosk-calltime-quickbar" id="kiosk-calltime-quickbar">
@@ -2112,9 +2125,18 @@
             </div>
           </div>
         </section>
+        </div>
 
-        <!-- Technician Personal Check-In & Check-Out Logs (#pane-kiosk-tech-logs-card) -->
-        <section class="directory-card tech-attendance-logs-card" id="pane-kiosk-tech-logs-card" style="display: none;">
+        <!-- FOCUS TAB 2: MY PASS & DEPLOYMENTS -->
+        <div class="terminals-tab-panel" id="terminals-panel-mypass" data-terminals-panel="mypass" role="tabpanel">
+          <!-- Prominent 30s Digital Crew Pass QR Card -->
+          <section class="crew-digital-pass-card" id="pane-kiosk-tech-pass-card" style="display: none; margin-bottom: 0;"></section>
+
+          <!-- Event Dispatch Assignments Inbox -->
+          <div class="kiosk-assignments-inbox-card" id="pane-kiosk-assignments-card" style="display: none;"></div>
+
+          <!-- Technician Personal Check-In & Check-Out Logs (#pane-kiosk-tech-logs-card) -->
+          <section class="directory-card tech-attendance-logs-card" id="pane-kiosk-tech-logs-card" style="display: none;">
           <div class="tech-logs-header">
             <div class="tech-logs-heading">
               <div class="directory-title-row">
@@ -2202,6 +2224,7 @@
             <button type="button" class="btn btn-secondary-32-sm" id="tech-logs-next-btn">Next →</button>
           </div>
         </section>
+        </div>
       </main>
 
       <!-- ================================================================== -->
@@ -8932,7 +8955,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v91"></script>
+  <script src="app.js?v=20261221_v92"></script>
 </body>
 
 </html>

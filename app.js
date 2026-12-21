@@ -3043,10 +3043,20 @@
     state.activeScreen = resolvedKey;
     if (resolvedKey === 'terminals' && wasScreen !== 'terminals') {
       if (isCurrentUserTechnician()) {
+        setActiveTerminalsTab('mypass', { persist: false });
         renderTerminalLockScreen();
         renderMyAssignmentsInboxCard();
         renderTechnicianAttendanceLogs();
       } else {
+        const wantMyPass = scrollToId === 'pane-kiosk-assignments-card' || scrollToId === 'pane-kiosk-tech-pass-card';
+        const wantScanner = scrollToId === 'pane-kiosk';
+        if (wantMyPass) {
+          setActiveTerminalsTab('mypass', { persist: false });
+        } else if (wantScanner) {
+          setActiveTerminalsTab('scanner', { persist: false });
+        } else {
+          syncTerminalsFocusTabs();
+        }
         state.terminalScreenLocked = true;
         localStorage.setItem('ability_terminal_screen_locked', '1');
         const errEl = document.getElementById('terminal-unlock-error');
@@ -5101,7 +5111,13 @@
         throw new Error((data && data.error) || 'Failed to update event timer.');
       }
       cancelPendingBootstrapPoll();
-      applyBootstrapPayload(data, true);
+      if (data.fast_timer && data.event_id) {
+        patchLocalEventFast(data.event_id, (ev) => {
+          ev.assigned_roster = Object.assign({}, ev.assigned_roster || {}, { event_timer: data.event_timer || null });
+        });
+      } else {
+        applyBootstrapPayload(data, true);
+      }
       showToast(data.message || 'Event timer updated.', 'success');
       return data;
     } finally {
@@ -7299,6 +7315,52 @@
     `;
   }
 
+  function getSavedTerminalsTab() {
+    try {
+      const saved = localStorage.getItem('ability_terminals_active_tab');
+      if (saved === 'scanner' || saved === 'mypass') return saved;
+    } catch (_) {}
+    return 'scanner';
+  }
+
+  function setActiveTerminalsTab(tabKey, opts = {}) {
+    const persist = opts.persist !== false;
+    const isTech = isCurrentUserTechnician();
+    const target = isTech ? 'mypass' : (tabKey === 'mypass' ? 'mypass' : 'scanner');
+    state.terminalsActiveTab = target;
+    if (persist && !isTech) {
+      try {
+        localStorage.setItem('ability_terminals_active_tab', target);
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('#terminals-focus-tabs [data-terminals-tab]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-terminals-tab') === target;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+    document.querySelectorAll('#screen-terminals .terminals-tab-panel[data-terminals-panel]').forEach((panel) => {
+      const isAct = panel.getAttribute('data-terminals-panel') === target;
+      panel.classList.toggle('is-active', isAct);
+    });
+
+    if (target === 'mypass') {
+      if (typeof renderCrewDigitalPassCard === 'function') renderCrewDigitalPassCard();
+      if (typeof renderMyAssignmentsInboxCard === 'function') renderMyAssignmentsInboxCard();
+    }
+  }
+
+  function syncTerminalsFocusTabs() {
+    const asgBadge = document.getElementById('terminals-tab-badge-asg');
+    if (asgBadge) {
+      const asgList = Array.isArray(state.myPendingAssignments) ? state.myPendingAssignments : [];
+      asgBadge.textContent = String(asgList.length);
+    }
+    const isTech = isCurrentUserTechnician();
+    const desired = isTech ? 'mypass' : (state.terminalsActiveTab || getSavedTerminalsTab());
+    setActiveTerminalsTab(desired, { persist: false });
+  }
+
   function renderTerminalLockScreen() {
     const isTechWorkspace = isCurrentUserTechnician();
     const screenTerminals = document.getElementById('screen-terminals');
@@ -7356,6 +7418,7 @@
         clearInterval(terminalLockClockTimer);
         terminalLockClockTimer = null;
       }
+      syncTerminalsFocusTabs();
       return;
     }
 
@@ -7368,6 +7431,7 @@
     }
     if (cpControlsBar) cpControlsBar.style.display = '';
     if (heroHeader) heroHeader.style.display = '';
+    syncTerminalsFocusTabs();
     if (techLogsCard) techLogsCard.style.display = 'none';
 
     if (heroCard) heroCard.classList.toggle('is-terminal-locked', locked);
@@ -8191,15 +8255,10 @@
       bindPassActions(card);
     }
     if (wsCard) {
-      if (isTechSelf) {
-        wsCard.style.display = 'grid';
-        applyHeroBannerClassesAndVars(wsCard, heroCfg);
-        wsCard.innerHTML = passMarkup;
-        bindPassActions(wsCard);
-      } else {
-        wsCard.style.display = 'none';
-        wsCard.innerHTML = '';
-      }
+      wsCard.style.display = 'grid';
+      applyHeroBannerClassesAndVars(wsCard, heroCfg);
+      wsCard.innerHTML = passMarkup;
+      bindPassActions(wsCard);
     }
 
     renderCrewDigitalPassQrOnly();
@@ -11245,16 +11304,18 @@
     });
 
     const isTechUser = isCurrentUserTechnician();
-    const pendingCount = myAsg.filter((a) => String(a.confirmation_status || 'pending').toLowerCase() === 'pending').length;
-    const showKioskAssignments = isTechUser || (myAsg.length > 0 && pendingCount > 0);
     renderAssignmentInboxIntoCard(document.getElementById('pane-kiosk-assignments-card'), {
       assignments: myAsg,
       pendingSupReqs: [],
-      showAssignments: showKioskAssignments,
-      alwaysShowEmpty: isTechUser,
+      showAssignments: true,
+      alwaysShowEmpty: true,
       showSupportReqs: false,
       kioskMode: true,
     });
+    const asgBadge = document.getElementById('terminals-tab-badge-asg');
+    if (asgBadge) {
+      asgBadge.textContent = String(myAsg.length);
+    }
   }
 
   async function fetchTechnicianAttendanceLogs(range = state.techLogsRange || 'recent') {
@@ -15929,6 +15990,27 @@
     }).join('');
   }
 
+  let fastEventBgSyncTimer = null;
+  function patchLocalEventFast(eventId, mutateFn) {
+    const eid = String(eventId || '');
+    const lists = [state.checkpoints?.event_venues, state.checkpoints?.directory].filter(Array.isArray);
+    lists.forEach((arr) => {
+      arr.forEach((ev) => {
+        if (ev && (String(ev.raw_id || '') === eid || String(ev.id || '') === eid)) {
+          mutateFn(ev);
+        }
+      });
+    });
+    if (typeof renderOverviewDispatchRequestsCard === 'function') renderOverviewDispatchRequestsCard();
+    if (typeof renderVenueSecurityPage === 'function') renderVenueSecurityPage();
+    if (typeof renderDispatchViews === 'function') renderDispatchViews();
+    if (typeof renderKioskLiveEventTimerBanner === 'function') renderKioskLiveEventTimerBanner();
+    if (fastEventBgSyncTimer) clearTimeout(fastEventBgSyncTimer);
+    fastEventBgSyncTimer = setTimeout(() => {
+      fetchBootstrap(true).catch(() => {});
+    }, 180);
+  }
+
   async function approveEventTechLead(eventId, note = '') {
     isDispatchSaveInFlight = true;
     cancelPendingBootstrapPoll();
@@ -15947,11 +16029,15 @@
         throw new Error((data && data.error) || 'Failed to approve dispatch request.');
       }
       cancelPendingBootstrapPoll();
-      applyBootstrapPayload(data, true);
       state.selectedDispatchTier = 'tier2_tech_lead';
       state.dispatchTierUserPinned = true;
-      renderVenueSecurityPage();
-      renderDispatchViews();
+      if (data.fast_dispatch_patch && data.event_patch) {
+        patchLocalEventFast(data.event_id || eventId, (ev) => Object.assign(ev, data.event_patch));
+      } else {
+        applyBootstrapPayload(data, true);
+        renderVenueSecurityPage();
+        renderDispatchViews();
+      }
       showToast(data.message || 'Dispatch request approved by Technical Lead.', 'success');
       return data;
     } finally {
@@ -15977,11 +16063,15 @@
         throw new Error((data && data.error) || 'Failed to approve Tier 4 support request.');
       }
       cancelPendingBootstrapPoll();
-      applyBootstrapPayload(data, true);
       state.selectedDispatchTier = 'tier4_support';
       state.dispatchTierUserPinned = true;
-      renderVenueSecurityPage();
-      renderDispatchViews();
+      if (data.fast_dispatch_patch && data.event_patch) {
+        patchLocalEventFast(data.event_id || eventId, (ev) => Object.assign(ev, data.event_patch));
+      } else {
+        applyBootstrapPayload(data, true);
+        renderVenueSecurityPage();
+        renderDispatchViews();
+      }
       showToast(data.message || 'Tier 4 support request approved by Security Manager.', 'success');
       return data;
     } finally {
@@ -25251,30 +25341,209 @@
       }
     });
 
-    // Topbar Quick Search & Real-Time Suggestions Popover
+    // Topbar Universal Quick Launcher (Cmd/Ctrl+K)
     const topSearch = document.getElementById('topbar-search-input');
     const searchDropdown = document.getElementById('topbar-search-dropdown');
-    if (topSearch && searchDropdown) {
-      topSearch.addEventListener('input', () => {
-        const q = topSearch.value.trim().toLowerCase();
-        if (!q) {
-          searchDropdown.style.display = 'none';
-          searchDropdown.innerHTML = '';
+    let qlActiveIdx = -1;
+
+    const buildQuickLauncherCommands = () => {
+      const isSettingsAdmin = isCurrentUserAdmin() || String(state.currentUser?.role || '').toLowerCase() === 'manager';
+      const cmds = [
+        { id: 'overview', label: 'Gate Dashboard', sub: 'KPIs, Dispatch Board, Timeline & Roster', icon: 'nav-overview-inactive', badge: 'View', screen: 'overview', allowed: isScreenPermittedForCurrentUser('overview') },
+        { id: 'dispatch-flow', label: 'Events & Dispatch Flow', sub: 'Tier 1–5 Event Staffing & Approvals', icon: 'send-15', badge: 'View', screen: 'dispatch-flow', allowed: isScreenPermittedForCurrentUser('dispatch-flow') },
+        { id: 'create-event', label: 'New Event', sub: 'Create event & assign Tech Lead / PM', icon: 'calendar-days-15', badge: 'Create', screen: 'create-event', allowed: isScreenPermittedForCurrentUser('create-event') },
+        { id: 'wrapup-reports', label: 'Wrap-Up Reports', sub: 'All Events timesheets, CSV & PDF packs', icon: 'clipboard', badge: 'Report', screen: 'wrapup-reports', allowed: isScreenPermittedForCurrentUser('wrapup-reports') },
+        { id: 'scanner', label: 'Gate Scanner (#pane-kiosk)', sub: 'Instant QR / Barcode check-in & check-out', icon: 'scan-line-13', badge: 'Kiosk', screen: 'terminals', tab: 'scanner', allowed: isScreenPermittedForCurrentUser('terminals') && !isCurrentUserTechnician() },
+        { id: 'mypass', label: 'My Pass & Deployments', sub: '30s Digital ID QR & event assignments', icon: 'nav-attendees-inactive', badge: 'Pass', screen: 'terminals', tab: 'mypass', allowed: isScreenPermittedForCurrentUser('terminals') },
+        { id: 'rollcall', label: 'Live On-Site Roll-Call', sub: 'Trigger random checks & view on-site crew', icon: 'metric-users', badge: 'Live', screen: 'rollcall', allowed: isScreenPermittedForCurrentUser('rollcall') },
+        { id: 'portals', label: 'Gates & On-Site Portals', sub: 'Manage Ndera, BK Arena, KCC & Venue links', icon: 'warehouse-13', badge: 'Gates', screen: 'standalone-portals', allowed: isScreenPermittedForCurrentUser('standalone-portals') },
+        { id: 'crew', label: 'Crew & Badges', sub: 'Directory, clearances, RFID & staff IDs', icon: 'nav-team-members', badge: 'Crew', screen: isScreenPermittedForCurrentUser('users') ? 'users' : 'attendees', allowed: isScreenPermittedForCurrentUser('users') || isScreenPermittedForCurrentUser('attendees') },
+        { id: 'hero-banner', label: 'Hero Banner Layout Studio', sub: 'Customize Digital ID Pass banner theme & layout', icon: 'sliders-horizontal-13', badge: 'Settings', screen: 'settings', settingsTab: 'hero_banner', allowed: isSettingsAdmin },
+        { id: 'branding', label: 'Branding & Theme', sub: 'Brand colors, logo, fonts & dark mode', icon: 'nav-settings', badge: 'Settings', screen: 'settings', settingsTab: 'branding', allowed: isSettingsAdmin },
+        { id: 'links-hub', label: 'Wi-Fi / Hosted Links Hub', sub: 'Open links.php in a new tab', icon: 'link-2', badge: 'External ↗', externalUrl: 'links.php', allowed: isSettingsAdmin || isCurrentUserStockManager() },
+      ];
+      return cmds.filter((c) => c.allowed);
+    };
+
+    const syncQlKeyboardHighlight = () => {
+      if (!searchDropdown) return;
+      const items = Array.from(searchDropdown.querySelectorAll('.js-search-result-item'));
+      items.forEach((el, i) => {
+        el.classList.toggle('is-kb-active', i === qlActiveIdx);
+        if (i === qlActiveIdx) el.scrollIntoView({ block: 'nearest' });
+      });
+    };
+
+    const executeQuickLauncherItem = (el) => {
+      if (!el) return;
+      const qType = el.getAttribute('data-ql-type') || 'crew';
+      closeAllTopbarDropdowns();
+      if (topSearch) topSearch.value = '';
+      qlActiveIdx = -1;
+
+      if (qType === 'command') {
+        const ext = el.getAttribute('data-ext-url');
+        if (ext) {
+          window.open(ext, '_blank', 'noopener');
           return;
         }
-        const matches = state.crew.filter((c) =>
-          (c.full_name || '').toLowerCase().includes(q) ||
-          (c.badge_code || '').toLowerCase().includes(q) ||
-          (c.username || '').toLowerCase().includes(q) ||
-          (c.role || '').toLowerCase().includes(q) ||
-          (c.department || '').toLowerCase().includes(q)
-        ).slice(0, 6);
+        const screen = el.getAttribute('data-screen') || 'overview';
+        const tab = el.getAttribute('data-terminals-tab') || '';
+        const setTab = el.getAttribute('data-settings-tab') || '';
+        if (screen === 'settings' && setTab) {
+          state.settingsTab = setTab;
+          switchScreen('settings');
+          if (typeof switchSettingsTab === 'function') switchSettingsTab(setTab, true);
+          return;
+        }
+        if (screen === 'terminals' && tab) {
+          setActiveTerminalsTab(tab, { persist: false });
+          switchScreen('terminals', tab === 'mypass' ? 'pane-kiosk-tech-pass-card' : 'pane-kiosk');
+          return;
+        }
+        switchScreen(screen);
+        return;
+      }
 
-        if (matches.length === 0) {
-          searchDropdown.innerHTML = `<div style="padding: 12px; text-align: center; font-size: 11px; color: var(--text-muted);">No crew members match "${escapeHtml(q)}"</div>`;
-        } else {
-          searchDropdown.innerHTML = matches.map((m) => `
-            <div class="search-item js-search-result-item" data-badge="${escapeHtml(m.badge_code)}" data-user-id="${m.id}" style="cursor: pointer;">
+      if (qType === 'event') {
+        const evId = String(el.getAttribute('data-event-id') || '');
+        if (evId && isScreenPermittedForCurrentUser('dispatch-flow')) {
+          selectDispatchTarget(evId, 'tier1_command');
+          switchScreen('dispatch-flow', 'dispatch-flow-diagram');
+          renderDispatchViews();
+        } else if (evId) {
+          const matched = getVisibleEventsList().find((x) => String(x.raw_id || x.id) === evId);
+          if (matched && typeof openVenueCrudModal === 'function') openVenueCrudModal(matched);
+        }
+        return;
+      }
+
+      if (qType === 'checkpoint') {
+        const cpType = el.getAttribute('data-cp-type') || 'stock_warehouse';
+        const cpId = Number(el.getAttribute('data-cp-id') || 1);
+        if (!isCurrentUserStockController()) {
+          state.checkpointType = cpType;
+          state.checkpointId = cpId;
+        }
+        setActiveTerminalsTab('scanner', { persist: false });
+        switchScreen('terminals', 'pane-kiosk');
+        if (!isCurrentUserStockController()) {
+          fetchBootstrap(false);
+        }
+        return;
+      }
+
+      const badge = el.getAttribute('data-badge');
+      const uid = el.getAttribute('data-user-id');
+      const member = state.crew.find((c) => Number(c.id) === Number(uid)) || findCrewMember(badge);
+      if (member) {
+        setActiveTerminalsTab(isCurrentUserTechnician() ? 'mypass' : 'scanner', { persist: false });
+        switchScreen('terminals', 'pane-kiosk');
+        state.selectedCrewId = member.id;
+        state.currentVerification = buildClientVerificationFromMember(member);
+        renderVerificationDeck();
+        highlightSelectedCrewRow(member.id);
+      }
+    };
+
+    const renderTopbarQuickLauncher = (rawQuery) => {
+      if (!searchDropdown) return;
+      const q = String(rawQuery || '').trim().toLowerCase();
+      const allCmds = buildQuickLauncherCommands();
+      const cmdMatches = q
+        ? allCmds.filter((c) => `${c.label} ${c.sub} ${c.badge}`.toLowerCase().includes(q)).slice(0, 5)
+        : allCmds.slice(0, 6);
+
+      const visibleEvents = typeof getVisibleEventsList === 'function' ? getVisibleEventsList() : [];
+      const eventMatches = q
+        ? visibleEvents.filter((ev) => `${ev.title || ev.name || ''} ${ev.location || ''} ${ev.project_manager || ''} ${ev.tech_lead || ''} ${ev.security_manager || ''}`.toLowerCase().includes(q)).slice(0, 4)
+        : visibleEvents.slice(0, 3);
+
+      const allGates = [
+        ...(state.checkpoints?.stock_warehouses || []).map((w) => Object.assign({}, w, { _cpType: 'stock_warehouse' })),
+        ...(state.checkpoints?.event_venues || []).map((v) => Object.assign({}, v, { _cpType: 'event_venue' })),
+      ];
+      const gateMatches = q
+        ? allGates.filter((g) => `${g.name || g.title || ''} ${g.code || ''} ${g.location || ''}`.toLowerCase().includes(q)).slice(0, 4)
+        : [];
+
+      const crewMatches = q
+        ? (state.crew || []).filter((c) =>
+            (c.full_name || '').toLowerCase().includes(q) ||
+            (c.badge_code || '').toLowerCase().includes(q) ||
+            (c.username || '').toLowerCase().includes(q) ||
+            (c.role || '').toLowerCase().includes(q) ||
+            (c.department || '').toLowerCase().includes(q)
+          ).slice(0, 5)
+        : [];
+
+      const sections = [];
+      if (cmdMatches.length > 0) {
+        sections.push(`
+          <div class="ql-section-title">${q ? 'Quick Actions' : 'Jump To'}</div>
+          ${cmdMatches.map((c) => `
+            <div class="search-item js-search-result-item" data-ql-type="command" data-screen="${escapeHtml(c.screen || '')}" data-terminals-tab="${escapeHtml(c.tab || '')}" data-settings-tab="${escapeHtml(c.settingsTab || '')}" data-ext-url="${escapeHtml(c.externalUrl || '')}">
+              <div class="search-item-left">
+                <span class="ql-icon-box">${svgIconHtml(c.icon)}</span>
+                <div>
+                  <div class="search-item-name">${escapeHtml(c.label)}</div>
+                  <div class="search-item-badge">${escapeHtml(c.sub)}</div>
+                </div>
+              </div>
+              <span class="ql-type-badge">${escapeHtml(c.badge)}</span>
+            </div>
+          `).join('')}
+        `);
+      }
+
+      if (eventMatches.length > 0) {
+        const canOpenReport = isScreenPermittedForCurrentUser('wrapup-reports');
+        sections.push(`
+          <div class="ql-section-title">Events</div>
+          ${eventMatches.map((ev) => {
+            const evId = String(ev.raw_id || ev.id || '');
+            return `
+              <div class="search-item js-search-result-item" data-ql-type="event" data-event-id="${escapeHtml(evId)}">
+                <div class="search-item-left">
+                  <span class="ql-icon-box">${svgIconHtml('calendar-days-15')}</span>
+                  <div>
+                    <div class="search-item-name">${escapeHtml(ev.title || ev.name || 'Event')}</div>
+                    <div class="search-item-badge">${escapeHtml(ev.location || 'Venue TBD')} · Call ${escapeHtml((ev.call_time || '08:00').slice(0, 5))}</div>
+                  </div>
+                </div>
+                <div class="ql-right-actions">
+                  ${canOpenReport ? `<button type="button" class="ql-mini-btn js-ql-event-report" data-event-id="${escapeHtml(evId)}" title="Open Wrap-Up Timesheet">Report</button>` : ''}
+                  <span class="ql-type-badge">Flow</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `);
+      }
+
+      if (gateMatches.length > 0 && !isCurrentUserTechnician()) {
+        sections.push(`
+          <div class="ql-section-title">Gates &amp; Checkpoints</div>
+          ${gateMatches.map((g) => `
+            <div class="search-item js-search-result-item" data-ql-type="checkpoint" data-cp-type="${escapeHtml(g._cpType)}" data-cp-id="${escapeHtml(String(g.id || 1))}">
+              <div class="search-item-left">
+                <span class="ql-icon-box">${svgIconHtml(g._cpType === 'stock_warehouse' ? 'warehouse-13' : 'map-pin-13')}</span>
+                <div>
+                  <div class="search-item-name">${escapeHtml(g.title || g.name || 'Checkpoint')}</div>
+                  <div class="search-item-badge">${escapeHtml(g.location || g.code || '')}</div>
+                </div>
+              </div>
+              <span class="ql-type-badge">${g._cpType === 'stock_warehouse' ? 'Facility' : 'Venue'}</span>
+            </div>
+          `).join('')}
+        `);
+      }
+
+      if (crewMatches.length > 0) {
+        sections.push(`
+          <div class="ql-section-title">Staff &amp; ID Badges</div>
+          ${crewMatches.map((m) => `
+            <div class="search-item js-search-result-item" data-ql-type="crew" data-badge="${escapeHtml(m.badge_code)}" data-user-id="${m.id}">
               <div class="search-item-left">
                 <div class="avatar-circle avatar-jl" style="width: 28px; height: 28px; font-size: 11px;">${escapeHtml(m.initials || 'CR')}</div>
                 <div>
@@ -25284,18 +25553,57 @@
               </div>
               <span class="tier-pill-soft ${escapeHtml(m.clearance_code)}" style="font-size: 10px; padding: 2px 6px;">${escapeHtml(m.clearance_code)}</span>
             </div>
-          `).join('');
-        }
-        searchDropdown.style.display = 'block';
-      });
+          `).join('')}
+        `);
+      }
 
+      if (sections.length === 0) {
+        searchDropdown.innerHTML = `<div style="padding: 14px; text-align: center; font-size: 11.5px; color: var(--text-muted);">No matches for "${escapeHtml(q)}" — press <strong>Enter</strong> to scan as badge code.</div>`;
+      } else {
+        searchDropdown.innerHTML = sections.join('') + `<div class="ql-footer-hint"><span>↑↓ navigate · Enter open · Esc close</span><span>⌘K</span></div>`;
+      }
+      qlActiveIdx = sections.length > 0 ? 0 : -1;
+      syncQlKeyboardHighlight();
+      searchDropdown.style.display = 'block';
+    };
+
+    if (topSearch && searchDropdown) {
+      topSearch.addEventListener('focus', () => {
+        renderTopbarQuickLauncher(topSearch.value);
+      });
+      topSearch.addEventListener('input', () => {
+        renderTopbarQuickLauncher(topSearch.value);
+      });
       topSearch.addEventListener('keydown', (e) => {
+        const items = Array.from(searchDropdown.querySelectorAll('.js-search-result-item'));
+        if (e.key === 'ArrowDown' && items.length > 0) {
+          e.preventDefault();
+          qlActiveIdx = (qlActiveIdx + 1) % items.length;
+          syncQlKeyboardHighlight();
+          return;
+        }
+        if (e.key === 'ArrowUp' && items.length > 0) {
+          e.preventDefault();
+          qlActiveIdx = (qlActiveIdx - 1 + items.length) % items.length;
+          syncQlKeyboardHighlight();
+          return;
+        }
+        if (e.key === 'Escape') {
+          closeAllTopbarDropdowns();
+          topSearch.blur();
+          return;
+        }
         if (e.key === 'Enter') {
           e.preventDefault();
+          if (items.length > 0 && qlActiveIdx >= 0 && qlActiveIdx < items.length) {
+            executeQuickLauncherItem(items[qlActiveIdx]);
+            return;
+          }
           const val = topSearch.value.trim();
           if (val) {
             searchDropdown.style.display = 'none';
             const matched = findCrewMember(val);
+            setActiveTerminalsTab('scanner', { persist: false });
             switchScreen('terminals', 'pane-kiosk');
             triggerGateScan(matched ? matched.badge_code : val);
             topSearch.value = '';
@@ -27116,22 +27424,28 @@
       }
     });
 
-    // Delegated click for search result items
+    // Delegated click for Universal Quick Launcher & Terminals Focus Tabs
     document.addEventListener('click', (e) => {
-      const searchItem = e.target.closest('.js-search-result-item');
-      if (searchItem) {
-        const badge = searchItem.getAttribute('data-badge');
-        const uid = searchItem.getAttribute('data-user-id');
+      const termTabBtn = e.target.closest('#terminals-focus-tabs [data-terminals-tab]');
+      if (termTabBtn) {
+        const tabKey = termTabBtn.getAttribute('data-terminals-tab');
+        if (tabKey) setActiveTerminalsTab(tabKey, { persist: true });
+        return;
+      }
+      const qlRepBtn = e.target.closest('.js-ql-event-report[data-event-id]');
+      if (qlRepBtn) {
+        e.stopPropagation();
+        const evId = qlRepBtn.getAttribute('data-event-id');
         closeAllTopbarDropdowns();
         if (topSearch) topSearch.value = '';
-        const member = state.crew.find((c) => Number(c.id) === Number(uid)) || findCrewMember(badge);
-        if (member) {
-          switchScreen('terminals', 'pane-kiosk');
-          state.selectedCrewId = member.id;
-          state.currentVerification = buildClientVerificationFromMember(member);
-          renderVerificationDeck();
-          highlightSelectedCrewRow(member.id);
+        if (evId && typeof openEventWrapUpReportModal === 'function') {
+          openEventWrapUpReportModal(evId);
         }
+        return;
+      }
+      const searchItem = e.target.closest('.js-search-result-item');
+      if (searchItem && typeof executeQuickLauncherItem === 'function') {
+        executeQuickLauncherItem(searchItem);
       }
     });
 
