@@ -4885,6 +4885,250 @@ function resolveScanInputWithAntiShadowing(
     ];
 }
 
+function loadFastActiveCheckpoint(PDO $pdo, string $reqCpType, int $reqCpId): array
+{
+    if ($reqCpType === 'event_venue') {
+        $er = null;
+        try {
+            $st = $pdo->prepare("SELECT * FROM `events` WHERE `id` = ? OR (CASE WHEN `id` REGEXP '^[0-9]+$' THEN CAST(`id` AS UNSIGNED) ELSE 0 END) = ? LIMIT 1");
+            $st->execute([(string) $reqCpId, $reqCpId]);
+            $er = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            if (!$er) {
+                $er = $pdo->query("SELECT * FROM `events` ORDER BY COALESCE(`start_date`, `date`) DESC, `id` DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+        } catch (Throwable $e) {}
+        if ($er) {
+            $rawId = (string) ($er['id'] ?? $reqCpId);
+            $numId = is_numeric($rawId) ? (int) $rawId : crc32($rawId);
+            $title = (string) ($er['title'] ?? 'Production Event');
+            $loc = (string) ($er['location'] ?? 'Kigali Convention Centre');
+            $callTime = substr((string) ($er['call_time'] ?? '08:00'), 0, 5) ?: '08:00';
+            $startDate = trim((string) ($er['start_date'] ?? $er['date'] ?? date('Y-m-d')));
+            return [
+                'id' => $numId,
+                'raw_id' => $rawId,
+                'type' => 'event_venue',
+                'name' => $title . ($loc && stripos($title, $loc) === false ? ' — ' . $loc : ''),
+                'title' => $title,
+                'location' => $loc,
+                'date' => $startDate,
+                'start_date' => $startDate,
+                'call_time' => $callTime,
+                'geofence_radius_m' => (int) ($er['geofence_radius_m'] ?? 200),
+                'checkin_policy' => (string) ($er['checkin_policy'] ?? 'hybrid'),
+                'require_visual_match' => (int) ($er['require_visual_match'] ?? 1),
+            ];
+        }
+    }
+
+    $sr = null;
+    try {
+        $st = $pdo->prepare("SELECT * FROM `stock_locations` WHERE `id` = ? LIMIT 1");
+        $st->execute([$reqCpId]);
+        $sr = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$sr) {
+            $sr = $pdo->query("SELECT * FROM `stock_locations` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+    } catch (Throwable $e) {}
+
+    $sid = (int) ($sr['id'] ?? $reqCpId ?: 1);
+    return [
+        'id' => $sid,
+        'raw_id' => (string) $sid,
+        'type' => 'stock_warehouse',
+        'name' => (string) ($sr['name'] ?? 'Facility Gate'),
+        'location' => (string) ($sr['location'] ?? 'Kigali Logistics Hub'),
+        'call_time' => substr((string) ($sr['open_time'] ?? '08:00:00'), 0, 5) ?: '08:00',
+        'geofence_radius_m' => (int) ($sr['geofence_radius_m'] ?? 200),
+        'checkin_policy' => (string) ($sr['checkin_policy'] ?? 'hybrid'),
+        'require_visual_match' => (int) ($sr['require_visual_match'] ?? 1),
+    ];
+}
+
+function hydrateFastMemberAttendanceState(PDO $pdo, array $member): array
+{
+    $uid = (int) ($member['id'] ?? 0);
+    $todayStr = date('Y-m-d');
+    $yesterdayStr = date('Y-m-d', strtotime('-1 day'));
+
+    $state = 'ready';
+    $checkInFull = null;
+    $checkOutFull = null;
+    $punctCode = 'on_time';
+    $punctLabel = 'READY';
+    $lastCpType = null;
+    $lastCpId = null;
+    $lastCpName = null;
+
+    if ($uid > 0) {
+        try {
+            $st = $pdo->prepare("
+                SELECT `checkpoint_type`, `checkpoint_id`, `checkpoint_name`, `scan_action`, `access_status`, `punctuality_status`, `scanned_at`
+                FROM `attendance_logs`
+                WHERE `user_id` = ? AND `scanned_at` >= ?
+                ORDER BY `scanned_at` ASC, `id` ASC
+            ");
+            $st->execute([$uid, $yesterdayStr . ' 00:00:00']);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+            // Track latest prior-day active overnight shift, then replay today's logs
+            $prevRows = [];
+            $todayRows = [];
+            foreach ($rows as $r) {
+                if (substr((string) ($r['scanned_at'] ?? ''), 0, 10) === $todayStr) {
+                    $todayRows[] = $r;
+                } else {
+                    $prevRows[] = $r;
+                }
+            }
+            foreach ($prevRows as $r) {
+                if (($r['access_status'] ?? '') !== 'granted') continue;
+                $act = (string) ($r['scan_action'] ?? '');
+                $ts = strtotime((string) ($r['scanned_at'] ?? '')) ?: time();
+                if ($act === 'check_in') {
+                    $state = 'checked_in';
+                    $checkInFull = date('M j, h:i:s A', $ts);
+                    $checkOutFull = null;
+                    $punctCode = strtolower((string) ($r['punctuality_status'] ?? 'on_time'));
+                    $punctLabel = 'NIGHT SHIFT ACTIVE';
+                    $lastCpType = (string) ($r['checkpoint_type'] ?? '');
+                    $lastCpId = (int) ($r['checkpoint_id'] ?? 0);
+                    $lastCpName = (string) ($r['checkpoint_name'] ?? '');
+                } elseif ($act === 'check_out') {
+                    $state = 'ready';
+                    $checkInFull = null;
+                    $checkOutFull = null;
+                    $punctLabel = 'READY';
+                }
+            }
+            foreach ($todayRows as $r) {
+                if (($r['access_status'] ?? '') !== 'granted') continue;
+                $act = (string) ($r['scan_action'] ?? '');
+                $ts = strtotime((string) ($r['scanned_at'] ?? '')) ?: time();
+                $p = strtolower((string) ($r['punctuality_status'] ?? 'on_time'));
+                if ($act === 'check_in') {
+                    $state = 'checked_in';
+                    $checkInFull = date('h:i:s A', $ts);
+                    $checkOutFull = null;
+                    $punctCode = $p;
+                    $punctLabel = $p === 'late' ? 'LATE CALL-TIME' : ($p === 'early' ? 'EARLY ARRIVAL' : 'ON TIME');
+                    $lastCpType = (string) ($r['checkpoint_type'] ?? '');
+                    $lastCpId = (int) ($r['checkpoint_id'] ?? 0);
+                    $lastCpName = (string) ($r['checkpoint_name'] ?? '');
+                } elseif ($act === 'check_out') {
+                    $state = 'checked_out';
+                    $checkOutFull = date('h:i:s A', $ts);
+                    $lastCpType = (string) ($r['checkpoint_type'] ?? '');
+                    $lastCpId = (int) ($r['checkpoint_id'] ?? 0);
+                    $lastCpName = (string) ($r['checkpoint_name'] ?? '');
+                }
+            }
+        } catch (Throwable $e) {}
+    }
+
+    $member['profile_image_url'] = resolveProfileImageUrl($member['_raw_profile_image'] ?? null);
+    unset($member['_raw_profile_image']);
+    $member['daily_state'] = $state;
+    $member['check_in_full'] = $checkInFull;
+    $member['check_out_full'] = $checkOutFull;
+    $member['punctuality_code'] = $punctCode;
+    $member['punctuality'] = $punctLabel;
+    $member['last_checkpoint_type'] = $lastCpType;
+    $member['last_checkpoint_id'] = $lastCpId;
+    $member['last_checkpoint_name'] = $lastCpName;
+    return $member;
+}
+
+function loadFastCrewPoolForScan(PDO $pdo, string $lookupKey): array
+{
+    $sql = "
+        SELECT
+            u.`id`, u.`username`, u.`full_name`, u.`phone`, u.`role`, u.`department`, u.`profile_image`, u.`is_active`,
+            ub.`badge_code` AS `raw_badge_code`, ub.`rfid_uid`, ub.`clearance_level`,
+            ub.`stock_access_mode`, ub.`allowed_stock_ids`, ub.`venue_access_mode`, ub.`allowed_event_ids`, ub.`badge_status`
+        FROM `users` u
+        LEFT JOIN `user_badges` ub ON ub.`user_id` = u.`id`
+        ORDER BY u.`id` ASC
+    ";
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $crew = [];
+    foreach ($rows as $ur) {
+        $uid = (int) $ur['id'];
+        $fullName = trim((string) ($ur['full_name'] ?: $ur['username']));
+        $username = (string) ($ur['username'] ?? ('user' . $uid));
+        $role = strtolower(trim((string) ($ur['role'] ?? 'technician')));
+        $dept = trim((string) ($ur['department'] ?: 'Production'));
+        $tier = normalizeClearanceTier((string) ($ur['clearance_level'] ?? ''), $role);
+        $rewBadge = formatRewBadgeCode($uid, $ur['raw_badge_code'] ?? null);
+        $crew[] = [
+            'id' => $uid,
+            'username' => $username,
+            'full_name' => $fullName,
+            'phone' => (string) ($ur['phone'] ?: '+250 788 100 ' . str_pad((string) $uid, 3, '0', STR_PAD_LEFT)),
+            'role' => $role,
+            'role_display' => formatRoleDisplay($role),
+            'department' => $dept,
+            '_raw_profile_image' => $ur['profile_image'] ?? null,
+            'profile_image_url' => null,
+            'initials' => computeInitials($fullName),
+            'badge_code' => $rewBadge,
+            'raw_badge_code' => (string) ($ur['raw_badge_code'] ?: $rewBadge),
+            'staff_code' => formatStaffCode($uid),
+            'rfid_uid' => (string) ($ur['rfid_uid'] ?: ('RFID-88' . str_pad((string) $uid, 2, '0', STR_PAD_LEFT))),
+            'badge_status' => strtolower(trim((string) ($ur['badge_status'] ?? 'active'))),
+            'clearance_level' => $tier['key'],
+            'clearance_code' => $tier['code'],
+            'clearance_title' => $tier['title'],
+            'clearance_short' => $tier['short'],
+            'clearance_color' => $tier['color'],
+            'stock_access_mode' => (string) ($ur['stock_access_mode'] ?? ''),
+            'allowed_stock_ids' => $ur['allowed_stock_ids'] ?? null,
+            'venue_access_mode' => (string) ($ur['venue_access_mode'] ?? 'all'),
+            'allowed_event_ids' => $ur['allowed_event_ids'] ?? null,
+            'is_active' => (int) ($ur['is_active'] ?? 1),
+            'daily_state' => 'ready',
+            'check_in_full' => null,
+            'check_out_full' => null,
+            'punctuality_code' => 'on_time',
+            'punctuality' => 'READY',
+            'last_checkpoint_type' => null,
+            'last_checkpoint_id' => null,
+            'last_checkpoint_name' => null,
+        ];
+    }
+
+    // Hydrate live attendance state + profile photo ONLY for the single matched crew member
+    $clean = trim($lookupKey);
+    $targetIdx = null;
+    if (strpos($clean, 'ABPASS1.') === 0) {
+        $parts = explode('.', $clean);
+        $dynUid = isset($parts[1]) ? (int) $parts[1] : 0;
+        if ($dynUid > 0) {
+            foreach ($crew as $i => $cm) {
+                if ((int) $cm['id'] === $dynUid) {
+                    $targetIdx = $i;
+                    break;
+                }
+            }
+        }
+    } else {
+        $matched = findCrewMemberByScanInput($crew, $clean);
+        if ($matched) {
+            $mUid = (int) $matched['id'];
+            foreach ($crew as $i => $cm) {
+                if ((int) $cm['id'] === $mUid) {
+                    $targetIdx = $i;
+                    break;
+                }
+            }
+        }
+    }
+    if ($targetIdx !== null) {
+        $crew[$targetIdx] = hydrateFastMemberAttendanceState($pdo, $crew[$targetIdx]);
+    }
+    return $crew;
+}
+
 function executeGateScan(
     PDO $pdo,
     string $activeDb,
@@ -4965,7 +5209,7 @@ function executeGateScan(
             $recentScan = $recentStmt->fetch(PDO::FETCH_ASSOC);
             if ($recentScan) {
                 $recentAction = (string) $recentScan['scan_action'];
-                $currentPayload = buildFullPayload($pdo, $activeDb, $cpType, $cpId);
+                $fastMode = !empty($auditMeta['fast_mode']);
                 $verification = buildVerificationCardPayload(
                     $pdo,
                     $targetMember,
@@ -4978,13 +5222,18 @@ function executeGateScan(
                         'action' => $recentAction,
                         'punctuality' => (string) ($recentScan['punctuality_status'] ?? 'on_time'),
                         'punctuality_label' => $recentAction === 'check_out' ? 'SHIFT CHECK-OUT' : ($targetMember['punctuality'] ?? 'ON TIME'),
+                        'call_time' => $callTime,
                         'scanned_at' => date('H:i:s', strtotime((string) $recentScan['scanned_at']) ?: $effectiveTs),
                         'check_in_time' => $targetMember['check_in_full'] ?? null,
                         'check_out_time' => $targetMember['check_out_full'] ?? null,
                     ]
                 );
                 $verification['duplicate_prevented'] = true;
-                $verification['bootstrap'] = $currentPayload;
+                if ($fastMode) {
+                    $verification['fast_scan'] = true;
+                } else {
+                    $verification['bootstrap'] = buildFullPayload($pdo, $activeDb, $cpType, $cpId);
+                }
                 return $verification;
             }
         }
@@ -5081,6 +5330,52 @@ function executeGateScan(
         $effectiveScannedAtSql,
     ]);
 
+    $fastMode = !empty($auditMeta['fast_mode']);
+    if ($fastMode) {
+        $updatedMember = $targetMember;
+        if ($allowed) {
+            if ($resolvedAction === 'check_in') {
+                $updatedMember['daily_state'] = 'checked_in';
+                $updatedMember['check_in_full'] = date('h:i:s A', $effectiveTs);
+                $updatedMember['check_out_full'] = null;
+                $updatedMember['punctuality_code'] = $punctuality;
+                $updatedMember['punctuality'] = $punctualityLabel;
+                $updatedMember['last_checkpoint_type'] = $cpType;
+                $updatedMember['last_checkpoint_id'] = $cpId;
+                $updatedMember['last_checkpoint_name'] = $cpName;
+            } elseif ($resolvedAction === 'check_out') {
+                $updatedMember['daily_state'] = 'checked_out';
+                $updatedMember['check_out_full'] = date('h:i:s A', $effectiveTs);
+                $updatedMember['last_checkpoint_type'] = $cpType;
+                $updatedMember['last_checkpoint_id'] = $cpId;
+                $updatedMember['last_checkpoint_name'] = $cpName;
+            }
+        }
+        $verification = buildVerificationCardPayload(
+            $pdo,
+            $updatedMember,
+            $cpType,
+            $cpId,
+            $cpName,
+            [
+                'allowed' => $allowed,
+                'reason' => $reason,
+                'action' => $resolvedAction,
+                'punctuality' => $punctuality,
+                'punctuality_label' => $punctualityLabel,
+                'call_time' => $callTime,
+                'scanned_at' => date('H:i:s', $effectiveTs),
+                'is_transit_transfer' => $isCrossFacilityTransfer,
+                'transit_from' => $isCrossFacilityTransfer ? $prevFacilityName : null,
+                'transit_to' => $isCrossFacilityTransfer ? $cpName : null,
+                'check_in_time' => $updatedMember['check_in_full'] ?? ($resolvedAction === 'check_in' ? date('h:i:s A', $effectiveTs) : null),
+                'check_out_time' => $updatedMember['check_out_full'] ?? ($resolvedAction === 'check_out' ? date('h:i:s A', $effectiveTs) : null),
+            ]
+        );
+        $verification['fast_scan'] = true;
+        return $verification;
+    }
+
     $updatedPayload = buildFullPayload($pdo, $activeDb, $cpType, $cpId);
     $updatedMember = findCrewMemberByScanInput($updatedPayload['crew'], (string) $targetMember['id']) ?? $targetMember;
 
@@ -5096,6 +5391,7 @@ function executeGateScan(
             'action' => $resolvedAction,
             'punctuality' => $punctuality,
             'punctuality_label' => $punctualityLabel,
+            'call_time' => $callTime,
             'scanned_at' => date('H:i:s', $effectiveTs),
             'is_transit_transfer' => $isCrossFacilityTransfer,
             'transit_from' => $isCrossFacilityTransfer ? $prevFacilityName : null,
@@ -6355,16 +6651,16 @@ try {
             exit;
         }
 
-        $currentPayload = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
-        $activeCp = $currentPayload['activeCheckpoint'];
+        $activeCp = loadFastActiveCheckpoint($pdo, (string) $reqCpType, (int) $reqCpId);
         $visualConfirmed = !empty($_POST['visual_confirmed']) || !empty($jsonBody['visual_confirmed']);
         $reqUserId = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? 0);
         $lookupKey = $reqUserId > 0 ? (string) $reqUserId : $scanInput;
         $supOverridePin = trim((string) ($_POST['supervisor_pin'] ?? $jsonBody['supervisor_pin'] ?? ''));
+        $fastCrewPool = loadFastCrewPoolForScan($pdo, $lookupKey);
 
         $resolved = resolveScanInputWithAntiShadowing(
             $pdo,
-            $currentPayload['crew'],
+            $fastCrewPool,
             $activeCp,
             $lookupKey,
             $scanMode,
@@ -6392,7 +6688,10 @@ try {
             $scannedBy,
             $effectiveTs,
             $isOfflineSync,
-            ['checkin_method' => $isOfflineSync ? 'offline_operator_visual' : ($resolved['checkin_method'] ?? 'badge_scan')]
+            [
+                'checkin_method' => $isOfflineSync ? 'offline_operator_visual' : ($resolved['checkin_method'] ?? 'badge_scan'),
+                'fast_mode' => true,
+            ]
         );
 
         echo json_encode($result);
@@ -6419,16 +6718,17 @@ try {
         $supervisorPin = trim((string) ($_POST['supervisor_pin'] ?? $jsonBody['supervisor_pin'] ?? ''));
         $overrideReason = trim((string) ($_POST['override_reason'] ?? $jsonBody['override_reason'] ?? ''));
 
-        $currentPayload = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
-        $activeCp = $currentPayload['activeCheckpoint'];
+        $activeCp = loadFastActiveCheckpoint($pdo, (string) $reqCpType, (int) $reqCpId);
         $cpType = (string) $activeCp['type'];
         $cpId = (int) $activeCp['id'];
         $cpName = (string) $activeCp['name'];
         $callTime = (string) ($activeCp['call_time'] ?? '08:00');
 
+        $confirmLookupKey = $userId > 0 ? (string) $userId : $badgeCode;
+        $fastCrewPool = loadFastCrewPoolForScan($pdo, $confirmLookupKey);
         $targetMember = null;
         if ($userId > 0) {
-            foreach ($currentPayload['crew'] as $c) {
+            foreach ($fastCrewPool as $c) {
                 if ((int)$c['id'] === $userId) {
                     $targetMember = $c;
                     break;
@@ -6436,7 +6736,7 @@ try {
             }
         }
         if (!$targetMember && $badgeCode !== '') {
-            $targetMember = findCrewMemberByScanInput($currentPayload['crew'], $badgeCode);
+            $targetMember = findCrewMemberByScanInput($fastCrewPool, $badgeCode);
         }
 
         if (!$targetMember) {
@@ -6674,8 +6974,28 @@ try {
             $noteText,
         ]);
 
-        $updatedPayload = buildFullPayload($pdo, $activeDb, $cpType, $cpId);
-        $updatedMember = findCrewMemberByScanInput($updatedPayload['crew'], (string) $targetMember['id']) ?? $targetMember;
+        $updatedMember = $targetMember;
+        if ($allowed) {
+            if ($resolvedAction === 'check_in') {
+                $updatedMember['daily_state'] = 'checked_in';
+                $updatedMember['check_in_full'] = date('h:i:s A');
+                $updatedMember['check_out_full'] = null;
+                $updatedMember['badge_status'] = 'active';
+                $updatedMember['punctuality_code'] = $punctuality;
+                $updatedMember['punctuality'] = $punctualityLabel;
+                $updatedMember['last_checkpoint_type'] = $cpType;
+                $updatedMember['last_checkpoint_id'] = $cpId;
+                $updatedMember['last_checkpoint_name'] = $cpName;
+            } elseif ($resolvedAction === 'check_out') {
+                $updatedMember['daily_state'] = 'checked_out';
+                $updatedMember['check_out_full'] = date('h:i:s A');
+                $updatedMember['last_checkpoint_type'] = $cpType;
+                $updatedMember['last_checkpoint_id'] = $cpId;
+                $updatedMember['last_checkpoint_name'] = $cpName;
+            }
+        } elseif ($decision === 'decline_in' && stripos((string) $denialReason, 'late') !== false) {
+            $updatedMember['badge_status'] = 'disabled_late';
+        }
 
         $verification = buildVerificationCardPayload(
             $pdo,
@@ -6696,7 +7016,7 @@ try {
             ]
         );
 
-        $verification['bootstrap'] = $updatedPayload;
+        $verification['fast_scan'] = true;
         $verification['decision'] = $decision;
         $verification['diff_minutes'] = $diffMinutes;
         echo json_encode($verification);

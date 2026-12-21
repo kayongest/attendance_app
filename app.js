@@ -1428,14 +1428,6 @@
       data.confirmed = true;
       state.currentVerification = data;
       state.timelinePage = 1;
-      if (data.bootstrap) {
-        applyBootstrapPayload(data.bootstrap, true);
-      } else {
-        renderAll();
-      }
-      if (state.timelineRange && state.timelineRange !== 'today') {
-        fetchAttendanceReport(state.timelineRange);
-      }
 
       if (decision === 'approve_out') {
         playKioskChime('checkout');
@@ -1463,6 +1455,7 @@
       showToast(statusMsg);
 
       startKioskCountdown(3200);
+      syncAfterFastGateScan(data);
     } catch (err) {
       showToast('Error communicating with Gate Terminal API');
       playKioskChime('decline');
@@ -1862,6 +1855,46 @@
     }
   }
 
+  let fastScanBgSyncTimer = null;
+  function syncAfterFastGateScan(data) {
+    if (data && data.badge && data.badge.user_id && Array.isArray(state.crew)) {
+      const targetUid = Number(data.badge.user_id);
+      const localMember = state.crew.find((c) => Number(c.id) === targetUid);
+      if (localMember) {
+        if (data.badge.daily_state) localMember.daily_state = data.badge.daily_state;
+        if (data.badge.badge_status) localMember.badge_status = data.badge.badge_status;
+        if (data.check_in_time !== undefined) localMember.check_in_full = data.check_in_time;
+        if (data.check_out_time !== undefined) localMember.check_out_full = data.check_out_time;
+        if (data.allowed && (data.action === 'check_in' || data.action === 'check_out')) {
+          localMember.last_checkpoint_type = data.checkpoint_type || state.checkpointType;
+          localMember.last_checkpoint_id = data.checkpoint_id || state.checkpointId;
+          localMember.last_checkpoint_name = data.checkpoint_name || state.activeCheckpoint?.name || '';
+        }
+      }
+    }
+
+    if (fastScanBgSyncTimer) {
+      clearTimeout(fastScanBgSyncTimer);
+      fastScanBgSyncTimer = null;
+    }
+    if (data && data.bootstrap) {
+      fastScanBgSyncTimer = setTimeout(() => {
+        applyBootstrapPayload(data.bootstrap, true);
+        if (state.timelineRange && state.timelineRange !== 'today') {
+          fetchAttendanceReport(state.timelineRange);
+        }
+      }, 60);
+      return;
+    }
+    // Non-blocking background sync so KPIs, Timeline, and Roll-Call stay live without delaying the scan modal
+    fastScanBgSyncTimer = setTimeout(() => {
+      fetchBootstrap(true).catch(() => {});
+      if (state.timelineRange && state.timelineRange !== 'today') {
+        fetchAttendanceReport(state.timelineRange);
+      }
+    }, 120);
+  }
+
   async function triggerGateScan(scanInput, forcedMode = null, visualConfirmed = false) {
     if (state.terminalScreenLocked) {
       showToast('Terminal screen is LOCKED. Enter the warehouse PIN to unlock scanning.');
@@ -1872,6 +1905,14 @@
     if (gateScanInFlight) return;
     gateScanInFlight = true;
     const modeToUse = forcedMode || state.scanMode || 'auto';
+    const scanSubmitBtn = document.querySelector('#kiosk-scan-form .kiosk-hero-scan-btn');
+    const scanSubmitLabel = scanSubmitBtn ? scanSubmitBtn.querySelector('span') : null;
+    const origScanBtnText = scanSubmitLabel ? scanSubmitLabel.textContent : '';
+    if (scanSubmitBtn) {
+      scanSubmitBtn.disabled = true;
+      scanSubmitBtn.classList.add('is-scanning');
+      if (scanSubmitLabel) scanSubmitLabel.textContent = 'Verifying...';
+    }
 
     if (navigator.onLine === false) {
       const qCount = enqueueOfflineScan(scanInput, modeToUse);
@@ -1879,6 +1920,11 @@
       showToast(`Offline: Saved scan for "${scanInput}" (${qCount} queued to sync).`);
       const kioskInp = document.getElementById('kiosk-badge-input');
       if (kioskInp) kioskInp.value = '';
+      if (scanSubmitBtn) {
+        scanSubmitBtn.disabled = false;
+        scanSubmitBtn.classList.remove('is-scanning');
+        if (scanSubmitLabel && origScanBtnText) scanSubmitLabel.textContent = origScanBtnText;
+      }
       gateScanInFlight = false;
       return;
     }
@@ -1937,16 +1983,18 @@
         state.selectedCrewId = Number(data.badge.user_id);
       }
       state.currentVerification = data;
-
       state.timelinePage = 1;
-      if (data.bootstrap) {
-        applyBootstrapPayload(data.bootstrap, true);
-      } else {
-        renderAll();
+
+      // 1. Open Centered Kiosk Modal & play audio IMMEDIATELY (zero wait for full-app re-render)
+      const backdrop = document.getElementById('kiosk-modal-backdrop');
+      if (backdrop) {
+        backdrop.style.display = 'flex';
+        backdrop.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
       }
-      if (state.timelineRange && state.timelineRange !== 'today') {
-        fetchAttendanceReport(state.timelineRange);
-      }
+      showVerificationCard();
+      renderVerificationDeck();
+      startKioskCountdown(4000);
 
       if (!data.allowed) {
         playKioskChime('decline');
@@ -1956,7 +2004,7 @@
         playKioskChime('approve');
       }
 
-      // Sync kiosk input & match tag with verified badge
+      // 2. Sync kiosk input & match tag with verified badge
       const kioskInp = document.getElementById('kiosk-badge-input');
       const kioskTag = document.getElementById('kiosk-search-match-tag');
       const kioskClr = document.getElementById('kiosk-input-clear-btn');
@@ -1973,23 +2021,15 @@
         kioskInp.select();
       }
 
-      // Open Centered Kiosk Modal, render Full Navy / Amber Checked-Out Card, start 4s auto-return
-      const backdrop = document.getElementById('kiosk-modal-backdrop');
-      if (backdrop) {
-        backdrop.style.display = 'flex';
-        backdrop.setAttribute('aria-hidden', 'false');
-        document.body.style.overflow = 'hidden';
-      }
-      showVerificationCard();
-      renderVerificationDeck();
-      startKioskCountdown(4000);
-
       const statusTxt = data.duplicate_prevented
         ? (data.reason || 'Scan already recorded')
         : (data.allowed
           ? `${data.action === 'check_out' ? 'CHECKED OUT' : 'ACCESS GRANTED'}`
           : `ACCESS DENIED — ${data.reason}`);
       showToast(`${data.badge ? data.badge.full_name : scanInput}: ${statusTxt}`);
+
+      // 3. Refresh dashboard KPIs / Timeline / Roll-Call silently in the background
+      syncAfterFastGateScan(data);
     } catch (err) {
       if (navigator.onLine === false || (err && err.name === 'TypeError')) {
         const qCount = enqueueOfflineScan(scanInput, modeToUse);
@@ -1999,6 +2039,11 @@
         showToast('Error communicating with Gate Terminal API');
       }
     } finally {
+      if (scanSubmitBtn) {
+        scanSubmitBtn.disabled = false;
+        scanSubmitBtn.classList.remove('is-scanning');
+        if (scanSubmitLabel && origScanBtnText) scanSubmitLabel.textContent = origScanBtnText;
+      }
       gateScanInFlight = false;
     }
   }
