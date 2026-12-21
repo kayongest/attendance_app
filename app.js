@@ -10364,10 +10364,11 @@
     });
   }
 
-  function renderCrewRowsHtml(list) {
+  function renderCrewRowsHtml(list, opts = {}) {
     if (list.length === 0) {
       return `<div style="padding: 28px; text-align: center; font-size: 12px; color: var(--text-secondary);">No crew members match the selected filter criteria.</div>`;
     }
+    const hideClearance = Boolean(opts && opts.hideClearance);
 
     return list
       .map((c) => {
@@ -10393,12 +10394,12 @@
                 <span class="company-role">${escapeHtml(c.role_display)}</span>
               </div>
             </div>
-            <div class="col-ticket">
+            ${hideClearance ? '' : `<div class="col-ticket">
               <span class="tier-pill-soft ${escapeHtml(c.clearance_code)}">
                 <span class="tier-code-badge tier-code-${escapeHtml(c.clearance_code)}">${escapeHtml(c.clearance_code)}</span>
                 <span>${escapeHtml(c.clearance_short)}</span>
               </span>
-            </div>
+            </div>`}
             <div class="col-reg-date">
               <div class="badge-code-mono-pill">
                 <span class="badge-code-primary">${escapeHtml(c.badge_code)}</span>
@@ -10524,7 +10525,7 @@
     const endIndex = Math.min(startIndex + perPage, totalItems);
     const pagedList = list.slice(startIndex, endIndex);
 
-    rowsEl.innerHTML = renderCrewRowsHtml(pagedList);
+    rowsEl.innerHTML = renderCrewRowsHtml(pagedList, { hideClearance: scope === 'dir' });
 
     if (countEl) {
       if (totalItems === 0) {
