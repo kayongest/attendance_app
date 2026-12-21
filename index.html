@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v92" />
+  <link rel="stylesheet" href="styles.css?v=20261221_v94" />
 </head>
 
 <body>
@@ -1270,14 +1270,25 @@
             <!-- Per-Event / Per-Stock-Gate Quick Overview Cards -->
             <div class="ov-reports-cards-strip" id="ov-reports-cards-strip"></div>
 
+            <!-- Inline Table Search Toolbar -->
+            <div class="ov-reports-table-toolbar">
+              <label class="table-search-box ov-rep-table-search-box" for="ov-rep-table-search">
+                <img src="assets/search-table.svg" alt="" class="svg-icon" />
+                <input type="search" id="ov-rep-table-search" class="table-search-input"
+                  placeholder="Quick search table by name, badge, department, status..." autocomplete="off" />
+              </label>
+              <span class="results-count" id="ov-reports-page-badge">5 per page</span>
+            </div>
+
             <!-- Detailed Filtered Report Table -->
             <div class="ov-reports-table-wrap" id="ov-reports-table-wrap">
               <div class="ov-reports-empty">Select the Reports tab to load Event &amp; Stock Gate Attendance records.</div>
             </div>
 
-            <!-- Footer Summary -->
+            <!-- Footer Summary & Pagination -->
             <div class="table-footer ov-reports-footer">
               <span class="results-count" id="ov-reports-results-count">Showing 0 records</span>
+              <div class="page-controls ov-reports-pagination" id="ov-reports-pagination"></div>
               <span class="results-count" id="ov-reports-generated-at"></span>
             </div>
           </section>
@@ -8955,7 +8966,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v92"></script>
+  <script src="app.js?v=20261221_v94"></script>
 </body>
 
 </html>

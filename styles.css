@@ -19261,6 +19261,72 @@ button, input, select, option, optgroup, textarea,
   color: #93c5fd;
 }
 
+/* Dashboard Reports Table Search Toolbar & 5/Page Pagination */
+.ov-reports-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 8px;
+}
+
+.ov-rep-table-search-box {
+  max-width: 340px;
+  flex: 1 1 220px;
+}
+
+.ov-reports-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ov-reports-pagination {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ov-rep-page-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.ov-rep-page-btn:hover:not(:disabled):not(.is-active) {
+  border-color: var(--brand-primary, #2A835F);
+  color: var(--brand-primary, #2A835F);
+}
+
+.ov-rep-page-btn.is-active {
+  background: var(--brand-primary, #2A835F);
+  border-color: var(--brand-primary, #2A835F);
+  color: #ffffff;
+}
+
+.ov-rep-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ov-rep-page-ellipsis {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 
 
 

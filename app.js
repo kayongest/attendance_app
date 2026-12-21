@@ -2372,6 +2372,8 @@
         department: 'all',
         dateFrom: '',
         dateTo: '',
+        page: 1,
+        pageSize: 5,
         data: null,
         loading: false,
         bound: false,
@@ -2397,38 +2399,55 @@
         if (rep.scope !== nextScope) {
           rep.scope = nextScope;
           rep.status = 'all';
+          rep.page = 1;
           syncDashboardReportsFilterControls();
           renderDashboardReportsView();
         }
       });
     }
 
-    document.getElementById('ov-rep-search')?.addEventListener('input', (e) => {
-      rep.q = String(e.target.value || '');
+    const syncReportSearchQuery = (val, sourceId) => {
+      rep.q = String(val || '');
+      rep.page = 1;
+      const otherId = sourceId === 'ov-rep-table-search' ? 'ov-rep-search' : 'ov-rep-table-search';
+      const otherEl = document.getElementById(otherId);
+      if (otherEl && otherEl.value !== rep.q) otherEl.value = rep.q;
       renderDashboardReportsView();
+    };
+    document.getElementById('ov-rep-search')?.addEventListener('input', (e) => {
+      syncReportSearchQuery(e.target.value, 'ov-rep-search');
+    });
+    document.getElementById('ov-rep-table-search')?.addEventListener('input', (e) => {
+      syncReportSearchQuery(e.target.value, 'ov-rep-table-search');
     });
     document.getElementById('ov-rep-event-filter')?.addEventListener('change', (e) => {
       rep.eventId = String(e.target.value || 'all');
+      rep.page = 1;
       renderDashboardReportsView();
     });
     document.getElementById('ov-rep-warehouse-filter')?.addEventListener('change', (e) => {
       rep.warehouse = String(e.target.value || 'all');
+      rep.page = 1;
       renderDashboardReportsView();
     });
     document.getElementById('ov-rep-status-filter')?.addEventListener('change', (e) => {
       rep.status = String(e.target.value || 'all');
+      rep.page = 1;
       renderDashboardReportsView();
     });
     document.getElementById('ov-rep-dept-filter')?.addEventListener('change', (e) => {
       rep.department = String(e.target.value || 'all');
+      rep.page = 1;
       renderDashboardReportsView();
     });
     document.getElementById('ov-rep-date-from')?.addEventListener('change', (e) => {
       rep.dateFrom = String(e.target.value || '');
+      rep.page = 1;
       renderDashboardReportsView();
     });
     document.getElementById('ov-rep-date-to')?.addEventListener('change', (e) => {
       rep.dateTo = String(e.target.value || '');
+      rep.page = 1;
       renderDashboardReportsView();
     });
 
@@ -2440,8 +2459,10 @@
       rep.department = 'all';
       rep.dateFrom = '';
       rep.dateTo = '';
+      rep.page = 1;
       const ids = {
         'ov-rep-search': '',
+        'ov-rep-table-search': '',
         'ov-rep-event-filter': 'all',
         'ov-rep-warehouse-filter': 'all',
         'ov-rep-status-filter': 'all',
@@ -2454,6 +2475,16 @@
         if (el) el.value = val;
       });
       renderDashboardReportsView();
+    });
+
+    document.getElementById('ov-reports-pagination')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.js-ov-rep-page-btn[data-page]');
+      if (!btn || btn.disabled) return;
+      const nextPage = Number(btn.getAttribute('data-page') || 1);
+      if (Number.isFinite(nextPage) && nextPage >= 1 && nextPage !== rep.page) {
+        rep.page = nextPage;
+        renderDashboardReportsView();
+      }
     });
 
     document.getElementById('ov-reports-refresh-btn')?.addEventListener('click', () => {
@@ -2499,6 +2530,7 @@
       if (evCard) {
         const evId = evCard.getAttribute('data-event-id') || 'all';
         rep.eventId = (rep.eventId === evId) ? 'all' : evId;
+        rep.page = 1;
         const evSel = document.getElementById('ov-rep-event-filter');
         if (evSel) evSel.value = rep.eventId;
         renderDashboardReportsView();
@@ -2508,6 +2540,7 @@
       if (whCard) {
         const whName = whCard.getAttribute('data-wh-name') || 'all';
         rep.warehouse = (rep.warehouse === whName) ? 'all' : whName;
+        rep.page = 1;
         const whSel = document.getElementById('ov-rep-warehouse-filter');
         if (whSel) whSel.value = rep.warehouse;
         renderDashboardReportsView();
@@ -2636,6 +2669,46 @@
     }
   }
 
+  function renderDashboardReportsPagination(totalItems, page, pageSize) {
+    const pagerEl = document.getElementById('ov-reports-pagination');
+    const badgeEl = document.getElementById('ov-reports-page-badge');
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    if (badgeEl) {
+      badgeEl.textContent = totalItems > 0
+        ? `Page ${page} of ${totalPages} · ${pageSize}/page`
+        : `${pageSize} per page`;
+    }
+    if (!pagerEl) return;
+    if (totalItems <= 0) {
+      pagerEl.innerHTML = '';
+      return;
+    }
+
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (page > 3) pages.push('...');
+      const startP = Math.max(2, page - 1);
+      const endP = Math.min(totalPages - 1, page + 1);
+      for (let i = startP; i <= endP; i++) pages.push(i);
+      if (page < totalPages - 2) pages.push('...');
+      pages.push(totalPages);
+    }
+
+    const numsHtml = pages.map((p) => p === '...'
+      ? '<span class="ov-rep-page-ellipsis">…</span>'
+      : `<button type="button" class="ov-rep-page-btn js-ov-rep-page-btn${p === page ? ' is-active' : ''}" data-page="${p}" ${p === page ? 'aria-current="page"' : ''}>${p}</button>`
+    ).join('');
+
+    pagerEl.innerHTML = `
+      <button type="button" class="ov-rep-page-btn js-ov-rep-page-btn" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>← Prev</button>
+      ${numsHtml}
+      <button type="button" class="ov-rep-page-btn js-ov-rep-page-btn" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>Next →</button>
+    `;
+  }
+
   function renderDashboardReportsView() {
     const rep = ensureDashboardReportsState();
     const data = rep.data;
@@ -2752,6 +2825,12 @@
         }
       }
 
+      const pageSize = Number(rep.pageSize) || 5;
+      const totalEvPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+      rep.page = Math.max(1, Math.min(Number(rep.page) || 1, totalEvPages));
+      const evStartIdx = (rep.page - 1) * pageSize;
+      const pageRows = filteredRows.slice(evStartIdx, evStartIdx + pageSize);
+
       if (!filteredRows.length) {
         tableWrap.innerHTML = '<div class="ov-reports-empty">No event attendance records match your current search &amp; filter selection.</div>';
       } else {
@@ -2770,7 +2849,7 @@
               </tr>
             </thead>
             <tbody>
-              ${filteredRows.map((r) => {
+              ${pageRows.map((r) => {
                 const dispCls = r.confirmation_status === 'confirmed'
                   ? 'status-badge-green-sm'
                   : (r.confirmation_status === 'declined' ? 'status-badge-red-sm' : (r.confirmation_status === 'walk_in' ? 'status-badge-purple-sm' : 'status-badge-amber-sm'));
@@ -2812,8 +2891,13 @@
         `;
       }
 
+      renderDashboardReportsPagination(filteredRows.length, rep.page, pageSize);
       if (resCountEl) {
-        resCountEl.textContent = `Showing ${filteredRows.length} of ${allRows.length} event attendance record${allRows.length === 1 ? '' : 's'}`;
+        if (filteredRows.length === 0) {
+          resCountEl.textContent = `Showing 0 of ${allRows.length} event attendance record${allRows.length === 1 ? '' : 's'}`;
+        } else {
+          resCountEl.textContent = `Showing ${evStartIdx + 1}–${evStartIdx + pageRows.length} of ${filteredRows.length} event attendance record${filteredRows.length === 1 ? '' : 's'}`;
+        }
       }
       return;
     }
@@ -2881,6 +2965,12 @@
       }).join('');
     }
 
+    const gatePageSize = Number(rep.pageSize) || 5;
+    const totalGatePages = Math.max(1, Math.ceil(filteredLogs.length / gatePageSize));
+    rep.page = Math.max(1, Math.min(Number(rep.page) || 1, totalGatePages));
+    const gateStartIdx = (rep.page - 1) * gatePageSize;
+    const pageGateLogs = filteredLogs.slice(gateStartIdx, gateStartIdx + gatePageSize);
+
     if (!filteredLogs.length) {
       tableWrap.innerHTML = '<div class="ov-reports-empty">No warehouse gate movements match your current search &amp; filter selection.</div>';
     } else {
@@ -2898,7 +2988,7 @@
             </tr>
           </thead>
           <tbody>
-            ${filteredLogs.map((g) => {
+            ${pageGateLogs.map((g) => {
               const actCls = g.scan_action === 'check_in'
                 ? 'status-badge-green-sm'
                 : (g.scan_action === 'check_out' ? 'status-badge-blue-sm' : 'status-badge-purple-sm');
@@ -2933,8 +3023,13 @@
       `;
     }
 
+    renderDashboardReportsPagination(filteredLogs.length, rep.page, gatePageSize);
     if (resCountEl) {
-      resCountEl.textContent = `Showing ${filteredLogs.length} of ${allGateLogs.length} warehouse gate movement${allGateLogs.length === 1 ? '' : 's'}`;
+      if (filteredLogs.length === 0) {
+        resCountEl.textContent = `Showing 0 of ${allGateLogs.length} warehouse gate movement${allGateLogs.length === 1 ? '' : 's'}`;
+      } else {
+        resCountEl.textContent = `Showing ${gateStartIdx + 1}–${gateStartIdx + pageGateLogs.length} of ${filteredLogs.length} warehouse gate movement${filteredLogs.length === 1 ? '' : 's'}`;
+      }
     }
   }
 
@@ -5667,6 +5762,7 @@
       const sortedUsers = [...crewList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
       const latestUser = sortedUsers[0];
       const userIdKey = `user-added-${latestUser.id || latestUser.full_name || '0'}`;
+      const canOpenUsers = isScreenPermittedForCurrentUser('users');
       items.push({
         id: userIdKey,
         type: 'users',
@@ -5675,15 +5771,19 @@
         desc: `${latestUser.role_display || latestUser.role || 'Crew'} · ${latestUser.clearance_code || 'L1'} (${crewList.length} total staff in directory)`,
         time: latestUser.created_at ? String(latestUser.created_at).slice(0, 16) : 'Directory synced',
         unread: !state.readNotifIds.has(userIdKey),
-        targetScreen: 'attendees',
+        targetScreen: canOpenUsers ? 'users' : 'attendees',
         targetScrollId: '',
-        actionHint: 'Staff ID Badges →',
+        targetUserId: Number(latestUser.id || 0),
+        targetBadgeCode: String(latestUser.badge_code || ''),
+        targetSearch: String(latestUser.full_name || latestUser.username || ''),
+        actionHint: 'View Staff Profile →',
       });
     }
 
     // 2. Permission Granted (Latest granted gate scans or active clearance tiers)
     const grantedScans = timeline.filter((t) => String(t.status || '').toLowerCase() !== 'denied');
     if (canSeeGateScanAlerts && grantedScans.length > 0) {
+      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
       grantedScans.slice(0, 2).forEach((scan, idx) => {
         const grantKey = `perm-granted-${scan.id || scan.badge_code || idx}-${scan.time_formatted || scan.time || ''}`;
         const scanAction = String(scan.action || scan.event_type || 'Check-in').toUpperCase();
@@ -5695,9 +5795,13 @@
           desc: `${scanAction} · ${scan.clearance_code || 'L2'} verified at ${scan.checkpoint_name || 'Checkpoint'}`,
           time: scan.time_formatted || scan.time || 'Today',
           unread: !state.readNotifIds.has(grantKey),
-          targetScreen: 'attendees',
-          targetScrollId: '',
-          actionHint: 'Staff ID Badges →',
+          targetScreen: canOpenOverview ? 'overview' : 'attendees',
+          targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
+          targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
+          targetUserId: Number(scan.user_id || 0),
+          targetBadgeCode: String(scan.badge_code || ''),
+          targetSearch: String(scan.full_name || scan.badge_code || ''),
+          actionHint: canOpenOverview ? 'View Scan in Timeline →' : 'Staff ID Badges →',
         });
       });
     } else if (canSeeOverviewAlerts) {
@@ -5725,6 +5829,8 @@
         return `${w.name || 'Warehouse'} (${wCrew.length})`;
       });
       const stockKey = `active-stocks-${activeWhs.length}-${summaryParts.join('|')}`;
+      const canOpenEvents = isScreenPermittedForCurrentUser('events');
+      const canOpenPortals = isScreenPermittedForCurrentUser('standalone-portals');
       items.push({
         id: stockKey,
         type: 'stock',
@@ -5733,9 +5839,10 @@
         desc: summaryParts.join(' · '),
         time: 'Active hubs',
         unread: !state.readNotifIds.has(stockKey),
-        targetScreen: 'attendees',
+        targetScreen: canOpenEvents ? 'events' : (canOpenPortals ? 'standalone-portals' : 'overview'),
+        targetEventsHubTab: canOpenEvents ? 'warehouses' : '',
         targetScrollId: '',
-        actionHint: 'Staff ID Badges →',
+        actionHint: canOpenEvents ? 'Facility Gates →' : (canOpenPortals ? 'Gate Portals →' : 'Dashboard →'),
       });
     }
 
@@ -5743,6 +5850,7 @@
     const deniedScan = timeline.find((t) => String(t.status || '').toLowerCase() === 'denied');
     if (canSeeGateScanAlerts && deniedScan) {
       const denyKey = `perm-denied-${deniedScan.id || deniedScan.badge_code || '0'}-${deniedScan.time_formatted || deniedScan.time || ''}`;
+      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
       items.push({
         id: denyKey,
         type: 'denied',
@@ -5751,9 +5859,13 @@
         desc: `${deniedScan.denial_reason || 'Insufficient clearance'} at ${deniedScan.checkpoint_name || 'Checkpoint'}`,
         time: deniedScan.time_formatted || deniedScan.time || 'Today',
         unread: !state.readNotifIds.has(denyKey),
-        targetScreen: 'attendees',
-        targetScrollId: '',
-        actionHint: 'Staff ID Badges →',
+        targetScreen: canOpenOverview ? 'overview' : 'attendees',
+        targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
+        targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
+        targetUserId: Number(deniedScan.user_id || 0),
+        targetBadgeCode: String(deniedScan.badge_code || ''),
+        targetSearch: String(deniedScan.full_name || deniedScan.badge_code || ''),
+        actionHint: canOpenOverview ? 'Inspect Denied Scan →' : 'Staff ID Badges →',
       });
     }
 
@@ -5780,7 +5892,7 @@
     // 6. Pending Event Dispatch Confirmation for Crew / Techs / Support
     const pendingAssigns = (state.myPendingAssignments || []).filter((a) => String(a.confirmation_status) === 'pending');
     if (pendingAssigns.length > 0) {
-      const isTechOnlyUser = isCurrentUserTechnician();
+      const canOpenTerm = isScreenPermittedForCurrentUser('terminals');
       pendingAssigns.slice(0, 5).forEach((a) => {
         const asgKey = `event-asg-pending-${a.event_id}-${a.id}`;
         items.unshift({
@@ -5791,11 +5903,12 @@
           desc: `Branch: ${a.branch_dept || 'Crew'} · Call-time ${a.call_time || '08:00'} · Click to open & confirm`,
           time: a.event_date || 'Pending',
           unread: !state.readNotifIds.has(asgKey),
-          targetScreen: isTechOnlyUser ? 'terminals' : 'attendees',
-          targetScrollId: isTechOnlyUser ? 'pane-kiosk-assignments-card' : 'my-assignments-inbox-card',
+          targetScreen: canOpenTerm ? 'terminals' : 'attendees',
+          targetTerminalsTab: canOpenTerm ? 'mypass' : '',
+          targetScrollId: canOpenTerm ? 'pane-kiosk-assignments-card' : 'my-assignments-inbox-card',
           targetEventId: String(a.event_id || ''),
           targetTierKey: String(a.branch_dept || '').toLowerCase() === 'support staff' ? 'tier4_support' : 'tier3_technicians',
-          actionHint: isTechOnlyUser ? 'Assignments · Confirm →' : 'Staff ID Badges · Confirm →',
+          actionHint: canOpenTerm ? 'My Pass & Deployments · Confirm →' : 'Staff ID Badges · Confirm →',
         });
       });
     }
@@ -6008,7 +6121,10 @@
     if (eventId !== undefined && eventId !== null) {
       const targetEvId = String(eventId);
       const visibleEvents = getVisibleEventsList();
-      if (!targetEvId || visibleEvents.some((ev) => String(ev.raw_id || ev.id) === targetEvId)) {
+      const allVenueEvents = Array.isArray(state.checkpoints?.event_venues) ? state.checkpoints.event_venues : [];
+      const existsInVisible = visibleEvents.some((ev) => String(ev.raw_id || ev.id) === targetEvId);
+      const existsForAdmin = isCurrentUserAdmin() && allVenueEvents.some((ev) => String(ev.raw_id || ev.id) === targetEvId);
+      if (!targetEvId || existsInVisible || existsForAdmin) {
         state.selectedDispatchEventId = targetEvId;
         const pageSel = document.getElementById('dispatch-page-event-select');
         const settingsSel = document.getElementById('dispatch-event-select');
@@ -6026,7 +6142,8 @@
 
   function handleNotificationItemClick(notif) {
     if (!notif) return;
-    const notifId = String(notif.id || '');
+    const clickedNotif = Object.assign({}, notif);
+    const notifId = String(clickedNotif.id || '');
     if (notifId) {
       state.readNotifIds.add(notifId);
       notif.unread = false;
@@ -6041,23 +6158,79 @@
 
     closeAllTopbarDropdowns();
 
-    selectDispatchTarget(notif.targetEventId || null, notif.targetTierKey || '');
-
-    let destScreen = String(notif.targetScreen || 'attendees');
+    let destScreen = String(clickedNotif.targetScreen || 'attendees');
     if (!isScreenPermittedForCurrentUser(destScreen)) {
       destScreen = isScreenPermittedForCurrentUser('dispatch-flow') ? 'dispatch-flow' : 'attendees';
     }
 
     if (destScreen === 'dispatch-flow') {
-      switchScreen('dispatch-flow', notif.targetScrollId || null);
+      selectDispatchTarget(clickedNotif.targetEventId || null, clickedNotif.targetTierKey || '');
+      switchScreen('dispatch-flow', clickedNotif.targetScrollId || 'dispatch-flow-inspector');
       renderDispatchViews();
-      focusElementTemporarily(notif.targetScrollId || 'dispatch-flow-inspector');
-    } else {
+      focusElementTemporarily(clickedNotif.targetScrollId || 'dispatch-flow-inspector');
+      return;
+    }
+
+    if (destScreen === 'overview' && clickedNotif.targetOverviewTab === 'liveActivities') {
+      switchScreen('overview');
+      if (typeof setActiveOverviewTab === 'function') {
+        setActiveOverviewTab('liveActivities', { persist: false });
+      }
+      if (clickedNotif.targetSearch) {
+        const tlInp = document.getElementById('timeline-search-input');
+        if (tlInp) tlInp.value = clickedNotif.targetSearch;
+        state.timelineSearch = clickedNotif.targetSearch;
+        state.timelinePage = 1;
+        if (typeof renderActivityTimeline === 'function') renderActivityTimeline();
+      }
+      focusElementTemporarily('overview-section-activity');
+      return;
+    }
+
+    if (destScreen === 'events' && clickedNotif.targetEventsHubTab) {
+      state.eventsHubTab = clickedNotif.targetEventsHubTab;
+      switchScreen('events');
+      if (typeof switchEventsHubTab === 'function') switchEventsHubTab(clickedNotif.targetEventsHubTab);
+      return;
+    }
+
+    if (destScreen === 'users') {
+      switchScreen('users');
+      if (clickedNotif.targetSearch) {
+        const uInp = document.getElementById('users-search-input');
+        if (uInp) {
+          uInp.value = clickedNotif.targetSearch;
+          uInp.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+      return;
+    }
+
+    if (destScreen === 'terminals') {
+      if (clickedNotif.targetTerminalsTab && typeof setActiveTerminalsTab === 'function') {
+        setActiveTerminalsTab(clickedNotif.targetTerminalsTab, { persist: false });
+      }
       renderMyAssignmentsInboxCard();
       renderMyRollCallAlertBanner();
-      switchScreen(destScreen, notif.targetScrollId || null);
-      focusElementTemporarily(notif.targetScrollId || '');
+      switchScreen('terminals', clickedNotif.targetScrollId || null);
+      focusElementTemporarily(clickedNotif.targetScrollId || '');
+      return;
     }
+
+    renderMyAssignmentsInboxCard();
+    renderMyRollCallAlertBanner();
+    switchScreen(destScreen, clickedNotif.targetScrollId || null);
+    if (destScreen === 'attendees' && clickedNotif.targetSearch) {
+      const dInp = document.getElementById('directory-attendee-search');
+      if (dInp) {
+        dInp.value = clickedNotif.targetSearch;
+        dInp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    if (clickedNotif.targetUserId && typeof highlightSelectedCrewRow === 'function') {
+      highlightSelectedCrewRow(clickedNotif.targetUserId);
+    }
+    focusElementTemporarily(clickedNotif.targetScrollId || '');
   }
 
   function renderNotificationsList() {
@@ -27303,11 +27476,14 @@
     const notifList = document.getElementById('topbar-notif-list');
     if (notifList) {
       notifList.addEventListener('click', (e) => {
-        const itemBtn = e.target.closest('.notif-item[data-notif-idx]');
+        const itemBtn = e.target.closest('.notif-item[data-notif-id], .notif-item[data-notif-idx]');
         if (!itemBtn) return;
         e.stopPropagation();
+        const nid = itemBtn.getAttribute('data-notif-id') || '';
         const idx = Number(itemBtn.getAttribute('data-notif-idx'));
-        const notif = Number.isInteger(idx) && state.notifications ? state.notifications[idx] : null;
+        const notif = (nid && Array.isArray(state.notifications)
+          ? state.notifications.find((n) => String(n.id || '') === nid)
+          : null) || (Number.isInteger(idx) && state.notifications ? state.notifications[idx] : null);
         if (notif) {
           handleNotificationItemClick(notif);
         }
@@ -27318,7 +27494,18 @@
     if (viewAllLogs) {
       viewAllLogs.addEventListener('click', () => {
         closeAllTopbarDropdowns();
-        switchScreen('overview', 'activity-timeline-card');
+        switchScreen('overview');
+        if (typeof setActiveOverviewTab === 'function') {
+          setActiveOverviewTab('liveActivities', { persist: true });
+        }
+        const tlSearch = document.getElementById('timeline-search-input');
+        if (tlSearch && tlSearch.value) {
+          tlSearch.value = '';
+          state.timelineSearch = '';
+          state.timelinePage = 1;
+          if (typeof renderActivityTimeline === 'function') renderActivityTimeline();
+        }
+        focusElementTemporarily('overview-section-activity');
       });
     }
 
