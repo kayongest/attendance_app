@@ -16,7 +16,7 @@
     stationLocked: localStorage.getItem('ability_station_locked') === '1',
     terminalScreenLocked: true,
     scanMode: 'auto',
-    dbSource: 'ability_db',
+    dbSource: 'attendance_app',
     clearanceMatrix: [
       { id: 1, key: 'L1_VENUE_BASIC', level_key: 'L1_VENUE_BASIC', code: 'L1', title: 'Level 1 — Venue Crew', short: 'Assigned Venues Only', short_name: 'Assigned Venues Only', color: '#16a34a', description: 'Standard crew access restricted strictly to assigned Event Venues during scheduled calltimes.', venue_rule: 'YES', venue_Rule: 'YES', stock_rule: 'ALL', is_system: 1, is_active: 1, sort_order: 1, member_count: 0 },
       { id: 2, key: 'L2_TECH_STAGE', level_key: 'L2_TECH_STAGE', code: 'L2', title: 'Level 2 — Technical & Stage', short: 'Technical', short_name: 'Technical', color: '#2563eb', description: 'Access to Technical Stage areas, FOH/Backstage at assigned Event Venues, and designated Dispatch Stock Locations.', venue_rule: 'YES', venue_Rule: 'YES', stock_rule: 'YES', is_system: 1, is_active: 1, sort_order: 2, member_count: 16 },
@@ -142,6 +142,26 @@
     usersPerPage: 4,
     usersDisplayMode: 'cards',
     usersFiltersOpen: false,
+    // Leave Requests Module (4-step flow: Tech -> Tech Lead -> CTO -> HR + CRUD)
+    leaveRequests: [],
+    leaveCounts: { pending: 0, pending_tech_lead: 0, pending_cto: 0, pending_hr: 0, approved: 0, rejected: 0, all: 0 },
+    leaveCanApprove: false,
+    leavePermissions: { is_admin: false, is_tech_lead: false, is_cto: false, is_hr: false, can_manage_policy: false, can_apply_for_others: false },
+    leaveTypes: [],
+    leaveBalanceAdjustments: [],
+    leaveTechLeads: [],
+    leaveMyBalances: [],
+    leaveAllowances: {},
+    leaveStatusTab: 'pending',
+    leaveStageFilter: 'all',
+    leaveSearch: '',
+    leaveTypeFilter: 'all',
+    leaveDeptFilter: 'all',
+    leaveFiltersOpen: false,
+    selectedLeaveRequestId: null,
+    pendingLeaveRequestCount: 0,
+    editingLeaveTypeId: 0,
+    editingLeaveAdjId: 0,
     selectedUserIds: new Set(),
     lastFilteredUserIds: [],
     bulkUploadRows: [],
@@ -829,7 +849,7 @@
     if (data.csrfToken) {
       applySessionCsrfToken(data.csrfToken);
     }
-    state.dbSource = data.dbSource || 'ability_db';
+    state.dbSource = data.dbSource || 'attendance_app';
     if (Array.isArray(data.clearanceMatrix) && data.clearanceMatrix.length > 0) {
       state.clearanceMatrix = data.clearanceMatrix;
     }
@@ -848,6 +868,9 @@
     state.activityTimeline = Array.isArray(data.activityTimeline) ? data.activityTimeline : [];
     state.shiftRequests = Array.isArray(data.shiftRequests) ? data.shiftRequests : [];
     state.pendingShiftRequestCount = Number(data.pendingShiftRequestCount ?? state.shiftRequests.filter((r) => r.status === 'pending').length);
+    if (typeof data.pendingLeaveRequestCount !== 'undefined') {
+      state.pendingLeaveRequestCount = Number(data.pendingLeaveRequestCount || 0);
+    }
     if (Array.isArray(data.read_notif_ids)) {
       state.readNotifIds = new Set(data.read_notif_ids.map((id) => String(id)));
     }
@@ -2232,6 +2255,7 @@
       'security_manager',
       'stock_manager',
       'stock_controller',
+      'hr',
     ].includes(r);
   }
 
@@ -2364,7 +2388,7 @@
   function ensureDashboardReportsState() {
     if (!state.dashboardReports) {
       state.dashboardReports = {
-        scope: 'events', // 'events' | 'stock_gate'
+        scope: 'events', // 'events' | 'stock_gate' | 'workforce_365'
         q: '',
         eventId: 'all',
         warehouse: 'all',
@@ -2372,6 +2396,10 @@
         department: 'all',
         dateFrom: '',
         dateTo: '',
+        w365Range: '30d',
+        w365Data: null,
+        w365Loading: false,
+        w365FetchedAt: 0,
         page: 1,
         pageSize: 5,
         data: null,
@@ -2395,13 +2423,19 @@
         const btn = e.target.closest('.ov-rep-subtab[data-report-scope]');
         if (!btn) return;
         const rawScope = btn.getAttribute('data-report-scope') || 'events';
-        const nextScope = rawScope === 'stock_gate' ? 'stock_gate' : 'events';
+        const nextScope = rawScope === 'stock_gate'
+          ? 'stock_gate'
+          : (rawScope === 'workforce_365' ? 'workforce_365' : 'events');
         if (rep.scope !== nextScope) {
           rep.scope = nextScope;
           rep.status = 'all';
           rep.page = 1;
           syncDashboardReportsFilterControls();
-          renderDashboardReportsView();
+          if (nextScope === 'workforce_365' && !rep.w365Data) {
+            loadWorkforce365Summary(true);
+          } else {
+            renderDashboardReportsView();
+          }
         }
       });
     }
@@ -2440,18 +2474,70 @@
       rep.page = 1;
       renderDashboardReportsView();
     });
+    document.getElementById('ov-rep-w365-range')?.addEventListener('change', (e) => {
+      rep.w365Range = String(e.target.value || '30d');
+      rep.page = 1;
+      if (rep.w365Range !== 'custom') {
+        rep.dateFrom = '';
+        rep.dateTo = '';
+        const df = document.getElementById('ov-rep-date-from');
+        const dt = document.getElementById('ov-rep-date-to');
+        if (df) df.value = '';
+        if (dt) dt.value = '';
+        loadWorkforce365Summary(true);
+      } else if (rep.dateFrom) {
+        loadWorkforce365Summary(true);
+      } else {
+        renderDashboardReportsView();
+      }
+    });
     document.getElementById('ov-rep-date-from')?.addEventListener('change', (e) => {
       rep.dateFrom = String(e.target.value || '');
       rep.page = 1;
-      renderDashboardReportsView();
+      if (rep.scope === 'workforce_365' && rep.dateFrom) {
+        rep.w365Range = 'custom';
+        const rSel = document.getElementById('ov-rep-w365-range');
+        if (rSel) rSel.value = 'custom';
+        loadWorkforce365Summary(true);
+      } else {
+        renderDashboardReportsView();
+      }
     });
     document.getElementById('ov-rep-date-to')?.addEventListener('change', (e) => {
       rep.dateTo = String(e.target.value || '');
       rep.page = 1;
-      renderDashboardReportsView();
+      if (rep.scope === 'workforce_365' && (rep.dateFrom || rep.dateTo)) {
+        if (!rep.dateFrom) rep.dateFrom = rep.dateTo;
+        rep.w365Range = 'custom';
+        const rSel = document.getElementById('ov-rep-w365-range');
+        if (rSel) rSel.value = 'custom';
+        loadWorkforce365Summary(true);
+      } else {
+        renderDashboardReportsView();
+      }
+    });
+
+    document.getElementById('ov-w365-storage-banner')?.addEventListener('click', (e) => {
+      const pill = e.target.closest('.js-w365-range-pill[data-range]');
+      if (!pill) return;
+      const nextR = pill.getAttribute('data-range') || '30d';
+      if (rep.w365Range !== nextR) {
+        rep.w365Range = nextR;
+        rep.dateFrom = '';
+        rep.dateTo = '';
+        rep.page = 1;
+        const rSel = document.getElementById('ov-rep-w365-range');
+        const df = document.getElementById('ov-rep-date-from');
+        const dt = document.getElementById('ov-rep-date-to');
+        if (rSel) rSel.value = nextR;
+        if (df) df.value = '';
+        if (dt) dt.value = '';
+        loadWorkforce365Summary(true);
+      }
     });
 
     document.getElementById('ov-rep-clear-filters-btn')?.addEventListener('click', () => {
+      const needReloadW365 = rep.scope === 'workforce_365' && rep.w365Range !== '30d';
       rep.q = '';
       rep.eventId = 'all';
       rep.warehouse = 'all';
@@ -2459,10 +2545,12 @@
       rep.department = 'all';
       rep.dateFrom = '';
       rep.dateTo = '';
+      rep.w365Range = '30d';
       rep.page = 1;
       const ids = {
         'ov-rep-search': '',
         'ov-rep-table-search': '',
+        'ov-rep-w365-range': '30d',
         'ov-rep-event-filter': 'all',
         'ov-rep-warehouse-filter': 'all',
         'ov-rep-status-filter': 'all',
@@ -2474,7 +2562,11 @@
         const el = document.getElementById(id);
         if (el) el.value = val;
       });
-      renderDashboardReportsView();
+      if (needReloadW365) {
+        loadWorkforce365Summary(true);
+      } else {
+        renderDashboardReportsView();
+      }
     });
 
     document.getElementById('ov-reports-pagination')?.addEventListener('click', (e) => {
@@ -2488,6 +2580,9 @@
     });
 
     document.getElementById('ov-reports-refresh-btn')?.addEventListener('click', () => {
+      if (rep.scope === 'workforce_365') {
+        loadWorkforce365Summary(true);
+      }
       loadDashboardReports(true);
     });
 
@@ -2500,6 +2595,20 @@
     });
 
     document.getElementById('ov-reports-export-csv-btn')?.addEventListener('click', () => {
+      if (rep.scope === 'workforce_365') {
+        const wParams = new URLSearchParams({
+          action: 'workforce_analytics_summary',
+          format: 'csv',
+          range: rep.w365Range || '30d',
+        });
+        if (rep.q.trim()) wParams.set('q', rep.q.trim());
+        if (rep.department && rep.department !== 'all') wParams.set('department', rep.department);
+        if (rep.status && rep.status !== 'all') wParams.set('status', rep.status);
+        if (rep.dateFrom) wParams.set('date_from', rep.dateFrom);
+        if (rep.dateTo) wParams.set('date_to', rep.dateTo);
+        window.location.href = `api.php?${wParams.toString()}`;
+        return;
+      }
       const params = new URLSearchParams({
         action: 'dashboard_reports',
         format: 'csv',
@@ -2515,8 +2624,18 @@
       window.location.href = `api.php?${params.toString()}`;
     });
 
-    // Clickable per-event & per-warehouse summary cards
+    // Clickable per-event, per-warehouse & per-department summary cards
     document.getElementById('ov-reports-cards-strip')?.addEventListener('click', (e) => {
+      const deptCard = e.target.closest('.js-ov-rep-dept-card[data-dept-key]');
+      if (deptCard) {
+        const dKey = deptCard.getAttribute('data-dept-key') || 'all';
+        rep.department = (rep.department === dKey) ? 'all' : dKey;
+        rep.page = 1;
+        const dSel = document.getElementById('ov-rep-dept-filter');
+        if (dSel) dSel.value = rep.department;
+        renderDashboardReportsView();
+        return;
+      }
       const wrapBtn = e.target.closest('.js-ov-rep-wrapup-btn');
       if (wrapBtn) {
         e.stopPropagation();
@@ -2551,7 +2670,9 @@
   function syncDashboardReportsFilterControls() {
     const rep = ensureDashboardReportsState();
     const data = rep.data || {};
-    const scope = rep.scope === 'stock_gate' ? 'stock_gate' : 'events';
+    const scope = rep.scope === 'stock_gate'
+      ? 'stock_gate'
+      : (rep.scope === 'workforce_365' ? 'workforce_365' : 'events');
     rep.scope = scope;
 
     document.querySelectorAll('#ov-reports-subtabs .ov-rep-subtab').forEach((btn) => {
@@ -2560,10 +2681,20 @@
       btn.setAttribute('aria-selected', act ? 'true' : 'false');
     });
 
+    const w365RangeSel = document.getElementById('ov-rep-w365-range');
     const evSel = document.getElementById('ov-rep-event-filter');
     const whSel = document.getElementById('ov-rep-warehouse-filter');
     const stSel = document.getElementById('ov-rep-status-filter');
     const deptSel = document.getElementById('ov-rep-dept-filter');
+    const w365Banner = document.getElementById('ov-w365-storage-banner');
+
+    if (w365RangeSel) {
+      w365RangeSel.style.display = scope === 'workforce_365' ? '' : 'none';
+      w365RangeSel.value = rep.w365Range || '30d';
+    }
+    if (w365Banner && scope !== 'workforce_365') {
+      w365Banner.style.display = 'none';
+    }
 
     if (evSel) {
       evSel.style.display = scope === 'events' ? '' : 'none';
@@ -2586,8 +2717,13 @@
     }
 
     if (deptSel) {
-      deptSel.style.display = scope === 'events' ? '' : 'none';
-      const depts = Array.isArray(data.departments) ? data.departments : [];
+      deptSel.style.display = (scope === 'events' || scope === 'workforce_365') ? '' : 'none';
+      let depts = [];
+      if (scope === 'workforce_365' && Array.isArray(rep.w365Data?.departments)) {
+        depts = rep.w365Data.departments.map((d) => d.department);
+      } else {
+        depts = Array.isArray(data.departments) ? data.departments : [];
+      }
       deptSel.innerHTML = '<option value="all">All Departments</option>'
         + depts.map((d) => `<option value="${escapeHtml(String(d).toLowerCase())}">${escapeHtml(d)}</option>`).join('');
       deptSel.value = Array.from(deptSel.options).some((o) => o.value === rep.department) ? rep.department : 'all';
@@ -2607,17 +2743,83 @@
             ['declined', 'Declined Assignment'],
             ['walk_in', 'Walk-In (Unassigned)'],
           ]
-        : [
-            ['all', 'All Stock Gate Attendance'],
-            ['check_in', 'Check-In'],
-            ['check_out', 'Check-Out'],
-            ['granted', 'Access Granted'],
-            ['denied', 'Access Denied'],
-            ['late', 'Late Arrivals'],
-          ];
+        : (scope === 'workforce_365'
+          ? [
+              ['all', 'All Directory Staff'],
+              ['active', 'Active Worked (>0 Days)'],
+              ['fatigue', 'Fatigue Alerts (≥6d Streak)'],
+              ['overtime', 'With Overtime (>8h/Day)'],
+              ['late', 'With Late Arrivals'],
+              ['on_leave', 'Took Approved Leave'],
+            ]
+          : [
+              ['all', 'All Stock Gate Attendance'],
+              ['check_in', 'Check-In'],
+              ['check_out', 'Check-Out'],
+              ['granted', 'Access Granted'],
+              ['denied', 'Access Denied'],
+              ['late', 'Late Arrivals'],
+            ]);
       stSel.innerHTML = opts.map(([v, lbl]) => `<option value="${escapeHtml(v)}">${escapeHtml(lbl)}</option>`).join('');
       stSel.value = opts.some(([v]) => v === rep.status) ? rep.status : 'all';
       rep.status = stSel.value;
+    }
+  }
+
+  async function loadWorkforce365Summary(forceRefresh = false, opts = {}) {
+    const rep = ensureDashboardReportsState();
+    if (!canCurrentUserViewDashboardReports()) return;
+    if (rep.w365Loading) return;
+    const silent = Boolean(opts && opts.silent);
+    if (rep.w365Data && !forceRefresh) {
+      syncDashboardReportsFilterControls();
+      renderDashboardReportsView();
+      return;
+    }
+
+    rep.w365Loading = true;
+    const tableWrap = document.getElementById('ov-reports-table-wrap');
+    const metaPill = document.getElementById('ov-reports-meta-pill');
+    if (!silent && rep.scope === 'workforce_365') {
+      if (metaPill) metaPill.textContent = 'Computing 365d Rollups...';
+      if (tableWrap && !rep.w365Data) {
+        tableWrap.innerHTML = '<div class="ov-reports-empty">Aggregating daily attendance rollups &amp; leave records on local XAMPP...</div>';
+      }
+    }
+
+    try {
+      const params = new URLSearchParams({
+        action: 'workforce_analytics_summary',
+        range: rep.w365Range || '30d',
+      });
+      if (rep.w365Range === 'custom') {
+        if (rep.dateFrom) params.set('date_from', rep.dateFrom);
+        if (rep.dateTo) params.set('date_to', rep.dateTo);
+      }
+      const res = await fetch(`api.php?${params.toString()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error(data?.error || 'Failed to compute 365-day workforce analytics.');
+      }
+      rep.w365Data = data;
+      rep.w365FetchedAt = Date.now();
+      const w365CountEl = document.getElementById('ov-rep-count-w365');
+      if (w365CountEl) {
+        w365CountEl.textContent = String(data.kpis?.active_staff ?? (data.staff_rows?.length || 0));
+      }
+      syncDashboardReportsFilterControls();
+      if (rep.scope === 'workforce_365') {
+        renderDashboardReportsView();
+      }
+    } catch (err) {
+      if (!silent && rep.scope === 'workforce_365') {
+        if (tableWrap) {
+          tableWrap.innerHTML = `<div class="ov-reports-empty" style="color:#dc2626;">${escapeHtml(err.message || 'Unable to load 365-day workforce analytics.')}</div>`;
+        }
+        if (metaPill) metaPill.textContent = 'Error';
+      }
+    } finally {
+      rep.w365Loading = false;
     }
   }
 
@@ -2652,6 +2854,9 @@
       rep.data = data;
       rep.stale = false;
       syncDashboardReportsFilterControls();
+      if (rep.scope === 'workforce_365' && (!rep.w365Data || (Date.now() - (rep.w365FetchedAt || 0) > 60000))) {
+        loadWorkforce365Summary(true, { silent });
+      }
       renderDashboardReportsView();
       const repBadge = document.getElementById('ov-tab-badge-reports');
       if (repBadge) {
@@ -2719,7 +2924,8 @@
     const genAtEl = document.getElementById('ov-reports-generated-at');
     const metaPill = document.getElementById('ov-reports-meta-pill');
 
-    if (!data || !tableWrap) return;
+    if (!tableWrap) return;
+    if (!data && rep.scope !== 'workforce_365') return;
 
     const ovResetBtn = document.getElementById('ov-reports-open-reset-btn');
     if (ovResetBtn) {
@@ -2728,13 +2934,223 @@
 
     const evCountEl = document.getElementById('ov-rep-count-events');
     const gateCountEl = document.getElementById('ov-rep-count-gate');
-    if (evCountEl) evCountEl.textContent = String((data.event_attendance_rows || []).length);
-    if (gateCountEl) gateCountEl.textContent = String((data.stock_gate_logs || []).length);
-    if (genAtEl && data.generated_at) genAtEl.textContent = `Updated: ${data.generated_at}`;
+    const w365CountEl = document.getElementById('ov-rep-count-w365');
+    if (evCountEl && data) evCountEl.textContent = String((data.event_attendance_rows || []).length);
+    if (gateCountEl && data) gateCountEl.textContent = String((data.stock_gate_logs || []).length);
+    if (w365CountEl && rep.w365Data) {
+      w365CountEl.textContent = String(rep.w365Data.kpis?.active_staff ?? (rep.w365Data.staff_rows?.length || 0));
+    }
+    if (genAtEl && data?.generated_at && rep.scope !== 'workforce_365') {
+      genAtEl.textContent = `Updated: ${data.generated_at}`;
+    }
 
     const q = (rep.q || '').trim().toLowerCase();
     const dFrom = rep.dateFrom || '';
     const dTo = rep.dateTo || '';
+
+    const w365BannerEl = document.getElementById('ov-w365-storage-banner');
+    if (w365BannerEl && rep.scope !== 'workforce_365') {
+      w365BannerEl.style.display = 'none';
+    }
+
+    if (rep.scope === 'workforce_365') {
+      const wData = rep.w365Data;
+      if (!wData) {
+        if (!rep.w365Loading) {
+          loadWorkforce365Summary(true);
+        }
+        return;
+      }
+
+      if (genAtEl && wData.generated_at) {
+        genAtEl.textContent = `Rollups synced: ${wData.generated_at}`;
+      }
+
+      const allStaff = Array.isArray(wData.staff_rows) ? wData.staff_rows : [];
+      const depts = Array.isArray(wData.departments) ? wData.departments : [];
+      const fatigueDays = Number(wData.thresholds?.fatigue_streak_days || 6);
+      const otDailyHours = Number(wData.thresholds?.overtime_daily_hours || 8);
+      const dbMeta = wData.db_storage || {};
+
+      const filteredStaff = allStaff.filter((r) => {
+        if (rep.department !== 'all' && String(r.department_key || '').toLowerCase() !== rep.department) return false;
+        if (rep.status !== 'all') {
+          if (rep.status === 'active' && Number(r.days_present || 0) <= 0) return false;
+          if (rep.status === 'fatigue' && !r.has_fatigue_alert) return false;
+          if (rep.status === 'overtime' && Number(r.overtime_minutes || 0) <= 0) return false;
+          if (rep.status === 'late' && Number(r.days_late || 0) <= 0) return false;
+          if (rep.status === 'on_leave' && Number(r.days_on_leave || 0) <= 0) return false;
+        }
+        if (q) {
+          const hay = `${r.full_name || ''} ${r.badge_code || ''} ${r.department || ''} ${r.role_display || ''} ${r.last_checkpoint || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const formatMins = (m) => {
+        const safe = Math.max(0, Math.round(Number(m) || 0));
+        return `${Math.floor(safe / 60)}h ${String(safe % 60).padStart(2, '0')}m`;
+      };
+
+      const kActive = filteredStaff.filter((r) => Number(r.days_present || 0) > 0).length;
+      const kPersonDays = filteredStaff.reduce((acc, r) => acc + Number(r.days_present || 0), 0);
+      const kOntimeDays = filteredStaff.reduce((acc, r) => acc + Number(r.days_ontime || 0), 0);
+      const kWorkedMin = filteredStaff.reduce((acc, r) => acc + Number(r.worked_minutes || 0), 0);
+      const kOvertimeMin = filteredStaff.reduce((acc, r) => acc + Number(r.overtime_minutes || 0), 0);
+      const kLeaveDays = filteredStaff.reduce((acc, r) => acc + Number(r.days_on_leave || 0), 0);
+      const kFatigue = filteredStaff.filter((r) => Boolean(r.has_fatigue_alert)).length;
+      const kOntimePct = kPersonDays > 0 ? Math.round((kOntimeDays / kPersonDays) * 100) : 100;
+
+      if (metaPill) {
+        metaPill.textContent = `${wData.window_label || '30d'} · ${kActive}/${filteredStaff.length} Active Staff`;
+      }
+
+      if (w365BannerEl) {
+        w365BannerEl.style.display = 'flex';
+        const curR = rep.w365Range || '30d';
+        const rangePills = [
+          ['30d', '30 Days'],
+          ['90d', '90 Days'],
+          ['ytd', 'Year-to-Date'],
+          ['365d', '365 Days'],
+        ].map(([rk, rlbl]) => `<button type="button" class="ov-w365-range-pill js-w365-range-pill${curR === rk ? ' is-active' : ''}" data-range="${rk}">${rlbl}</button>`).join('');
+
+        w365BannerEl.innerHTML = `
+          <div class="ov-w365-storage-left">
+            <span class="ov-w365-db-chip">Local XAMPP · <strong>${escapeHtml(String(dbMeta.database || 'attendance_app'))}</strong> (${Number(dbMeta.db_size_mb || 0).toFixed(2)} MB)</span>
+            <span class="ov-w365-storage-meta">
+              <strong>${Number(dbMeta.rollup_rows || 0).toLocaleString()}</strong> daily rollups indexed from <strong>${Number(dbMeta.raw_log_rows || 0).toLocaleString()}</strong> gate scans · Zero 1,000-row truncation · Policy: &gt;${otDailyHours}h/day OT, ≥${fatigueDays}d streak alert
+            </span>
+          </div>
+          <div class="ov-w365-range-pills" role="group" aria-label="Quick Analytics Range">
+            ${rangePills}
+          </div>
+        `;
+      }
+
+      if (kpisEl) {
+        kpisEl.innerHTML = `
+          <div class="wrapup-kpi-card"><span>Active / Directory</span><strong>${kActive} / ${filteredStaff.length}</strong></div>
+          <div class="wrapup-kpi-card is-ok"><span>Person-Days Worked</span><strong>${kPersonDays}</strong></div>
+          <div class="wrapup-kpi-card" style="--accent:#1e5c9b;"><span>Total Worked Hours</span><strong style="color:#1e5c9b;">${formatMins(kWorkedMin)}</strong></div>
+          <div class="wrapup-kpi-card ${kOvertimeMin > 0 ? 'is-warn' : ''}"><span>Overtime (&gt;${otDailyHours}h/d)</span><strong>${formatMins(kOvertimeMin)}</strong></div>
+          <div class="wrapup-kpi-card is-ok"><span>On-Time Punctuality</span><strong>${kOntimePct}%</strong></div>
+          <div class="wrapup-kpi-card"><span>Approved Leave Days</span><strong>${kLeaveDays}</strong></div>
+          <div class="wrapup-kpi-card ${kFatigue > 0 ? 'is-ot' : ''}"><span>Fatigue (≥${fatigueDays}d Streak)</span><strong>${kFatigue}</strong></div>
+        `;
+      }
+
+      if (stripEl) {
+        const visibleDepts = depts.filter((d) => Number(d.total_staff || 0) > 0);
+        stripEl.innerHTML = visibleDepts.slice(0, 12).map((d) => {
+          const isSel = rep.department === d.department_key;
+          const rate = Number(d.ontime_rate_pct ?? 100);
+          return `
+            <article class="ov-rep-summary-card js-ov-rep-dept-card${isSel ? ' is-selected' : ''}" data-dept-key="${escapeHtml(String(d.department_key))}" title="Click to filter rollup table to ${escapeHtml(d.department)}">
+              <div class="ov-rep-sc-top">
+                <div>
+                  <div class="ov-rep-sc-title">${escapeHtml(d.department)}</div>
+                  <div class="ov-rep-sc-sub">${Number(d.active_staff || 0)}/${Number(d.total_staff || 0)} Active · ${Number(d.days_present || 0)} Person-Days</div>
+                </div>
+                <span class="ov-rep-rate-pill ${rate >= 85 ? 'is-good' : (rate >= 60 ? 'is-mid' : 'is-low')}">${rate}% On-Time</span>
+              </div>
+              <div class="ov-rep-sc-bar"><span style="width:${Math.max(0, Math.min(100, rate))}%;"></span></div>
+              <div class="ov-rep-sc-stats">
+                <span class="ov-rep-stat-chip is-ok">${escapeHtml(d.worked_hours_label || '0h 00m')} Worked</span>
+                ${Number(d.overtime_minutes || 0) > 0 ? `<span class="ov-rep-stat-chip is-warn">+${escapeHtml(d.overtime_hours_label)} OT</span>` : ''}
+                ${Number(d.days_on_leave || 0) > 0 ? `<span class="ov-rep-stat-chip is-muted">${Number(d.days_on_leave)}d Leave</span>` : ''}
+                ${Number(d.fatigue_alerts || 0) > 0 ? `<span class="ov-rep-stat-chip is-bad">${Number(d.fatigue_alerts)} Fatigue</span>` : ''}
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      const wPageSize = Number(rep.pageSize) || 5;
+      const totalWPages = Math.max(1, Math.ceil(filteredStaff.length / wPageSize));
+      rep.page = Math.max(1, Math.min(Number(rep.page) || 1, totalWPages));
+      const wStartIdx = (rep.page - 1) * wPageSize;
+      const pageStaff = filteredStaff.slice(wStartIdx, wStartIdx + wPageSize);
+
+      if (!filteredStaff.length) {
+        tableWrap.innerHTML = '<div class="ov-reports-empty">No staff rollup records match your current department, status, or search filter.</div>';
+      } else {
+        tableWrap.innerHTML = `
+          <table class="ov-reports-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Department &amp; Role</th>
+                <th>Days Present</th>
+                <th>Punctuality</th>
+                <th>Approved Leave</th>
+                <th>Worked &amp; Overtime</th>
+                <th>Consecutive Streak</th>
+                <th>Last Active Checkpoint</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pageStaff.map((r) => {
+                const pPct = Number(r.punctuality_pct ?? 100);
+                const pCls = r.days_present === 0
+                  ? 'status-badge-neutral-sm'
+                  : (pPct >= 85 ? 'status-badge-green-sm' : (pPct >= 60 ? 'status-badge-amber-sm' : 'status-badge-red-sm'));
+                const streakBadge = r.has_fatigue_alert
+                  ? `<span class="status-badge status-badge-red-sm" title="Worked ${r.max_streak_days} consecutive days (threshold: ${fatigueDays} days)">Alert · ${r.max_streak_days}d Streak</span>`
+                  : (r.max_streak_days > 0
+                    ? `<span class="status-badge status-badge-green-sm">${r.max_streak_days}d Peak${r.current_streak_days > 0 ? ` (${r.current_streak_days}d now)` : ''}</span>`
+                    : '<span class="ov-rep-muted">0d</span>');
+                return `
+                  <tr class="${r.has_fatigue_alert ? 'is-noshow-row' : ''}">
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.full_name)}</div>
+                      <div class="ov-rep-cell-sub">${r.badge_code ? escapeHtml(r.badge_code) : 'No Badge'}${r.username ? ' · @' + escapeHtml(r.username) : ''}</div>
+                    </td>
+                    <td>
+                      <span class="ov-rep-dept-pill">${escapeHtml(r.department)}</span>
+                      <div class="ov-rep-cell-sub" style="margin-top:3px;">${escapeHtml(r.role_display || r.role)}</div>
+                    </td>
+                    <td>
+                      <div class="ov-rep-cell-main">${Number(r.days_present || 0)} day${Number(r.days_present) === 1 ? '' : 's'}</div>
+                      <div class="ov-rep-cell-sub">${Number(r.scan_count || 0)} gate scan${Number(r.scan_count) === 1 ? '' : 's'}</div>
+                    </td>
+                    <td>
+                      <span class="status-badge ${pCls}">${r.days_present > 0 ? `${pPct}% On-Time` : 'No Shifts'}</span>
+                      ${r.days_late > 0 ? `<div class="ov-rep-cell-sub" style="color:#d97706;font-weight:700;margin-top:2px;">${r.days_late} late (${r.late_minutes}m)</div>` : ''}
+                    </td>
+                    <td>
+                      ${r.days_on_leave > 0
+                        ? `<span class="status-badge status-badge-purple-sm">${r.days_on_leave} day${r.days_on_leave === 1 ? '' : 's'}</span>`
+                        : '<span class="ov-rep-muted">0 days</span>'}
+                    </td>
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.worked_hours_label || '0h 00m')}</div>
+                      <div class="ov-rep-cell-sub">${r.overtime_minutes > 0 ? `<span style="color:#b91c1c;font-weight:700;">+${escapeHtml(r.overtime_hours_label)} OT</span>` : 'Within 8h/day'}</div>
+                    </td>
+                    <td>${streakBadge}</td>
+                    <td>
+                      <div class="ov-rep-cell-main">${escapeHtml(r.last_checkpoint || '—')}</div>
+                      <div class="ov-rep-cell-sub">${escapeHtml(r.last_work_date || 'No recent check-in')}</div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      renderDashboardReportsPagination(filteredStaff.length, rep.page, wPageSize);
+      if (resCountEl) {
+        if (filteredStaff.length === 0) {
+          resCountEl.textContent = `Showing 0 of ${allStaff.length} staff rollup records (${wData.from_date} → ${wData.to_date})`;
+        } else {
+          resCountEl.textContent = `Showing ${wStartIdx + 1}–${wStartIdx + pageStaff.length} of ${filteredStaff.length} staff (${wData.from_date} → ${wData.to_date})`;
+        }
+      }
+      return;
+    }
 
     if (rep.scope === 'events') {
       const allRows = Array.isArray(data.event_attendance_rows) ? data.event_attendance_rows : [];
@@ -3167,6 +3583,7 @@
       'create-event': document.getElementById('screen-create-event'),
       'dispatch-flow': document.getElementById('screen-dispatch-flow'),
       'wrapup-reports': document.getElementById('screen-wrapup-reports'),
+      'leave-requests': document.getElementById('screen-leave-requests'),
       users: document.getElementById('screen-users'),
       attendees: document.getElementById('screen-attendees'),
       terminals: document.getElementById('screen-terminals'),
@@ -3237,6 +3654,7 @@
       'create-event': 'Create Event',
       'dispatch-flow': 'Dispatch Flow',
       'wrapup-reports': 'Wrap-Up & Timesheet Reports',
+      'leave-requests': 'Leave Requests',
       users: 'Staff, Technicians & Role Management',
       attendees: isCurrentUserTechnician() ? 'My ID Badge' : 'Staff ID Badges',
       terminals: isCurrentUserTechnician() ? 'My Workspace' : 'Terminals (#pane-kiosk)',
@@ -3269,6 +3687,9 @@
     }
     if (resolvedKey === 'wrapup-reports') {
       renderWrapUpReportsScreen();
+    }
+    if (resolvedKey === 'leave-requests') {
+      loadLeaveRequests();
     }
     if (resolvedKey === 'standalone-portals' && typeof loadOnsiteShareIntoPortalsPage === 'function') {
       loadOnsiteShareIntoPortalsPage();
@@ -6408,7 +6829,10 @@
     if (isCurrentUserAdmin()) return true;
     const normalizedKey = (screenKey === 'stock-manager' || screenKey === 'venue-security') ? 'events' : screenKey;
     if (isCurrentUserExecutiveViewer()) {
-      return ['overview', 'dispatch-flow', 'wrapup-reports'].includes(normalizedKey);
+      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests'].includes(normalizedKey);
+    }
+    if (normalizedKey === 'leave-requests') {
+      return true;
     }
     if (normalizedKey === 'analytics' || normalizedKey === 'access-matrix') {
       return false;
@@ -7080,9 +7504,7 @@
   function renderTopbarAndKpis() {
     const dbText = document.getElementById('topbar-db-text');
     if (dbText) {
-      dbText.textContent = state.dbSource === 'ability_db'
-        ? 'Connected: ability_db (Live)'
-        : 'Connected: attendance_app (Standalone)';
+      dbText.textContent = `Connected: ${state.dbSource || 'attendance_app'} (Live)`;
     }
 
     // Render User Avatar and Info in Topbar & Sidebar Account Footer
@@ -14053,6 +14475,14 @@
         text: String(oCount).padStart(2, '0'),
       };
     }
+    if (type === 'leave_requests') {
+      const lrCount = Number(state.pendingLeaveRequestCount || 0);
+      return {
+        id: item.badge_id || 'sidebar-leave-requests-count',
+        style: `${lrCount > 0 ? '' : 'display: none; '}background: #fef3c7; color: #b45309;`,
+        text: String(lrCount),
+      };
+    }
     if (type === 'shift_relief') {
       const srCount = Number(state.pendingShiftRequestCount || 0);
       return {
@@ -14107,7 +14537,7 @@
     if (!item || Number(item.is_enabled) !== 1) return false;
     const navTarget = String(item.nav_target || '').trim();
     if (isCurrentUserExecutiveViewer()) {
-      return ['overview', 'dispatch-flow', 'wrapup-reports'].includes(navTarget);
+      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests'].includes(navTarget);
     }
     if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
       return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
@@ -17954,11 +18384,11 @@
         {
           step: 'DATA LAYER',
           short: 'db.php + MySQL',
-          summary: 'ability_db / attendance_app',
-          title: 'Database Bridge & Auto-Fallback (db.php)',
+          summary: 'attendance_app (Standalone)',
+          title: 'Standalone Database Connection (db.php)',
           source: 'db.php :: getDbConnection()',
           route: 'MySQL 127.0.0.1:3306 (PDO)',
-          detail: 'Prefers ability_db when users table exists; otherwise auto-creates attendance_app and runs ensureAbilitySchemaAndSeed(). Legacy batch/stock inventory API endpoints return HTTP 410 Gone under Attendance-Only Deployment.',
+          detail: 'Connects directly to the dedicated attendance_app database (configurable via DB_NAME in .env), decoupled from ability_db, and runs ensureAbilitySchemaAndSeed() + ensureAnalyticsAndScalingSchema().',
           outcome: 'Tables auto-migrated & indexed',
           tone: 'ok',
           jumpScreen: null,
@@ -22933,8 +23363,8 @@
     const pendingRelief = Number(state.pendingShiftRequestCount || 0);
     const onsiteCount = (state.rollCallList || []).length;
 
-    if (kpiDb) kpiDb.textContent = state.dbSource || 'ability_db';
-    if (runtimeBadge) runtimeBadge.textContent = `Attendance-Only · ${state.dbSource || 'ability_db'}`;
+    if (kpiDb) kpiDb.textContent = state.dbSource || 'attendance_app';
+    if (runtimeBadge) runtimeBadge.textContent = `Attendance-Only · ${state.dbSource || 'attendance_app'}`;
     if (kpiRole) kpiRole.textContent = state.currentUser?.role_display || 'Staff';
     if (kpiUser) kpiUser.textContent = state.currentUser?.full_name ? `${state.currentUser.full_name} (${state.currentUser.clearance_code || 'L2'})` : 'Active Operator';
     if (kpiCps) kpiCps.textContent = String(cpCount);
@@ -25755,6 +26185,7 @@
         { id: 'dispatch-flow', label: 'Events & Dispatch Flow', sub: 'Tier 1–5 Event Staffing & Approvals', icon: 'send-15', badge: 'View', screen: 'dispatch-flow', allowed: isScreenPermittedForCurrentUser('dispatch-flow') },
         { id: 'create-event', label: 'New Event', sub: 'Create event & assign Tech Lead / PM', icon: 'calendar-days-15', badge: 'Create', screen: 'create-event', allowed: isScreenPermittedForCurrentUser('create-event') },
         { id: 'wrapup-reports', label: 'Wrap-Up Reports', sub: 'All Events timesheets, CSV & PDF packs', icon: 'clipboard', badge: 'Report', screen: 'wrapup-reports', allowed: isScreenPermittedForCurrentUser('wrapup-reports') },
+        { id: 'leave-requests', label: 'Leave Requests', sub: 'Submit, review & approve staff leave requests', icon: 'calendar-days-15', badge: 'HR', screen: 'leave-requests', allowed: isScreenPermittedForCurrentUser('leave-requests') },
         { id: 'scanner', label: 'Gate Scanner (#pane-kiosk)', sub: 'Instant QR / Barcode check-in & check-out', icon: 'scan-line-13', badge: 'Kiosk', screen: 'terminals', tab: 'scanner', allowed: isScreenPermittedForCurrentUser('terminals') && !isCurrentUserTechnician() },
         { id: 'mypass', label: 'My Pass & Deployments', sub: '30s Digital ID QR & event assignments', icon: 'nav-attendees-inactive', badge: 'Pass', screen: 'terminals', tab: 'mypass', allowed: isScreenPermittedForCurrentUser('terminals') },
         { id: 'rollcall', label: 'Live On-Site Roll-Call', sub: 'Trigger random checks & view on-site crew', icon: 'metric-users', badge: 'Live', screen: 'rollcall', allowed: isScreenPermittedForCurrentUser('rollcall') },
@@ -35261,6 +35692,1522 @@
     });
   }
 
+  // =========================================================================
+  // LEAVE REQUESTS MODULE — 4-STEP FLOW (Tech -> Tech Lead -> CTO -> HR) + CRUD
+  // =========================================================================
+
+  function getLeaveTypeIconSvg(typeOrKey) {
+    const t = String(typeOrKey || '').toLowerCase();
+    if (t.includes('sick')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>';
+    }
+    if (t.includes('vacation')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 12a11.05 11.05 0 0 0-22 0zm-5 7a3 3 0 0 1-6 0v-7"/></svg>';
+    }
+    if (t.includes('medical')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+    }
+    if (t.includes('parental')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
+    }
+    return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  }
+
+  function formatLeaveShortDate(iso, includeYear = true) {
+    if (!iso) return '—';
+    const parts = String(iso).slice(0, 10).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return String(iso);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const m = months[Math.max(0, Math.min(11, parts[1] - 1))];
+    return includeYear ? `${m} ${parts[2]}, ${parts[0]}` : `${m} ${parts[2]}`;
+  }
+
+  function formatLeaveDateTimeShort(ts) {
+    if (!ts) return '';
+    const d = String(ts).slice(0, 10);
+    const t = String(ts).slice(11, 16);
+    return `${formatLeaveShortDate(d, true)}${t ? ' · ' + t : ''}`;
+  }
+
+  function formatLeaveDateRange(startIso, endIso) {
+    if (!startIso) return '—';
+    const s = String(startIso).slice(0, 10);
+    const e = String(endIso || startIso).slice(0, 10);
+    if (s === e) return formatLeaveShortDate(s, true);
+    const sy = s.slice(0, 4);
+    const ey = e.slice(0, 4);
+    return `${formatLeaveShortDate(s, sy !== ey)} – ${formatLeaveShortDate(e, true)}`;
+  }
+
+  function formatLeaveDays(days) {
+    const n = Number(days || 0);
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  }
+
+  function syncLeaveSidebarBadge() {
+    const cnt = Number(state.pendingLeaveRequestCount || 0);
+    const badge = document.getElementById('sidebar-leave-requests-count');
+    if (badge) {
+      badge.textContent = String(cnt);
+      badge.style.display = cnt > 0 ? 'inline-flex' : 'none';
+      if (cnt > 0) {
+        badge.style.background = '#fef3c7';
+        badge.style.color = '#b45309';
+      }
+    }
+  }
+
+  function syncLeaveTypeDropdowns() {
+    const types = Array.isArray(state.leaveTypes) ? state.leaveTypes : [];
+    const activeTypes = types.filter((lt) => lt.is_active);
+    const applySel = document.getElementById('lr-apply-type');
+    if (applySel) {
+      const prev = applySel.value;
+      if (activeTypes.length > 0) {
+        applySel.innerHTML = activeTypes.map((lt) => `<option value="${escapeHtml(lt.name)}">${escapeHtml(lt.name)} (${formatLeaveDays(lt.annual_days)}d/yr)</option>`).join('');
+        if (prev && activeTypes.some((lt) => lt.name === prev)) applySel.value = prev;
+      }
+    }
+    const filtSel = document.getElementById('lr-type-filter');
+    if (filtSel) {
+      const prev = state.leaveTypeFilter || filtSel.value || 'all';
+      filtSel.innerHTML = '<option value="all">All Leave Types</option>' + types.map((lt) => `<option value="${escapeHtml(lt.name)}">${escapeHtml(lt.name)}</option>`).join('');
+      filtSel.value = types.some((lt) => lt.name === prev) ? prev : 'all';
+    }
+  }
+
+  function populateLeaveTechLeadSelect(deptName, selectedId = 0) {
+    const tlSel = document.getElementById('lr-apply-techlead');
+    const hintEl = document.getElementById('lr-apply-techlead-hint');
+    if (!tlSel) return;
+    const pool = (Array.isArray(state.leaveTechLeads) && state.leaveTechLeads.length > 0)
+      ? state.leaveTechLeads
+      : (Array.isArray(state.crew) ? state.crew.filter((c) => ['tech_lead', 'technical_lead'].includes(String(c.role || '').toLowerCase())).map((c) => ({ id: c.id, full_name: c.full_name, department: c.department || 'General' })) : []);
+    const deptLow = String(deptName || '').trim().toLowerCase();
+    const deptMatches = deptLow ? pool.filter((t) => String(t.department || '').trim().toLowerCase() === deptLow) : [];
+    const others = pool.filter((t) => !deptMatches.some((m) => Number(m.id) === Number(t.id)));
+
+    let html = '<option value="">-- Select Department Tech Lead --</option>';
+    if (deptMatches.length > 0) {
+      html += `<optgroup label="${escapeHtml(deptName)} Tech Leads">`;
+      html += deptMatches.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+      html += '</optgroup>';
+    }
+    if (others.length > 0) {
+      html += `<optgroup label="${deptMatches.length > 0 ? 'Other Department Tech Leads' : 'All System Tech Leads'}">`;
+      html += others.map((t) => `<option value="${t.id}">${escapeHtml(t.full_name)} (${escapeHtml(t.department)})</option>`).join('');
+      html += '</optgroup>';
+    }
+    tlSel.innerHTML = html;
+
+    if (selectedId > 0 && pool.some((t) => Number(t.id) === Number(selectedId))) {
+      tlSel.value = String(selectedId);
+    } else if (deptMatches.length === 1) {
+      tlSel.value = String(deptMatches[0].id);
+    }
+    if (hintEl) {
+      hintEl.textContent = deptMatches.length > 0
+        ? `Showing ${deptName} department Tech Lead${deptMatches.length > 1 ? 's' : ''} first (Step 2 → CTO Step 3 → HR Step 4).`
+        : `No Tech Lead found specifically for "${deptName || 'your department'}" — pick an available Tech Lead above.`;
+    }
+  }
+
+  async function loadLeaveRequests(opts = {}) {
+    const bodyEl = document.getElementById('lr-table-body');
+    if (!opts.silent && bodyEl && state.leaveRequests.length === 0) {
+      bodyEl.innerHTML = '<tr><td colspan="6" class="lr-table-empty">Loading leave requests...</td></tr>';
+    }
+    try {
+      const res = await fetch('api.php?action=list_leave_requests');
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="6" class="lr-table-empty" style="color:#dc2626;">${escapeHtml(data?.error || 'Unable to load leave requests.')}</td></tr>`;
+        return;
+      }
+      applyLeavePayload(data);
+      renderLeaveRequestsScreen();
+    } catch (_) {
+      if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="6" class="lr-table-empty" style="color:#dc2626;">Network error loading leave requests.</td></tr>';
+    }
+  }
+
+  function applyLeavePayload(data) {
+    if (data && data.server_now_ms) {
+      state.leaveClockOffsetMs = Number(data.server_now_ms) - Date.now();
+    }
+    state.leaveRequests = Array.isArray(data.requests) ? data.requests : [];
+    state.leaveCounts = data.counts || { pending: 0, pending_tech_lead: 0, pending_cto: 0, pending_hr: 0, approved: 0, rejected: 0, all: state.leaveRequests.length };
+    state.leaveCanApprove = Boolean(data.can_approve);
+    state.leavePermissions = data.permissions || state.leavePermissions;
+    if (Array.isArray(data.leave_types)) state.leaveTypes = data.leave_types;
+    if (Array.isArray(data.balance_adjustments)) state.leaveBalanceAdjustments = data.balance_adjustments;
+    if (Array.isArray(data.tech_leads)) state.leaveTechLeads = data.tech_leads;
+    state.leaveMyBalances = Array.isArray(data.my_balances) ? data.my_balances : [];
+    if (data.allowances && typeof data.allowances === 'object') {
+      state.leaveAllowances = data.allowances;
+    }
+    state.pendingLeaveRequestCount = Number(data.actionable_count ?? state.leaveCounts.pending ?? 0);
+    syncLeaveSidebarBadge();
+    syncLeaveTypeDropdowns();
+    ensureLeaveTimerTicker();
+
+    const typesBtn = document.getElementById('lr-open-types-btn');
+    if (typesBtn) {
+      typesBtn.style.display = state.leavePermissions?.can_manage_policy ? 'inline-flex' : 'none';
+    }
+  }
+
+  function getLeaveNowMs() {
+    return Date.now() + Number(state.leaveClockOffsetMs || 0);
+  }
+
+  function formatLeaveDurationClock(ms) {
+    const totalSec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    const days = Math.floor(totalSec / 86400);
+    const hrs = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const hms = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return days > 0 ? `${days}d ${hms}` : hms;
+  }
+
+  function formatLeaveTimerSqlShort(sqlDt) {
+    if (!sqlDt) return '—';
+    const clean = String(sqlDt).trim().replace('T', ' ');
+    const [dPart, tPart] = clean.split(' ');
+    const shortD = formatLeaveShortDate(dPart, false);
+    const hhmm = (tPart || '00:00:00').slice(0, 5);
+    return `${shortD} · ${hhmm}`;
+  }
+
+  function computeApprovedLeaveTimerState(req, nowMs = getLeaveNowMs()) {
+    const fallbackStartMs = req.start_date ? new Date(`${req.start_date}T00:00:00`).getTime() : nowMs;
+    const fallbackEndMs = req.end_date
+      ? new Date(`${req.end_date}T23:59:59`).getTime()
+      : (fallbackStartMs + 86399000);
+    const startMs = Number(req.timer_start_ts) > 0 ? Number(req.timer_start_ts) : fallbackStartMs;
+    const endMs = Number(req.timer_end_ts) > startMs ? Number(req.timer_end_ts) : Math.max(startMs + 3600000, fallbackEndMs);
+    const totalSpan = Math.max(1, endMs - startMs);
+    const startShort = formatLeaveTimerSqlShort(req.timer_start_at || `${req.start_date} 00:00:00`);
+    const endShort = formatLeaveTimerSqlShort(req.timer_end_at || `${req.end_date} 23:59:59`);
+
+    if (nowMs < startMs) {
+      const waitMs = startMs - nowMs;
+      return {
+        phase: 'scheduled',
+        tone: 'is-scheduled',
+        badgeLabel: 'Scheduled Countdown',
+        clockText: `Starts in ${formatLeaveDurationClock(waitMs)}`,
+        compactText: `Starts in ${formatLeaveDurationClock(waitMs)}`,
+        metaText: `Starts ${startShort}${req.timer_is_custom ? ' (Custom)' : ' (00:00 Default)'} → Ends ${endShort}`,
+        pct: 0,
+      };
+    }
+    if (nowMs <= endMs) {
+      const remMs = endMs - nowMs;
+      const elapsedMs = nowMs - startMs;
+      const pct = Math.min(100, Math.max(1, Math.round((elapsedMs / totalSpan) * 100)));
+      return {
+        phase: 'active',
+        tone: 'is-active',
+        badgeLabel: 'On Leave · Live Timer',
+        clockText: `${formatLeaveDurationClock(remMs)} left`,
+        compactText: `On Leave · ${formatLeaveDurationClock(remMs)} left`,
+        metaText: `Started ${startShort} → Ends ${endShort} (${pct}% elapsed)`,
+        pct,
+      };
+    }
+    return {
+      phase: 'ended',
+      tone: 'is-ended',
+      badgeLabel: 'Leave Completed',
+      clockText: '00:00:00',
+      compactText: `Completed · Ended ${endShort}`,
+      metaText: `Started ${startShort} → Completed ${endShort}`,
+      pct: 100,
+    };
+  }
+
+  function tickLeaveTimersInDom() {
+    const screen = document.getElementById('screen-leave-requests');
+    if (!screen || !screen.classList.contains('active')) return;
+    const nowMs = getLeaveNowMs();
+
+    document.querySelectorAll('[data-lr-timer-row-id]').forEach((el) => {
+      const rid = Number(el.getAttribute('data-lr-timer-row-id') || 0);
+      const req = (state.leaveRequests || []).find((r) => Number(r.id) === rid);
+      if (!req || req.status !== 'approved') return;
+      const ts = computeApprovedLeaveTimerState(req, nowMs);
+      el.className = `lr-row-timer-chip ${ts.tone}`;
+      const txtEl = el.querySelector('.js-lr-row-timer-txt');
+      const fillEl = el.querySelector('.js-lr-row-timer-fill');
+      if (txtEl) txtEl.textContent = ts.compactText;
+      if (fillEl) fillEl.style.width = `${ts.pct}%`;
+    });
+
+    const detCard = document.querySelector('[data-lr-timer-detail-id]');
+    if (detCard) {
+      const rid = Number(detCard.getAttribute('data-lr-timer-detail-id') || 0);
+      const req = (state.leaveRequests || []).find((r) => Number(r.id) === rid);
+      if (req && req.status === 'approved') {
+        const ts = computeApprovedLeaveTimerState(req, nowMs);
+        detCard.className = `lr-approved-timer-banner ${ts.tone}`;
+        const badgeEl = detCard.querySelector('.js-lr-det-timer-badge');
+        const clockEl = detCard.querySelector('.js-lr-det-timer-clock');
+        const metaEl = detCard.querySelector('.js-lr-det-timer-meta');
+        const fillEl = detCard.querySelector('.js-lr-det-timer-fill');
+        if (badgeEl) badgeEl.textContent = ts.badgeLabel;
+        if (clockEl) clockEl.textContent = ts.clockText;
+        if (metaEl) metaEl.textContent = ts.metaText;
+        if (fillEl) fillEl.style.width = `${ts.pct}%`;
+      }
+    }
+  }
+
+  function ensureLeaveTimerTicker() {
+    if (state._leaveTimerIntervalId) return;
+    state._leaveTimerIntervalId = window.setInterval(tickLeaveTimersInDom, 1000);
+  }
+
+  function renderLeaveRequestsScreen() {
+    const listView = document.getElementById('lr-list-view');
+    const detailView = document.getElementById('lr-detail-view');
+    if (!listView || !detailView) return;
+
+    const selId = state.selectedLeaveRequestId ? Number(state.selectedLeaveRequestId) : 0;
+    const selReq = selId ? state.leaveRequests.find((r) => Number(r.id) === selId) : null;
+    if (selReq) {
+      listView.style.display = 'none';
+      detailView.style.display = 'block';
+      renderLeaveRequestDetail(selReq);
+      return;
+    }
+
+    state.selectedLeaveRequestId = null;
+    detailView.style.display = 'none';
+    listView.style.display = 'block';
+
+    const c = state.leaveCounts || {};
+    const pendingCount = Number(c.pending || 0);
+    const subEl = document.getElementById('lr-pending-subtitle');
+    if (subEl) {
+      const parts = [];
+      if (c.pending_tech_lead) parts.push(`${c.pending_tech_lead} Tech Lead`);
+      if (c.pending_cto) parts.push(`${c.pending_cto} CTO`);
+      if (c.pending_hr) parts.push(`${c.pending_hr} HR`);
+      subEl.textContent = pendingCount === 0
+        ? 'No pending approvals · Technician → Tech Lead → CTO → HR'
+        : `${pendingCount} in review (${parts.join(' · ')})`;
+    }
+    const pCntEl = document.getElementById('lr-tab-count-pending');
+    if (pCntEl) pCntEl.textContent = String(pendingCount);
+
+    document.querySelectorAll('#lr-status-tabs .lr-tab-pill').forEach((btn) => {
+      const active = btn.getAttribute('data-lr-tab') === (state.leaveStatusTab || 'pending');
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    const deptSel = document.getElementById('lr-dept-filter');
+    if (deptSel) {
+      const prev = state.leaveDeptFilter || 'all';
+      const depts = Array.from(new Set(state.leaveRequests.map((r) => r.employee_department).filter(Boolean))).sort();
+      deptSel.innerHTML = '<option value="all">All Departments</option>' + depts.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      deptSel.value = depts.includes(prev) ? prev : 'all';
+    }
+
+    let activeFilters = 0;
+    if (state.leaveSearch && state.leaveSearch.trim() !== '') activeFilters++;
+    if (state.leaveTypeFilter && state.leaveTypeFilter !== 'all') activeFilters++;
+    if (state.leaveDeptFilter && state.leaveDeptFilter !== 'all') activeFilters++;
+    if (state.leaveStageFilter && state.leaveStageFilter !== 'all') activeFilters++;
+    const fPill = document.getElementById('lr-filters-count-pill');
+    if (fPill) {
+      fPill.textContent = String(activeFilters);
+      fPill.style.display = activeFilters > 0 ? 'inline-flex' : 'none';
+    }
+
+    renderLeaveRequestsTable();
+  }
+
+  function renderLeaveRequestsTable() {
+    const bodyEl = document.getElementById('lr-table-body');
+    if (!bodyEl) return;
+    const tab = state.leaveStatusTab || 'pending';
+    const q = String(state.leaveSearch || '').trim().toLowerCase();
+    const tFilt = state.leaveTypeFilter || 'all';
+    const dFilt = state.leaveDeptFilter || 'all';
+    const sFilt = state.leaveStageFilter || 'all';
+
+    const filtered = state.leaveRequests.filter((r) => {
+      if (tab === 'pending' && !r.is_pending) return false;
+      if ((tab === 'approved' || tab === 'rejected') && r.status !== tab) return false;
+      if (sFilt !== 'all' && r.status !== sFilt) return false;
+      if (tFilt !== 'all' && r.leave_type !== tFilt) return false;
+      if (dFilt !== 'all' && r.employee_department !== dFilt) return false;
+      if (q) {
+        const hay = `${r.employee_name} ${r.employee_department} ${r.leave_type} ${r.reason} ${r.employee_badge_code} ${r.assigned_tech_lead_name || ''} ${r.stage_label || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      bodyEl.innerHTML = `<tr><td colspan="6" class="lr-table-empty">No ${tab === 'all' ? '' : tab + ' '}leave requests found. Click <strong>+ Apply for Leave</strong> to submit one.</td></tr>`;
+      return;
+    }
+
+    bodyEl.innerHTML = filtered.map((r) => {
+      const avHtml = r.employee_image_url
+        ? `<img src="${escapeHtml(r.employee_image_url)}" alt="${escapeHtml(r.employee_name)}" onerror="this.remove();" />`
+        : escapeHtml(r.employee_initials || 'ST');
+      const statusLabel = r.stage_label || (r.status === 'approved' ? 'Approved' : (r.status === 'rejected' ? 'Rejected' : 'Pending'));
+      let timerRowHtml = '';
+      if (r.status === 'approved') {
+        const ts = computeApprovedLeaveTimerState(r);
+        timerRowHtml = `
+          <div class="lr-row-timer-chip ${ts.tone}" data-lr-timer-row-id="${r.id}" title="${escapeHtml(ts.metaText)}">
+            <div class="lr-row-timer-top">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+              <span class="js-lr-row-timer-txt">${escapeHtml(ts.compactText)}</span>
+            </div>
+            <div class="lr-row-timer-bar"><span class="js-lr-row-timer-fill" style="width:${ts.pct}%;"></span></div>
+          </div>
+        `;
+      } else if (r.is_pending) {
+        timerRowHtml = `<div class="lr-row-timer-pending-hint">Arms at ${escapeHtml(r.timer_start_time || '00:00')} on approval</div>`;
+      }
+      return `
+        <tr class="js-lr-row" data-lr-id="${r.id}">
+          <td>
+            <div class="lr-emp-cell">
+              <div class="lr-row-avatar">${avHtml}</div>
+              <div style="min-width:0;">
+                <div class="lr-row-emp-name">${escapeHtml(r.employee_name)}</div>
+                <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.employee_department)}${r.assigned_tech_lead_name ? ` · TL: ${escapeHtml(r.assigned_tech_lead_name)}` : ''}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="lr-type-cell">${getLeaveTypeIconSvg(r.leave_type)}<span>${escapeHtml(r.leave_type)}</span></span>
+          </td>
+          <td>${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</td>
+          <td>${escapeHtml(formatLeaveDays(r.days_count))}</td>
+          <td>
+            <div class="lr-status-stack">
+              <span class="lr-status-pill is-${escapeHtml(r.status)}"><span class="dot"></span><span>${escapeHtml(statusLabel)}</span></span>
+              ${timerRowHtml}
+            </div>
+          </td>
+          <td>
+            <div class="lr-row-actions">
+              ${r.can_approve_now ? `
+                <button type="button" class="lr-act-btn is-approve js-lr-decision-modal-btn" data-lr-id="${r.id}" data-lr-decision="approved" title="${escapeHtml(r.next_step_label || 'Confirm')}" aria-label="Confirm">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <button type="button" class="lr-act-btn is-reject js-lr-decision-modal-btn" data-lr-id="${r.id}" data-lr-decision="rejected" title="Reject request" aria-label="Reject">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              ` : ''}
+              ${r.status === 'approved' && r.can_manage_timer ? `
+                <button type="button" class="lr-act-btn is-timer js-lr-timer-btn" data-lr-id="${r.id}" title="Set Leave Timer Start Time (Default 00:00 of Start Date)" aria-label="Set Leave Timer">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                </button>
+              ` : ''}
+              ${r.can_edit ? `
+                <button type="button" class="lr-act-btn is-edit js-lr-edit-btn" data-lr-id="${r.id}" title="Edit leave request" aria-label="Edit">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              ` : ''}
+              ${r.can_delete ? `
+                <button type="button" class="lr-act-btn is-delete js-lr-delete-btn" data-lr-id="${r.id}" title="Delete / withdraw request" aria-label="Delete">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                </button>
+              ` : ''}
+              <button type="button" class="lr-act-btn is-view js-lr-open-detail-btn" data-lr-id="${r.id}" title="View details" aria-label="View details">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderLeaveRequestDetail(req) {
+    const detailView = document.getElementById('lr-detail-view');
+    if (!detailView || !req) return;
+
+    const avHtml = req.employee_image_url
+      ? `<img src="${escapeHtml(req.employee_image_url)}" alt="${escapeHtml(req.employee_name)}" onerror="this.remove();" />`
+      : escapeHtml(req.employee_initials || 'ST');
+    const stText = req.stage_label || (req.status === 'approved' ? 'Approved' : (req.status === 'rejected' ? 'Rejected' : 'Pending'));
+    const daysNum = formatLeaveDays(req.days_count);
+    const daysWord = Number(req.days_count) === 1 ? 'day' : 'days';
+    const rangeTxt = formatLeaveDateRange(req.start_date, req.end_date);
+    const submittedShort = req.created_at ? formatLeaveShortDate(req.created_at.slice(0, 10), false) : '—';
+    const submittedFull = req.created_at ? formatLeaveShortDate(req.created_at.slice(0, 10), true) : '—';
+    const joinedTxt = req.employee_joined_at ? (() => {
+      const p = String(req.employee_joined_at).slice(0, 10).split('-').map(Number);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return p.length === 3 ? `Joined ${months[Math.max(0, Math.min(11, p[1] - 1))]} ${p[0]}` : '';
+    })() : '';
+    const phoneDigits = String(req.employee_phone || '').replace(/[^\d+]/g, '');
+    const msgHref = phoneDigits ? `https://wa.me/${phoneDigits.replace(/^\+/, '')}` : '#';
+
+    const checkSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+    const clockSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
+    const xSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    const dotSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>';
+    const calCheckSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>';
+
+    const isApproved = req.status === 'approved';
+    const isRejected = req.status === 'rejected';
+    const rejStage = req.rejected_stage || '';
+
+    // 5-Node Stepper: Requested -> Tech Lead -> CTO -> HR -> Confirmed
+    const tlDone = Boolean(req.tech_lead_approved_at) || ['pending_cto', 'pending_hr', 'approved'].includes(req.status);
+    const ctoDone = Boolean(req.cto_approved_at) || ['pending_hr', 'approved'].includes(req.status);
+    const hrDone = Boolean(req.hr_approved_at) || isApproved;
+
+    const tlCls = tlDone ? 'is-done' : (req.status === 'pending_tech_lead' ? 'is-current' : (isRejected && rejStage === 'tech_lead' ? 'is-rejected' : ''));
+    const ctoCls = ctoDone ? 'is-done' : (req.status === 'pending_cto' ? 'is-current' : (isRejected && rejStage === 'cto' ? 'is-rejected' : ''));
+    const hrCls = hrDone ? 'is-done' : (req.status === 'pending_hr' ? 'is-current' : (isRejected && rejStage === 'hr' ? 'is-rejected' : ''));
+    const confCls = isApproved ? 'is-done' : '';
+
+    const nodeIcon = (cls, fallback) => cls === 'is-done' ? checkSvg : (cls === 'is-current' ? clockSvg : (cls === 'is-rejected' ? xSvg : fallback));
+    const lineCls = (done, nextCls) => done ? 'is-done' : (nextCls === 'is-current' ? 'is-current' : (nextCls === 'is-rejected' ? 'is-rejected' : ''));
+
+    // Approval Trail entries
+    const trail = [
+      { label: 'Step 1 · Requested', who: req.employee_name, at: req.created_at, note: req.reason, cls: 'is-done' },
+      { label: 'Step 2 · Tech Lead', who: req.tech_lead_approver_name || (req.assigned_tech_lead_name ? `${req.assigned_tech_lead_name} (Assigned)` : 'Department Tech Lead'), at: req.tech_lead_approved_at, note: req.tech_lead_note, cls: tlCls },
+      { label: 'Step 3 · CTO', who: req.cto_approver_name || 'CTO (Executive View)', at: req.cto_approved_at, note: req.cto_note, cls: ctoCls },
+      { label: 'Step 4 · HR (Final)', who: req.hr_approver_name || 'Human Resources (HR)', at: req.hr_approved_at, note: req.hr_note, cls: hrCls },
+    ];
+    if (isRejected) {
+      trail.push({
+        label: `Rejected (${rejStage ? rejStage.replace('_', ' ').toUpperCase() : 'Review'})`,
+        who: req.reviewer_name || 'Reviewer',
+        at: req.reviewed_at,
+        note: req.review_note || 'Request was rejected.',
+        cls: 'is-rejected',
+      });
+    }
+
+    const trailHtml = trail.map((item) => `
+      <div class="lr-trail-item ${item.cls}">
+        <span class="lr-trail-dot"></span>
+        <div class="lr-trail-body">
+          <div class="lr-trail-top">
+            <strong>${escapeHtml(item.label)}</strong>
+            <span class="lr-trail-time">${item.at ? escapeHtml(formatLeaveDateTimeShort(item.at)) : (item.cls === 'is-current' ? 'Awaiting action' : 'Pending')}</span>
+          </div>
+          <div class="lr-trail-who">${escapeHtml(item.who)}</div>
+          ${item.note ? `<div class="lr-trail-note">${escapeHtml(item.note)}</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+    const balancesHtml = (Array.isArray(req.balances) ? req.balances : []).map((b) => {
+      const pct = b.total > 0 ? Math.min(100, Math.round((b.remaining / b.total) * 100)) : 0;
+      const adjTxt = b.adjustment ? ` <span style="font-size:10.5px;color:${b.adjustment > 0 ? '#15803d' : '#b91c1c'};">(${b.adjustment > 0 ? '+' : ''}${formatLeaveDays(b.adjustment)} adj)</span>` : '';
+      return `
+        <div class="lr-balance-row">
+          <div class="lr-balance-row-top">
+            <span class="lr-balance-row-type">${getLeaveTypeIconSvg(b.icon_key || b.leave_type)}<span>${escapeHtml(b.leave_type)}</span></span>
+            <span class="lr-balance-row-val">${escapeHtml(formatLeaveDays(b.remaining))} / ${escapeHtml(formatLeaveDays(b.total))}d${adjTxt}</span>
+          </div>
+          <div class="lr-balance-bar"><div class="lr-balance-fill" style="width:${pct}%;"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const heroTone = isApproved ? 'is-approved' : (isRejected ? 'is-rejected' : 'is-pending');
+
+    detailView.innerHTML = `
+      <div class="lr-eyebrow-bar">
+        <span class="lr-eyebrow-title">LEAVE REQUEST · ${escapeHtml(req.employee_name)}</span>
+        <span class="lr-breadcrumb"><a href="#" class="js-lr-go-home">Dashboards</a> <span class="lr-bc-sep">/</span> <a href="#" class="js-lr-back-list">Leave Requests</a> <span class="lr-bc-sep">/</span> <span>${escapeHtml(req.employee_name)}</span></span>
+      </div>
+
+      <section class="lr-detail-hero-card ${heroTone}">
+        <div class="lr-detail-hero-top">
+          <div class="lr-detail-hero-left">
+            <button type="button" class="lr-back-btn js-lr-back-list" title="Back to Leave Requests" aria-label="Back">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            </button>
+            <div class="lr-detail-avatar">${avHtml}</div>
+            <div class="lr-detail-title-wrap">
+              <div class="lr-detail-title-row">
+                <h2 class="lr-detail-name">${escapeHtml(req.employee_name)}</h2>
+                <span class="lr-status-pill is-${escapeHtml(req.status)}"><span class="dot"></span><span>${escapeHtml(stText)}</span></span>
+              </div>
+              <div class="lr-detail-sub">${escapeHtml(req.leave_type)} · ${escapeHtml(rangeTxt)} (${daysNum} ${daysWord}) · ${escapeHtml(req.employee_department)} · Tech Lead: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</div>
+            </div>
+          </div>
+
+          <div class="lr-detail-hero-actions">
+            ${req.can_edit ? `<button type="button" class="btn btn-secondary-38 js-lr-edit-btn" data-lr-id="${req.id}"><span>Edit</span></button>` : ''}
+            ${req.can_delete ? `<button type="button" class="btn btn-secondary-38 js-lr-delete-btn" data-lr-id="${req.id}" style="color:#dc2626;border-color:#fecaca;"><span>Delete</span></button>` : ''}
+            <button type="button" class="btn btn-secondary-38 js-lr-print-btn" data-lr-id="${req.id}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Print</span>
+            </button>
+            ${req.can_approve_now ? `
+              <button type="button" class="btn btn-primary-38 lr-btn-reject js-lr-decision-modal-btn" data-lr-id="${req.id}" data-lr-decision="rejected">
+                <span>✕ Reject</span>
+              </button>
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald js-lr-decision-modal-btn" data-lr-id="${req.id}" data-lr-decision="approved">
+                <span>✓ ${escapeHtml(req.next_step_label || 'Approve')}</span>
+              </button>
+            ` : (req.can_reopen ? `
+              <button type="button" class="btn btn-secondary-38 js-lr-decision-btn" data-lr-id="${req.id}" data-lr-decision="pending">
+                <span>Reopen Flow</span>
+              </button>
+            ` : '')}
+          </div>
+        </div>
+
+        <div class="lr-stepper lr-stepper-5" aria-label="4-step approval progress">
+          <div class="lr-step is-done">
+            <span class="lr-step-node">${checkSvg}</span>
+            <span class="lr-step-label">Requested</span>
+          </div>
+          <div class="lr-step-line ${lineCls(tlDone, tlCls)}"></div>
+          <div class="lr-step ${tlCls}">
+            <span class="lr-step-node">${nodeIcon(tlCls, dotSvg)}</span>
+            <span class="lr-step-label">Tech Lead</span>
+          </div>
+          <div class="lr-step-line ${lineCls(ctoDone, ctoCls)}"></div>
+          <div class="lr-step ${ctoCls}">
+            <span class="lr-step-node">${nodeIcon(ctoCls, dotSvg)}</span>
+            <span class="lr-step-label">CTO</span>
+          </div>
+          <div class="lr-step-line ${lineCls(hrDone, hrCls)}"></div>
+          <div class="lr-step ${hrCls}">
+            <span class="lr-step-node">${nodeIcon(hrCls, dotSvg)}</span>
+            <span class="lr-step-label">HR</span>
+          </div>
+          <div class="lr-step-line ${isApproved ? 'is-done' : ''}"></div>
+          <div class="lr-step ${confCls}">
+            <span class="lr-step-node">${isApproved ? checkSvg : calCheckSvg}</span>
+            <span class="lr-step-label">Confirmed</span>
+          </div>
+        </div>
+
+        ${isApproved ? (() => {
+          const ts = computeApprovedLeaveTimerState(req);
+          return `
+            <div class="lr-approved-timer-banner ${ts.tone}" data-lr-timer-detail-id="${req.id}">
+              <div class="lr-approved-timer-head">
+                <div class="lr-approved-timer-left">
+                  <span class="lr-approved-timer-badge js-lr-det-timer-badge">${escapeHtml(ts.badgeLabel)}</span>
+                  <strong class="lr-approved-timer-clock js-lr-det-timer-clock">${escapeHtml(ts.clockText)}</strong>
+                </div>
+                ${req.can_manage_timer ? `
+                  <div class="lr-approved-timer-actions">
+                    ${req.timer_is_custom ? `<button type="button" class="btn btn-secondary-32 js-lr-timer-quick-midnight" data-lr-id="${req.id}" title="Reset timer start to 00:00 of Start Date">↺ Reset to 00:00</button>` : ''}
+                    <button type="button" class="btn btn-secondary-32 js-lr-timer-btn" data-lr-id="${req.id}">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                      <span>Set Start Time</span>
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+              <div class="lr-approved-timer-track"><span class="js-lr-det-timer-fill" style="width:${ts.pct}%;"></span></div>
+              <div class="lr-approved-timer-meta js-lr-det-timer-meta">${escapeHtml(ts.metaText)}</div>
+            </div>
+          `;
+        })() : (req.is_pending ? `
+          <div class="lr-pending-timer-notice">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+            <span>Leave timer is scheduled to start at <strong>${escapeHtml(formatLeaveTimerSqlShort(req.timer_start_at || (req.start_date + ' 00:00:00')))}</strong> once Step 4 (HR) approves.</span>
+            ${req.can_manage_timer ? `<button type="button" class="lr-link-btn js-lr-timer-btn" data-lr-id="${req.id}" style="margin-left:auto;">Change Start Time</button>` : ''}
+          </div>
+        ` : '')}
+
+        <div class="lr-metrics-strip">
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Leave Type</span>
+            <span class="lr-metric-value">${escapeHtml(req.leave_type)}</span>
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Days Requested</span>
+            <span class="lr-metric-value">${daysNum}</span>
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Balance Remaining</span>
+            <span class="lr-metric-value is-ok">${escapeHtml(formatLeaveDays(req.balance_after_approval))} <span class="lr-metric-unit">days</span></span>
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Submitted</span>
+            <span class="lr-metric-value">${escapeHtml(submittedShort)}</span>
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Team Coverage</span>
+            <span class="lr-metric-value ${req.team_coverage === 'OK' ? 'is-ok' : 'is-warn'}">${escapeHtml(req.team_coverage)}</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="lr-detail-grid">
+        <div class="lr-detail-col">
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">Request Details</h3>
+            </div>
+            <div class="lr-details-3col">
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Leave Type</span>
+                <span class="lr-detail-field-val">${escapeHtml(req.leave_type)}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Start Date</span>
+                <span class="lr-detail-field-val">${escapeHtml(formatLeaveShortDate(req.start_date, true))}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">End Date</span>
+                <span class="lr-detail-field-val">${escapeHtml(formatLeaveShortDate(req.end_date, true))}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Total Days</span>
+                <span class="lr-detail-field-val">${daysNum}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Remaining Balance</span>
+                <span class="lr-detail-field-val">${escapeHtml(formatLeaveDays(req.balance_after_approval))} days ${isApproved ? 'left' : 'after approval'}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Submitted</span>
+                <span class="lr-detail-field-val">${escapeHtml(submittedFull)}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Half Day</span>
+                <span class="lr-detail-field-val">${req.is_half_day ? 'Yes' : 'No'}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Handover To</span>
+                <span class="lr-detail-field-val">${escapeHtml(req.handover_to_name || 'Not specified')}</span>
+              </div>
+              <div class="lr-detail-field">
+                <span class="lr-detail-field-label">Employee ID</span>
+                <span class="lr-detail-field-val">${escapeHtml(req.employee_badge_code)}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">Reason</h3>
+            </div>
+            <p class="lr-reason-text">${escapeHtml(req.reason || 'No reason provided.')}</p>
+          </section>
+
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">4-Step Approval Trail</h3>
+            </div>
+            <div class="lr-trail">${trailHtml}</div>
+          </section>
+        </div>
+
+        <div class="lr-detail-col">
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">Employee</h3>
+              <button type="button" class="lr-link-btn js-view-user-btn" data-user-id="${req.user_id}">View Profile</button>
+            </div>
+            <div class="lr-emp-header">
+              <div class="lr-emp-avatar-lg">${avHtml}</div>
+              <div style="min-width:0;">
+                <div style="font-size:15px;font-weight:800;color:var(--text-primary);">${escapeHtml(req.employee_name)}</div>
+                <div style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(req.employee_email || '—')}</div>
+              </div>
+            </div>
+            <ul class="lr-emp-meta-list">
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+                <span>${escapeHtml(req.employee_role_display)}</span>
+              </li>
+              <li>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>${escapeHtml(req.employee_department)} · Tech Lead: ${escapeHtml(req.assigned_tech_lead_name || req.reports_to)}</span>
+              </li>
+              ${joinedTxt ? `
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  <span>${escapeHtml(joinedTxt)}</span>
+                </li>
+              ` : ''}
+            </ul>
+            <div class="lr-emp-actions">
+              <a class="lr-emp-action-btn" href="${req.employee_email ? `mailto:${encodeURIComponent(req.employee_email)}` : '#'}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
+                <span>Email</span>
+              </a>
+              <a class="lr-emp-action-btn" href="${escapeHtml(msgHref)}" ${phoneDigits ? 'target="_blank" rel="noopener"' : ''}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>Message</span>
+              </a>
+            </div>
+          </section>
+
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">Leave Balance</h3>
+              ${state.leavePermissions?.can_manage_policy ? `<button type="button" class="lr-link-btn js-lr-open-balance-modal">Adjust</button>` : ''}
+            </div>
+            <div class="lr-balance-list">${balancesHtml}</div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  function printLeaveRequestSlip(req) {
+    if (!req) return;
+    const win = window.open('', '_blank', 'width=820,height=640');
+    if (!win) {
+      showToast('Pop-up blocked. Please allow pop-ups to print.', 'warning');
+      return;
+    }
+    win.document.write(`<!doctype html><html><head><title>Leave Request · ${escapeHtml(req.employee_name)}</title><style>body{font-family:Inter,Arial,sans-serif;padding:32px;color:#0f172a}h1{margin:0 0 6px;font-size:22px}.meta{color:#475569;margin-bottom:20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0;padding:16px;border:1px solid #cbd5e1;border-radius:10px}.lbl{font-size:11px;color:#64748b;text-transform:uppercase}.val{font-size:14px;font-weight:700;margin-top:2px}.reason{padding:14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0}</style></head><body><h1>Leave Request — ${escapeHtml(req.employee_name)}</h1><div class="meta">${escapeHtml(req.employee_badge_code)} · ${escapeHtml(req.employee_department)} · Stage: <strong>${escapeHtml(req.stage_label || req.status)}</strong></div><div class="grid"><div><div class="lbl">Leave Type</div><div class="val">${escapeHtml(req.leave_type)}</div></div><div><div class="lbl">Duration</div><div class="val">${escapeHtml(formatLeaveDateRange(req.start_date, req.end_date))} (${formatLeaveDays(req.days_count)} days)</div></div><div><div class="lbl">Tech Lead</div><div class="val">${escapeHtml(req.assigned_tech_lead_name || '—')} ${req.tech_lead_approved_at ? '✓' : ''}</div></div><div><div class="lbl">CTO / HR</div><div class="val">CTO: ${req.cto_approved_at ? '✓ ' + escapeHtml(req.cto_approver_name) : 'Pending'} · HR: ${req.hr_approved_at ? '✓ ' + escapeHtml(req.hr_approver_name) : 'Pending'}</div></div></div><div><div class="lbl" style="margin-bottom:6px">Reason</div><div class="reason">${escapeHtml(req.reason || '—')}</div></div></body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 200);
+  }
+
+  function updateApplyLeaveDaysHint() {
+    const startEl = document.getElementById('lr-apply-start');
+    const endEl = document.getElementById('lr-apply-end');
+    const halfEl = document.getElementById('lr-apply-halfday');
+    const pillEl = document.getElementById('lr-apply-days-pill');
+    const typeEl = document.getElementById('lr-apply-type');
+    const hintEl = document.getElementById('lr-apply-balance-hint');
+    if (!startEl || !endEl || !pillEl) return;
+
+    const s = startEl.value;
+    let e = endEl.value || s;
+    if (s && e < s) {
+      e = s;
+      endEl.value = s;
+    }
+    endEl.min = s || '';
+    const isSingle = Boolean(s && e === s);
+    if (halfEl) {
+      halfEl.disabled = !isSingle;
+      if (!isSingle) halfEl.checked = false;
+    }
+    let days = 1;
+    if (s && e) {
+      if (halfEl && halfEl.checked && isSingle) {
+        days = 0.5;
+      } else {
+        const d1 = new Date(s + 'T00:00:00');
+        const d2 = new Date(e + 'T00:00:00');
+        days = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+      }
+    }
+    pillEl.textContent = `${formatLeaveDays(days)} ${days === 1 ? 'day' : 'days'}`;
+
+    if (hintEl && typeEl) {
+      const selType = typeEl.value;
+      const bal = state.leaveMyBalances.find((b) => b.leave_type === selType);
+      const allowance = Number(state.leaveAllowances?.[selType] ?? 10);
+      hintEl.textContent = bal
+        ? `Your remaining ${selType} balance: ${formatLeaveDays(bal.remaining)} of ${formatLeaveDays(bal.total)} days.`
+        : `Annual allowance: ${formatLeaveDays(allowance)} days.`;
+    }
+  }
+
+  function openApplyLeaveModal(editReq = null) {
+    const modal = document.getElementById('leave-apply-modal');
+    if (!modal) return;
+    syncLeaveTypeDropdowns();
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const idEl = document.getElementById('lr-apply-id');
+    const titleEl = document.getElementById('leave-apply-modal-title');
+    const submitSpan = document.querySelector('#lr-apply-submit-btn span');
+    const startEl = document.getElementById('lr-apply-start');
+    const endEl = document.getElementById('lr-apply-end');
+    const typeEl = document.getElementById('lr-apply-type');
+    const reasonEl = document.getElementById('lr-apply-reason');
+    const halfEl = document.getElementById('lr-apply-halfday');
+    const userWrap = document.getElementById('lr-apply-user-wrap');
+    const userSel = document.getElementById('lr-apply-user');
+    const hoSel = document.getElementById('lr-apply-handover');
+    const crewList = Array.isArray(state.crew) ? state.crew : [];
+    const techRoles = ['technician', 'sound_engineer', 'lighting_tech', 'video_director', 'electrical_tech', 'interpretation_tech', 'rigging_lead', 'stage_manager'];
+
+    const targetUid = editReq ? Number(editReq.user_id) : Number(state.currentUser?.id || 0);
+    if (idEl) idEl.value = editReq ? String(editReq.id) : '';
+    if (titleEl) titleEl.textContent = editReq ? 'Edit Leave Request' : 'Apply for Leave';
+    if (submitSpan) submitSpan.textContent = editReq ? 'Save Changes' : 'Submit to Tech Lead';
+
+    if (userWrap && userSel) {
+      if (state.leavePermissions?.can_apply_for_others && crewList.length > 0) {
+        userWrap.style.display = 'block';
+        const techs = crewList.filter((c) => techRoles.includes(String(c.role || '').toLowerCase()));
+        const others = crewList.filter((c) => !techs.includes(c));
+        let uHtml = '';
+        if (techs.length > 0) {
+          uHtml += '<optgroup label="Technicians">' + techs.map((c) => `<option value="${c.id}" ${Number(c.id) === targetUid ? 'selected' : ''}>${escapeHtml(c.full_name)} (${escapeHtml(c.department || 'Staff')})</option>`).join('') + '</optgroup>';
+        }
+        if (others.length > 0) {
+          uHtml += '<optgroup label="Other Staff">' + others.map((c) => `<option value="${c.id}" ${Number(c.id) === targetUid ? 'selected' : ''}>${escapeHtml(c.full_name)} (${escapeHtml(c.department || 'Staff')})</option>`).join('') + '</optgroup>';
+        }
+        userSel.innerHTML = uHtml;
+      } else {
+        userWrap.style.display = 'none';
+      }
+    }
+
+    const activeUserObj = crewList.find((c) => Number(c.id) === targetUid) || state.currentUser;
+    const targetDept = editReq?.employee_department || activeUserObj?.department || '';
+    populateLeaveTechLeadSelect(targetDept, editReq ? Number(editReq.tech_lead_user_id || 0) : 0);
+
+    if (hoSel) {
+      const hoSelected = editReq ? Number(editReq.handover_to_user_id || 0) : 0;
+      hoSel.innerHTML = '<option value="">— No handover assigned —</option>' + crewList
+        .filter((c) => Number(c.id) !== targetUid)
+        .map((c) => `<option value="${c.id}" ${Number(c.id) === hoSelected ? 'selected' : ''}>${escapeHtml(c.full_name)} (${escapeHtml(c.department || 'Staff')})</option>`).join('');
+    }
+    if (typeEl && editReq?.leave_type) typeEl.value = editReq.leave_type;
+    if (startEl) startEl.value = editReq ? String(editReq.start_date).slice(0, 10) : todayIso;
+    if (endEl) endEl.value = editReq ? String(editReq.end_date).slice(0, 10) : todayIso;
+    if (reasonEl) reasonEl.value = editReq ? String(editReq.reason || '') : '';
+    if (halfEl) halfEl.checked = Boolean(editReq?.is_half_day);
+    const startTimeEl = document.getElementById('lr-apply-start-time');
+    if (startTimeEl) {
+      startTimeEl.value = editReq?.timer_start_time ? String(editReq.timer_start_time).slice(0, 5) : '00:00';
+    }
+
+    updateApplyLeaveDaysHint();
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeApplyLeaveModal() {
+    const modal = document.getElementById('leave-apply-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function submitApplyLeaveForm(e) {
+    e.preventDefault();
+    const btn = document.getElementById('lr-apply-submit-btn');
+    const span = btn?.querySelector('span');
+    const prevTxt = span?.textContent || 'Submit Request';
+    if (btn) btn.disabled = true;
+    if (span) span.textContent = 'Saving...';
+
+    const editId = Number(document.getElementById('lr-apply-id')?.value || 0);
+    const fd = new FormData();
+    if (editId > 0) fd.append('request_id', String(editId));
+    const userSel = document.getElementById('lr-apply-user');
+    if (userSel && userSel.value && state.leavePermissions?.can_apply_for_others) fd.append('user_id', userSel.value);
+    fd.append('tech_lead_user_id', document.getElementById('lr-apply-techlead')?.value || '0');
+    fd.append('leave_type', document.getElementById('lr-apply-type')?.value || 'Vacation');
+    fd.append('start_date', document.getElementById('lr-apply-start')?.value || '');
+    fd.append('end_date', document.getElementById('lr-apply-end')?.value || '');
+    if (document.getElementById('lr-apply-halfday')?.checked) fd.append('is_half_day', '1');
+    fd.append('start_time', document.getElementById('lr-apply-start-time')?.value || '00:00');
+    fd.append('handover_to_user_id', document.getElementById('lr-apply-handover')?.value || '0');
+    fd.append('reason', document.getElementById('lr-apply-reason')?.value.trim() || '');
+
+    try {
+      const res = await fetch('api.php?action=save_leave_request', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data && data.ok) {
+        applyLeavePayload(data);
+        closeApplyLeaveModal();
+        if (editId === 0) {
+          state.selectedLeaveRequestId = null;
+          state.leaveStatusTab = 'pending';
+        }
+        renderLeaveRequestsScreen();
+        showToast(data.message || 'Leave request saved.', 'success');
+      } else {
+        showToast(data?.error || 'Could not save leave request.', 'error');
+      }
+    } catch (_) {
+      showToast('Network error saving leave request.', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (span) span.textContent = prevTxt;
+    }
+  }
+
+  function openLeaveDecisionModal(requestId, decision) {
+    const req = state.leaveRequests.find((r) => Number(r.id) === Number(requestId));
+    const modal = document.getElementById('leave-decision-modal');
+    if (!req || !modal) return;
+    const isReject = decision === 'rejected';
+    const isFinalHrApprove = !isReject && req.status === 'pending_hr';
+    document.getElementById('lr-dec-request-id').value = String(requestId);
+    document.getElementById('lr-dec-action').value = decision;
+    document.getElementById('lr-dec-note').value = '';
+    const timerWrap = document.getElementById('lr-dec-timer-wrap');
+    const timerInput = document.getElementById('lr-dec-timer-start');
+    if (timerWrap && timerInput) {
+      timerWrap.style.display = isFinalHrApprove ? 'block' : 'none';
+      const rawDt = String(req.timer_start_at || `${req.start_date} 00:00:00`).replace(' ', 'T').slice(0, 16);
+      timerInput.value = rawDt;
+      timerInput.setAttribute('data-default-dt', `${String(req.start_date).slice(0, 10)}T00:00`);
+    }
+    const titleEl = document.getElementById('lr-dec-title');
+    const subEl = document.getElementById('lr-dec-sub');
+    const lblEl = document.getElementById('lr-dec-note-label');
+    const btnEl = document.getElementById('lr-dec-submit-btn');
+    const spanEl = btnEl?.querySelector('span');
+    if (titleEl) titleEl.textContent = isReject ? `Reject Leave Request (${req.stage_label})` : `${req.next_step_label || 'Confirm Approval'}`;
+    if (subEl) subEl.textContent = `${req.employee_name} · ${req.leave_type} · ${formatLeaveDateRange(req.start_date, req.end_date)} (${formatLeaveDays(req.days_count)} days)`;
+    if (lblEl) lblEl.textContent = isReject ? 'Rejection Reason (Recommended)' : 'Confirmation Note (Optional)';
+    if (btnEl) {
+      btnEl.classList.toggle('lr-btn-reject', isReject);
+      btnEl.classList.toggle('lr-btn-emerald', !isReject);
+    }
+    if (spanEl) spanEl.textContent = isReject ? 'Reject Request' : 'Confirm';
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => document.getElementById('lr-dec-note')?.focus(), 40);
+  }
+
+  function closeLeaveDecisionModal() {
+    const modal = document.getElementById('leave-decision-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function handleLeaveDecision(requestId, decision, note = '', timerStartAt = '') {
+    if (!requestId || !decision) return;
+    const fd = new FormData();
+    fd.append('request_id', String(requestId));
+    fd.append('decision', String(decision));
+    if (note) fd.append('review_note', note);
+    if (timerStartAt) fd.append('timer_start_at', timerStartAt);
+    try {
+      const res = await fetch('api.php?action=update_leave_request_status', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data && data.ok) {
+        applyLeavePayload(data);
+        closeLeaveDecisionModal();
+        renderLeaveRequestsScreen();
+        showToast(data.message || `Leave request ${decision}.`, decision === 'rejected' ? 'warning' : 'success');
+      } else {
+        showToast(data?.error || 'Failed to update leave request.', 'error');
+      }
+    } catch (_) {
+      showToast('Network error updating leave request.', 'error');
+    }
+  }
+
+  async function handleDeleteLeaveRequest(requestId) {
+    const req = state.leaveRequests.find((r) => Number(r.id) === Number(requestId));
+    if (!req) return;
+    const ok = typeof showAppConfirm === 'function'
+      ? await showAppConfirm({
+          title: 'Delete Leave Request',
+          message: `Remove ${req.employee_name}'s ${req.leave_type} request (${formatLeaveDateRange(req.start_date, req.end_date)})? This cannot be undone.`,
+          confirmText: 'Delete',
+          tone: 'danger',
+        })
+      : window.confirm(`Delete ${req.employee_name}'s leave request?`);
+    if (!ok) return;
+    const fd = new FormData();
+    fd.append('request_id', String(requestId));
+    try {
+      const res = await fetch('api.php?action=delete_leave_request', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data && data.ok) {
+        if (Number(state.selectedLeaveRequestId) === Number(requestId)) {
+          state.selectedLeaveRequestId = null;
+        }
+        applyLeavePayload(data);
+        renderLeaveRequestsScreen();
+        showToast(data.message || 'Leave request deleted.', 'info');
+      } else {
+        showToast(data?.error || 'Unable to delete leave request.', 'error');
+      }
+    } catch (_) {
+      showToast('Network error deleting leave request.', 'error');
+    }
+  }
+
+  function renderLeaveTypesCrudBody(bodyEl) {
+    const types = Array.isArray(state.leaveTypes) ? state.leaveTypes : [];
+    const editId = Number(state.editingLeaveTypeId || 0);
+    const editObj = editId ? types.find((t) => Number(t.id) === editId) : null;
+    bodyEl.innerHTML = `
+      <form id="lr-type-crud-form" class="lr-crud-form">
+        <input type="hidden" id="lr-lt-id" value="${editObj ? editObj.id : 0}" />
+        <input type="text" id="lr-lt-name" class="form-input" placeholder="Leave Type Name (e.g. Compassionate)" value="${editObj ? escapeHtml(editObj.name) : ''}" required />
+        <input type="number" step="0.5" min="0" max="365" id="lr-lt-days" class="form-input" placeholder="Annual Days" value="${editObj ? editObj.annual_days : 10}" required style="width:110px;" />
+        <select id="lr-lt-icon" class="form-input" style="width:125px;">
+          ${['sick', 'vacation', 'medical', 'parental', 'calendar'].map((ic) => `<option value="${ic}" ${editObj?.icon_key === ic ? 'selected' : ''}>${ic[0].toUpperCase() + ic.slice(1)}</option>`).join('')}
+        </select>
+        <label class="lr-checkbox-label" style="white-space:nowrap;">
+          <input type="checkbox" id="lr-lt-active" ${!editObj || editObj.is_active ? 'checked' : ''} />
+          <span>Active</span>
+        </label>
+        <button type="submit" class="btn btn-primary-32 lr-btn-emerald">${editObj ? 'Update' : '+ Add Type'}</button>
+        ${editObj ? `<button type="button" class="btn btn-secondary-32 js-lr-lt-cancel">Cancel</button>` : ''}
+      </form>
+      <div class="lr-table-wrap" style="border:1px solid var(--border-color);border-radius:10px;margin-top:8px;">
+        <table class="lr-table" style="min-width:520px;">
+          <thead><tr><th>TYPE</th><th>ANNUAL DAYS</th><th>STATUS</th><th style="width:110px;text-align:right;">ACTIONS</th></tr></thead>
+          <tbody>
+            ${types.map((t) => `
+              <tr style="cursor:default;">
+                <td><span class="lr-type-cell">${getLeaveTypeIconSvg(t.icon_key || t.name)}<strong>${escapeHtml(t.name)}</strong></span></td>
+                <td>${formatLeaveDays(t.annual_days)} days</td>
+                <td><span class="lr-status-pill ${t.is_active ? 'is-approved' : 'is-rejected'}"><span class="dot"></span><span>${t.is_active ? 'Active' : 'Inactive'}</span></span></td>
+                <td style="text-align:right;">
+                  <div class="lr-row-actions">
+                    <button type="button" class="lr-act-btn is-edit js-lr-lt-edit" data-id="${t.id}" title="Edit type"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
+                    <button type="button" class="lr-act-btn is-delete js-lr-lt-del" data-id="${t.id}" data-name="${escapeHtml(t.name)}" title="Delete type"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderLeaveBalanceCrudBody(bodyEl) {
+    const balances = Array.isArray(state.leaveMyBalances) ? state.leaveMyBalances : [];
+    const canManage = Boolean(state.leavePermissions?.can_manage_policy);
+    const adjs = Array.isArray(state.leaveBalanceAdjustments) ? state.leaveBalanceAdjustments : [];
+    const types = Array.isArray(state.leaveTypes) ? state.leaveTypes : [];
+    const crewList = Array.isArray(state.crew) ? state.crew : [];
+    const editId = Number(state.editingLeaveAdjId || 0);
+    const editAdj = editId ? adjs.find((a) => Number(a.id) === editId) : null;
+
+    let html = balances.length === 0
+      ? '<div class="lr-table-empty">No balance data loaded yet.</div>'
+      : balances.map((b) => {
+        const pct = b.total > 0 ? Math.min(100, Math.round((b.remaining / b.total) * 100)) : 0;
+        return `
+          <div class="lr-cal-item" style="display:block;">
+            <div class="lr-balance-row-top" style="margin-bottom:6px;">
+              <span class="lr-balance-row-type">${getLeaveTypeIconSvg(b.icon_key || b.leave_type)}<span>${escapeHtml(b.leave_type)}</span></span>
+              <span class="lr-balance-row-val"><strong>${formatLeaveDays(b.remaining)}</strong> / ${formatLeaveDays(b.total)} days remaining</span>
+            </div>
+            <div class="lr-balance-bar"><div class="lr-balance-fill" style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join('');
+
+    if (canManage) {
+      html += `
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-color);">
+          <div style="font-size:13px;font-weight:800;margin-bottom:8px;color:var(--text-primary);">Balance Adjustments (Admin / HR CRUD)</div>
+          <form id="lr-adj-crud-form" class="lr-crud-form">
+            <input type="hidden" id="lr-adj-id" value="${editAdj ? editAdj.id : 0}" />
+            <select id="lr-adj-user" class="form-input" required>
+              ${crewList.map((c) => `<option value="${c.id}" ${editAdj && Number(editAdj.user_id) === Number(c.id) ? 'selected' : ''}>${escapeHtml(c.full_name)}</option>`).join('')}
+            </select>
+            <select id="lr-adj-type" class="form-input" required>
+              ${types.map((t) => `<option value="${t.id}" ${editAdj && Number(editAdj.leave_type_id) === Number(t.id) ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
+            </select>
+            <input type="number" step="0.5" id="lr-adj-delta" class="form-input" placeholder="+/- Days" value="${editAdj ? editAdj.delta_days : 1}" required style="width:92px;" />
+            <input type="text" id="lr-adj-note" class="form-input" placeholder="Note (e.g. Carry-over)" value="${editAdj ? escapeHtml(editAdj.note || '') : ''}" />
+            <button type="submit" class="btn btn-primary-32 lr-btn-emerald">${editAdj ? 'Update' : '+ Add'}</button>
+            ${editAdj ? `<button type="button" class="btn btn-secondary-32 js-lr-adj-cancel">Cancel</button>` : ''}
+          </form>
+          ${adjs.length === 0 ? '<div style="font-size:12px;color:var(--text-muted);margin-top:8px;">No balance adjustments recorded yet.</div>' : `
+            <div class="lr-table-wrap" style="border:1px solid var(--border-color);border-radius:10px;margin-top:8px;">
+              <table class="lr-table" style="min-width:520px;">
+                <thead><tr><th>EMPLOYEE</th><th>TYPE</th><th>DAYS</th><th>NOTE</th><th style="width:90px;text-align:right;">ACTIONS</th></tr></thead>
+                <tbody>
+                  ${adjs.map((a) => `
+                    <tr style="cursor:default;">
+                      <td><strong>${escapeHtml(a.user_name)}</strong></td>
+                      <td>${escapeHtml(a.leave_type_name)}</td>
+                      <td style="font-weight:700;color:${a.delta_days >= 0 ? '#15803d' : '#b91c1c'};">${a.delta_days >= 0 ? '+' : ''}${formatLeaveDays(a.delta_days)}</td>
+                      <td>${escapeHtml(a.note || '—')}</td>
+                      <td style="text-align:right;">
+                        <div class="lr-row-actions">
+                          <button type="button" class="lr-act-btn is-edit js-lr-adj-edit" data-id="${a.id}" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
+                          <button type="button" class="lr-act-btn is-delete js-lr-adj-del" data-id="${a.id}" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      `;
+    }
+    bodyEl.innerHTML = html;
+  }
+
+  function openLeaveUtilityModal(mode) {
+    const modal = document.getElementById('leave-utility-modal');
+    const titleEl = document.getElementById('lr-utility-title');
+    const subEl = document.getElementById('lr-utility-sub');
+    const bodyEl = document.getElementById('lr-utility-body');
+    if (!modal || !bodyEl) return;
+    modal.setAttribute('data-lr-utility-mode', mode);
+
+    if (mode === 'calendar') {
+      if (titleEl) titleEl.textContent = 'Team Leave Calendar';
+      if (subEl) subEl.textContent = 'Scheduled approved and in-review leaves across departments.';
+      const items = [...state.leaveRequests]
+        .filter((r) => r.status !== 'rejected')
+        .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+      bodyEl.innerHTML = items.length === 0
+        ? '<div class="lr-table-empty">No upcoming or active leave entries yet.</div>'
+        : items.map((r) => `
+          <div class="lr-cal-item">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;color:var(--text-primary);">${escapeHtml(r.employee_name)} · <span style="font-weight:500;color:var(--text-secondary);">${escapeHtml(r.leave_type)}</span></div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(r.employee_department)} · ${formatLeaveDays(r.days_count)} ${Number(r.days_count) === 1 ? 'day' : 'days'}</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="lr-cal-dates">${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</div>
+              <span class="lr-status-pill is-${escapeHtml(r.status)}" style="margin-top:4px;"><span class="dot"></span><span>${escapeHtml(r.stage_label || r.status)}</span></span>
+            </div>
+          </div>
+        `).join('');
+    } else if (mode === 'types') {
+      if (titleEl) titleEl.textContent = 'Manage Leave Types & Annual Policy';
+      if (subEl) subEl.textContent = 'Create, edit, deactivate, or delete leave types available to technicians.';
+      renderLeaveTypesCrudBody(bodyEl);
+    } else {
+      if (titleEl) titleEl.textContent = 'Leave Balance & Adjustments';
+      if (subEl) subEl.textContent = `Annual allowances and remaining days for ${new Date().getFullYear()}.`;
+      renderLeaveBalanceCrudBody(bodyEl);
+    }
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeLeaveUtilityModal() {
+    const modal = document.getElementById('leave-utility-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function openLeaveTimerModal(requestId) {
+    const req = state.leaveRequests.find((r) => Number(r.id) === Number(requestId));
+    const modal = document.getElementById('leave-timer-modal');
+    if (!req || !modal) return;
+    document.getElementById('lr-timer-request-id').value = String(req.id);
+    const subEl = document.getElementById('lr-timer-modal-sub');
+    if (subEl) {
+      subEl.textContent = `${req.employee_name} · ${req.leave_type} · ${formatLeaveDateRange(req.start_date, req.end_date)} (${formatLeaveDays(req.days_count)} days)`;
+    }
+    const dtInput = document.getElementById('lr-timer-custom-dt');
+    if (dtInput) {
+      const currentDt = String(req.timer_start_at || `${req.start_date} 00:00:00`).replace(' ', 'T').slice(0, 16);
+      dtInput.value = currentDt;
+      dtInput.setAttribute('data-start-date', String(req.start_date).slice(0, 10));
+    }
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeLeaveTimerModal() {
+    const modal = document.getElementById('leave-timer-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function submitLeaveTimerUpdate(requestId, mode = 'custom', timerStartAt = '') {
+    if (!requestId) return;
+    const btn = document.getElementById('lr-timer-submit-btn');
+    if (btn) btn.disabled = true;
+    const fd = new FormData();
+    fd.append('request_id', String(requestId));
+    fd.append('mode', mode);
+    if (timerStartAt) fd.append('timer_start_at', timerStartAt);
+    try {
+      const res = await fetch('api.php?action=save_leave_timer', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data && data.ok) {
+        applyLeavePayload(data);
+        closeLeaveTimerModal();
+        renderLeaveRequestsScreen();
+        showToast(data.message || 'Leave timer updated.', 'success');
+      } else {
+        showToast(data?.error || 'Could not update leave timer.', 'error');
+      }
+    } catch (_) {
+      showToast('Network error updating leave timer.', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function initLeaveRequestsModule() {
+    document.getElementById('lr-open-apply-btn')?.addEventListener('click', () => openApplyLeaveModal(null));
+    document.getElementById('lr-open-types-btn')?.addEventListener('click', () => { state.editingLeaveTypeId = 0; openLeaveUtilityModal('types'); });
+    document.getElementById('lr-open-calendar-btn')?.addEventListener('click', () => openLeaveUtilityModal('calendar'));
+    document.getElementById('lr-open-balance-btn')?.addEventListener('click', () => { state.editingLeaveAdjId = 0; openLeaveUtilityModal('balance'); });
+    document.getElementById('leave-apply-form')?.addEventListener('submit', submitApplyLeaveForm);
+
+    document.getElementById('lr-apply-user')?.addEventListener('change', (e) => {
+      const uid = Number(e.target.value || 0);
+      const u = (state.crew || []).find((c) => Number(c.id) === uid);
+      if (u) populateLeaveTechLeadSelect(u.department || '', 0);
+    });
+
+    document.getElementById('lr-apply-reset-time-btn')?.addEventListener('click', () => {
+      const tEl = document.getElementById('lr-apply-start-time');
+      if (tEl) tEl.value = '00:00';
+    });
+
+    document.getElementById('lr-dec-timer-reset-btn')?.addEventListener('click', () => {
+      const tEl = document.getElementById('lr-dec-timer-start');
+      if (tEl) tEl.value = tEl.getAttribute('data-default-dt') || '';
+    });
+
+    document.getElementById('leave-decision-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rid = Number(document.getElementById('lr-dec-request-id')?.value || 0);
+      const dec = document.getElementById('lr-dec-action')?.value || 'approved';
+      const note = document.getElementById('lr-dec-note')?.value.trim() || '';
+      const timerWrap = document.getElementById('lr-dec-timer-wrap');
+      const timerDt = (timerWrap && timerWrap.style.display !== 'none')
+        ? (document.getElementById('lr-dec-timer-start')?.value || '')
+        : '';
+      handleLeaveDecision(rid, dec, note, timerDt);
+    });
+
+    document.getElementById('leave-timer-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rid = Number(document.getElementById('lr-timer-request-id')?.value || 0);
+      const customDt = document.getElementById('lr-timer-custom-dt')?.value || '';
+      submitLeaveTimerUpdate(rid, 'custom', customDt);
+    });
+
+    document.getElementById('leave-timer-modal')?.addEventListener('click', (e) => {
+      const presetBtn = e.target.closest('.js-lr-timer-preset[data-preset]');
+      if (!presetBtn) return;
+      const preset = presetBtn.getAttribute('data-preset');
+      const rid = Number(document.getElementById('lr-timer-request-id')?.value || 0);
+      const dtInput = document.getElementById('lr-timer-custom-dt');
+      const sDate = dtInput?.getAttribute('data-start-date') || new Date().toISOString().slice(0, 10);
+      if (preset === 'default_midnight') {
+        if (dtInput) dtInput.value = `${sDate}T00:00`;
+        submitLeaveTimerUpdate(rid, 'default_midnight', `${sDate}T00:00`);
+      } else if (preset === 'call_0800') {
+        if (dtInput) dtInput.value = `${sDate}T08:00`;
+      } else if (preset === 'start_now') {
+        submitLeaveTimerUpdate(rid, 'start_now', '');
+      }
+    });
+
+    ['lr-apply-start', 'lr-apply-end', 'lr-apply-halfday', 'lr-apply-type'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', updateApplyLeaveDaysHint);
+      document.getElementById(id)?.addEventListener('input', updateApplyLeaveDaysHint);
+    });
+
+    document.getElementById('lr-filters-toggle-btn')?.addEventListener('click', () => {
+      const drawer = document.getElementById('lr-filters-drawer');
+      const btn = document.getElementById('lr-filters-toggle-btn');
+      if (!drawer) return;
+      state.leaveFiltersOpen = !state.leaveFiltersOpen;
+      drawer.style.display = state.leaveFiltersOpen ? 'flex' : 'none';
+      btn?.setAttribute('aria-expanded', state.leaveFiltersOpen ? 'true' : 'false');
+    });
+
+    document.getElementById('lr-search-input')?.addEventListener('input', (e) => { state.leaveSearch = e.target.value || ''; renderLeaveRequestsScreen(); });
+    document.getElementById('lr-type-filter')?.addEventListener('change', (e) => { state.leaveTypeFilter = e.target.value || 'all'; renderLeaveRequestsScreen(); });
+    document.getElementById('lr-stage-filter')?.addEventListener('change', (e) => { state.leaveStageFilter = e.target.value || 'all'; renderLeaveRequestsScreen(); });
+    document.getElementById('lr-dept-filter')?.addEventListener('change', (e) => { state.leaveDeptFilter = e.target.value || 'all'; renderLeaveRequestsScreen(); });
+    document.getElementById('lr-filters-reset-btn')?.addEventListener('click', () => {
+      state.leaveSearch = ''; state.leaveTypeFilter = 'all'; state.leaveStageFilter = 'all'; state.leaveDeptFilter = 'all';
+      ['lr-search-input'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+      ['lr-type-filter', 'lr-stage-filter', 'lr-dept-filter'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = 'all'; });
+      renderLeaveRequestsScreen();
+    });
+
+    document.getElementById('lr-status-tabs')?.addEventListener('click', (e) => {
+      const tab = e.target.closest('.lr-tab-pill[data-lr-tab]');
+      if (!tab) return;
+      state.leaveStatusTab = tab.getAttribute('data-lr-tab') || 'pending';
+      renderLeaveRequestsScreen();
+    });
+
+    document.getElementById('screen-leave-requests')?.addEventListener('click', (e) => {
+      if (e.target.closest('.js-lr-go-home')) { e.preventDefault(); switchScreen('overview'); return; }
+      if (e.target.closest('.js-lr-back-list')) { e.preventDefault(); state.selectedLeaveRequestId = null; renderLeaveRequestsScreen(); return; }
+      if (e.target.closest('.js-lr-open-balance-modal')) { state.editingLeaveAdjId = 0; openLeaveUtilityModal('balance'); return; }
+      const printBtn = e.target.closest('.js-lr-print-btn');
+      if (printBtn) {
+        const req = state.leaveRequests.find((r) => Number(r.id) === Number(printBtn.getAttribute('data-lr-id')));
+        if (req) printLeaveRequestSlip(req);
+        return;
+      }
+      const timerBtn = e.target.closest('.js-lr-timer-btn');
+      if (timerBtn) {
+        e.stopPropagation();
+        openLeaveTimerModal(Number(timerBtn.getAttribute('data-lr-id')));
+        return;
+      }
+      const quickMidBtn = e.target.closest('.js-lr-timer-quick-midnight');
+      if (quickMidBtn) {
+        e.stopPropagation();
+        submitLeaveTimerUpdate(Number(quickMidBtn.getAttribute('data-lr-id')), 'default_midnight', '');
+        return;
+      }
+      const editBtn = e.target.closest('.js-lr-edit-btn');
+      if (editBtn) {
+        e.stopPropagation();
+        const req = state.leaveRequests.find((r) => Number(r.id) === Number(editBtn.getAttribute('data-lr-id')));
+        if (req) openApplyLeaveModal(req);
+        return;
+      }
+      const delBtn = e.target.closest('.js-lr-delete-btn');
+      if (delBtn) {
+        e.stopPropagation();
+        handleDeleteLeaveRequest(Number(delBtn.getAttribute('data-lr-id')));
+        return;
+      }
+      const decModalBtn = e.target.closest('.js-lr-decision-modal-btn');
+      if (decModalBtn) {
+        e.stopPropagation();
+        openLeaveDecisionModal(Number(decModalBtn.getAttribute('data-lr-id')), decModalBtn.getAttribute('data-lr-decision'));
+        return;
+      }
+      const decBtn = e.target.closest('.js-lr-decision-btn');
+      if (decBtn) {
+        e.stopPropagation();
+        handleLeaveDecision(Number(decBtn.getAttribute('data-lr-id')), decBtn.getAttribute('data-lr-decision'));
+        return;
+      }
+      const detailBtn = e.target.closest('.js-lr-open-detail-btn');
+      if (detailBtn) {
+        e.stopPropagation();
+        state.selectedLeaveRequestId = Number(detailBtn.getAttribute('data-lr-id'));
+        renderLeaveRequestsScreen();
+        return;
+      }
+      const row = e.target.closest('.js-lr-row');
+      if (row) {
+        state.selectedLeaveRequestId = Number(row.getAttribute('data-lr-id'));
+        renderLeaveRequestsScreen();
+      }
+    });
+
+    // Delegated CRUD handlers inside #leave-utility-modal
+    const utilBody = document.getElementById('lr-utility-body');
+    if (utilBody) {
+      utilBody.addEventListener('submit', async (e) => {
+        if (e.target.id === 'lr-type-crud-form') {
+          e.preventDefault();
+          const fd = new FormData();
+          fd.append('id', document.getElementById('lr-lt-id')?.value || '0');
+          fd.append('name', document.getElementById('lr-lt-name')?.value.trim() || '');
+          fd.append('annual_days', document.getElementById('lr-lt-days')?.value || '10');
+          fd.append('icon_key', document.getElementById('lr-lt-icon')?.value || 'calendar');
+          if (document.getElementById('lr-lt-active')?.checked) fd.append('is_active', '1');
+          const res = await fetch('api.php?action=save_leave_type', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            state.editingLeaveTypeId = 0;
+            applyLeavePayload(data);
+            renderLeaveTypesCrudBody(utilBody);
+            renderLeaveRequestsScreen();
+            showToast(data.message || 'Leave type saved.', 'success');
+          } else showToast(data.error || 'Could not save leave type.', 'error');
+        } else if (e.target.id === 'lr-adj-crud-form') {
+          e.preventDefault();
+          const fd = new FormData();
+          fd.append('id', document.getElementById('lr-adj-id')?.value || '0');
+          fd.append('user_id', document.getElementById('lr-adj-user')?.value || '0');
+          fd.append('leave_type_id', document.getElementById('lr-adj-type')?.value || '0');
+          fd.append('leave_year', String(new Date().getFullYear()));
+          fd.append('delta_days', document.getElementById('lr-adj-delta')?.value || '0');
+          fd.append('note', document.getElementById('lr-adj-note')?.value.trim() || '');
+          const res = await fetch('api.php?action=save_leave_balance_adjustment', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            state.editingLeaveAdjId = 0;
+            applyLeavePayload(data);
+            renderLeaveBalanceCrudBody(utilBody);
+            renderLeaveRequestsScreen();
+            showToast(data.message || 'Balance adjustment saved.', 'success');
+          } else showToast(data.error || 'Could not save adjustment.', 'error');
+        }
+      });
+
+      utilBody.addEventListener('click', async (e) => {
+        if (e.target.closest('.js-lr-lt-edit')) {
+          state.editingLeaveTypeId = Number(e.target.closest('.js-lr-lt-edit').getAttribute('data-id'));
+          renderLeaveTypesCrudBody(utilBody);
+        } else if (e.target.closest('.js-lr-lt-cancel')) {
+          state.editingLeaveTypeId = 0;
+          renderLeaveTypesCrudBody(utilBody);
+        } else if (e.target.closest('.js-lr-lt-del')) {
+          const btn = e.target.closest('.js-lr-lt-del');
+          const id = Number(btn.getAttribute('data-id'));
+          const nm = btn.getAttribute('data-name') || 'this leave type';
+          if (!window.confirm(`Delete leave type "${nm}"?`)) return;
+          const fd = new FormData(); fd.append('id', String(id));
+          const res = await fetch('api.php?action=delete_leave_type', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (res.ok && data.ok) { applyLeavePayload(data); renderLeaveTypesCrudBody(utilBody); showToast(data.message || 'Deleted.', 'info'); }
+          else showToast(data.error || 'Could not delete.', 'error');
+        } else if (e.target.closest('.js-lr-adj-edit')) {
+          state.editingLeaveAdjId = Number(e.target.closest('.js-lr-adj-edit').getAttribute('data-id'));
+          renderLeaveBalanceCrudBody(utilBody);
+        } else if (e.target.closest('.js-lr-adj-cancel')) {
+          state.editingLeaveAdjId = 0;
+          renderLeaveBalanceCrudBody(utilBody);
+        } else if (e.target.closest('.js-lr-adj-del')) {
+          const id = Number(e.target.closest('.js-lr-adj-del').getAttribute('data-id'));
+          const fd = new FormData(); fd.append('id', String(id));
+          const res = await fetch('api.php?action=delete_leave_balance_adjustment', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (res.ok && data.ok) { applyLeavePayload(data); renderLeaveBalanceCrudBody(utilBody); renderLeaveRequestsScreen(); showToast(data.message || 'Deleted.', 'info'); }
+          else showToast(data.error || 'Could not delete.', 'error');
+        }
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.js-close-leave-apply-modal') || e.target.id === 'leave-apply-modal') closeApplyLeaveModal();
+      if (e.target.closest('.js-close-leave-utility-modal') || e.target.id === 'leave-utility-modal') closeLeaveUtilityModal();
+      if (e.target.closest('.js-close-leave-decision-modal') || e.target.id === 'leave-decision-modal') closeLeaveDecisionModal();
+      if (e.target.closest('.js-close-leave-timer-modal') || e.target.id === 'leave-timer-modal') closeLeaveTimerModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ['leave-apply-modal', 'leave-utility-modal', 'leave-decision-modal', 'leave-timer-modal'].forEach((id) => {
+          const m = document.getElementById(id);
+          if (m && m.classList.contains('open')) {
+            if (id === 'leave-apply-modal') closeApplyLeaveModal();
+            else if (id === 'leave-utility-modal') closeLeaveUtilityModal();
+            else if (id === 'leave-timer-modal') closeLeaveTimerModal();
+            else closeLeaveDecisionModal();
+          }
+        });
+      }
+    });
+  }
+
   function initRosterLayoutToggle() {
     const btn = document.getElementById('toggle-roster-layout-btn');
     const splitRow = document.querySelector('.attendees-kiosk-split-row');
@@ -35327,6 +37274,7 @@
     }
     initSidebarCollapse();
     initRosterLayoutToggle();
+    initLeaveRequestsModule();
     bindEvents();
     initShiftReliefControls();
     initPhase2Controls();

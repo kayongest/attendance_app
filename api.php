@@ -1044,7 +1044,7 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             try {
                 $vSt = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_schema_version' LIMIT 1");
                 $vSt->execute();
-                if ((string) ($vSt->fetchColumn() ?: '') === '20261220_v35') {
+                if ((string) ($vSt->fetchColumn() ?: '') === '20261221_v36') {
                     $navVerifiedDbs[$currentDb] = true;
                     return;
                 }
@@ -1497,7 +1497,21 @@ function ensureNavigationTables(PDO $pdo, bool $forceReset = false): void
             $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_cto_executive_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
         }
 
-        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261220_v35') ON DUPLICATE KEY UPDATE `setting_value` = '20261220_v35'")->execute();
+        // One-time migration: add Leave Requests sidebar item in main group
+        $migLeaveNav = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'nav_migrated_leave_requests_v1' LIMIT 1");
+        $migLeaveNav->execute();
+        if ($forceReset || !$migLeaveNav->fetchColumn()) {
+            $pdo->exec("
+                INSERT IGNORE INTO `navigation_items`
+                    (`nav_group`, `nav_key`, `label`, `nav_target`, `icon`, `active_icon`, `icon_id`, `badge_type`, `badge_id`, `allowed_roles`, `sort_order`, `is_enabled`, `is_system`)
+                VALUES
+                    ('main', 'leave_requests', 'Leave Requests', 'leave-requests', 'assets/calendar-days-15.svg', '', 'nav-icon-leave-requests', 'leave_requests', 'sidebar-leave-requests-count', 'all', 5, 1, 1)
+            ");
+            $pdo->prepare("UPDATE `navigation_items` SET `is_enabled` = 1, `nav_group` = 'main', `sort_order` = 5, `allowed_roles` = 'all', `badge_type` = 'leave_requests', `badge_id` = 'sidebar-leave-requests-count' WHERE `nav_key` = 'leave_requests' AND `is_system` = 1")->execute();
+            $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_migrated_leave_requests_v1', '1') ON DUPLICATE KEY UPDATE `setting_value` = '1'")->execute();
+        }
+
+        $pdo->prepare("INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES ('nav_schema_version', '20261221_v36') ON DUPLICATE KEY UPDATE `setting_value` = '20261221_v36'")->execute();
         $navVerifiedDbs[$currentDb] = true;
     } catch (Throwable $e) {}
 }
@@ -2756,9 +2770,9 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
     if (in_array($role, ['admin', 'administrator'], true)) {
         return ['ok' => true];
     }
-    // CTO / Executive View has strictly read-only company-wide oversight (reports & wrap-up packs only)
+    // CTO / Executive View has strictly read-only company-wide oversight (plus Leave Requests Step 3 confirmation)
     if (isCallerExecutiveViewer($caller)) {
-        if (in_array($action, ['dashboard_reports', 'event_wrapup_report', 'all_events_wrapup_report'], true)) {
+        if (in_array($action, ['dashboard_reports', 'workforce_analytics_summary', 'event_wrapup_report', 'all_events_wrapup_report', 'list_leave_requests', 'save_leave_request', 'update_leave_request_status'], true)) {
             return ['ok' => true];
         }
         return ['ok' => false, 'error' => 'Permission denied: CTO / Executive View accounts have strictly read-only oversight access.'];
@@ -2901,8 +2915,9 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
             break;
 
         case 'dashboard_reports':
-            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller'], true)) {
-                return ['ok' => false, 'error' => 'Permission denied: Viewing Event & Stock Movement Reports requires Command, Tech Lead, Security Manager, Stock/Gate Supervisor, or Administrator privileges.'];
+        case 'workforce_analytics_summary':
+            if (!in_array($role, ['admin', 'administrator', 'manager', 'project_manager', 'event_coordinator', 'tech_lead', 'technical_lead', 'security_manager', 'stock_manager', 'stock_controller', 'hr'], true)) {
+                return ['ok' => false, 'error' => 'Permission denied: Viewing Event, Gate & Workforce Analytics Reports requires Command, Tech Lead, Security Manager, HR, Stock/Gate Supervisor, or Administrator privileges.'];
             }
             break;
 
@@ -3692,18 +3707,24 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
     $activeCpId = (int) $activeCheckpoint['id'];
     $activeCpName = (string) $activeCheckpoint['name'];
 
-    // 3. Load Today's Attendance Logs + Prior-Evening Overnight Open Check-Ins
+    // Background housekeeping: prune expired (>48h) QR challenges/nonces at most once per hour
+    try {
+        pruneExpiredEphemeralTokens($pdo, false);
+    } catch (Throwable $e) {}
+
+    // 3. Load Today's Attendance Logs + Prior-Evening Overnight Open Check-Ins (Sargable Index Range)
+    $todayMidnight = $todayStr . ' 00:00:00';
+    $tomorrowMidnight = date('Y-m-d 00:00:00', strtotime($todayMidnight . ' +1 day'));
     $todayLogsStmt = $pdo->prepare("
         SELECT * FROM `attendance_logs`
-        WHERE DATE(`scanned_at`) = ?
+        WHERE `scanned_at` >= ? AND `scanned_at` < ?
         ORDER BY `scanned_at` ASC, `id` ASC
     ");
-    $todayLogsStmt->execute([$todayStr]);
+    $todayLogsStmt->execute([$todayMidnight, $tomorrowMidnight]);
     $todayLogs = $todayLogsStmt->fetchAll();
 
     // Look back 18 hours before midnight so active night-shift check-ins stay checked_in past 00:00
-    $overnightCutoff = date('Y-m-d H:i:s', strtotime($todayStr . ' 00:00:00') - 18 * 3600);
-    $todayMidnight = $todayStr . ' 00:00:00';
+    $overnightCutoff = date('Y-m-d H:i:s', strtotime($todayMidnight) - 18 * 3600);
     $overnightStmt = $pdo->prepare("
         SELECT * FROM `attendance_logs`
         WHERE `scanned_at` >= ? AND `scanned_at` < ?
@@ -4663,6 +4684,30 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         }
     } catch (Throwable $e) {}
 
+    $pendingLeaveRequestCount = 0;
+    try {
+        ensureLeaveRequestsSchema($pdo);
+        $lrCallerId = (int) ($currentUser['id'] ?? 0);
+        $lrCallerRole = strtolower(trim((string) ($currentUser['role'] ?? '')));
+        if (in_array($lrCallerRole, ['admin', 'administrator'], true)) {
+            $pendingLeaveRequestCount = (int) $pdo->query("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead','pending_cto','pending_hr')")->fetchColumn();
+        } elseif (in_array($lrCallerRole, ['tech_lead', 'technical_lead'], true)) {
+            $lrCntSt = $pdo->prepare("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead') AND (`tech_lead_user_id` = ? OR `tech_lead_user_id` IS NULL)");
+            $lrCntSt->execute([$lrCallerId]);
+            $pendingLeaveRequestCount = (int) $lrCntSt->fetchColumn();
+        } elseif (in_array($lrCallerRole, ['cto', 'executive', 'director'], true)) {
+            $pendingLeaveRequestCount = (int) $pdo->query("SELECT COUNT(*) FROM `leave_requests` WHERE `status` = 'pending_cto'")->fetchColumn();
+        } elseif (in_array($lrCallerRole, ['hr', 'hr_manager', 'human_resources'], true)) {
+            $pendingLeaveRequestCount = (int) $pdo->query("SELECT COUNT(*) FROM `leave_requests` WHERE `status` = 'pending_hr'")->fetchColumn();
+        } else {
+            $lrCntSt = $pdo->prepare("SELECT COUNT(*) FROM `leave_requests` WHERE `status` IN ('pending','pending_tech_lead','pending_cto','pending_hr') AND `user_id` = ?");
+            $lrCntSt->execute([$lrCallerId]);
+            $pendingLeaveRequestCount = (int) $lrCntSt->fetchColumn();
+        }
+    } catch (Throwable $e) {
+        $pendingLeaveRequestCount = 0;
+    }
+
     return [
         'ok' => true,
         'dbSource' => $activeDb,
@@ -4709,6 +4754,7 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         'myAttendanceLogs' => $myAttendanceLogs,
         'shiftRequests' => $shiftRequests,
         'pendingShiftRequestCount' => $pendingShiftRequestCount,
+        'pendingLeaveRequestCount' => $pendingLeaveRequestCount,
         'defaultVerification' => $defaultVerification,
         'roles' => getRolesList($pdo, $crew),
         'departments' => getDepartmentsList($pdo, $crew),
@@ -5683,8 +5729,12 @@ try {
                 'get_current_user',
                 'attendance_report',
                 'dashboard_reports',
+                'workforce_analytics_summary',
                 'event_wrapup_report',
                 'all_events_wrapup_report',
+                'list_leave_requests',
+                'save_leave_request',
+                'update_leave_request_status',
                 'get_roles',
                 'get_departments',
                 'get_navigation',
@@ -17385,6 +17435,1458 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId),
             ['ok' => true, 'message' => "{$deptIn} confirmation & comment saved."]
         ));
+        exit;
+    }
+
+    // =========================================================================
+    // LEAVE REQUESTS MODULE — 4-STEP FLOW (Tech → Tech Lead → CTO → HR) + CRUD
+    // =========================================================================
+    $getLeaveRoleFlags = static function (?array $caller): array {
+        $r = strtolower(trim((string) ($caller['role'] ?? 'user')));
+        $isAdmin    = in_array($r, ['admin', 'administrator'], true);
+        $isTechLead = in_array($r, ['tech_lead', 'technical_lead'], true);
+        $isCto      = in_array($r, ['cto', 'executive', 'director'], true);
+        $isHr       = in_array($r, ['hr', 'hr_manager', 'human_resources'], true);
+        $isManager  = ($r === 'manager');
+        return [
+            'role' => $r,
+            'is_admin' => $isAdmin,
+            'is_tech_lead' => $isTechLead,
+            'is_cto' => $isCto,
+            'is_hr' => $isHr,
+            'is_manager' => $isManager,
+            'can_manage_policy' => $isAdmin || $isHr,
+            'can_apply_for_others' => $isAdmin || $isHr,
+            'can_see_all' => $isAdmin || $isCto || $isHr || $isManager,
+        ];
+    };
+
+    $buildLeaveRequestsPayload = static function (PDO $pdo, array $caller) use ($getLeaveRoleFlags): array {
+        ensureLeaveRequestsSchema($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        $callerId = (int) ($caller['id'] ?? 0);
+        $callerDeptLow = strtolower(trim((string) ($caller['department'] ?? '')));
+        $currentYear = (int) date('Y');
+
+        $leaveTypes = getActiveLeaveTypes($pdo, true);
+        $allowancesMap = [];
+        $typeIdToName = [];
+        foreach ($leaveTypes as $lt) {
+            $allowancesMap[(string) $lt['name']] = (float) $lt['annual_days'];
+            $typeIdToName[(int) $lt['id']] = (string) $lt['name'];
+        }
+
+        // Tech Leads list (with departments)
+        $tlRows = $pdo->query("SELECT `id`, `full_name`, `department`, `email` FROM `users` WHERE `is_active` = 1 AND LOWER(`role`) IN ('tech_lead', 'technical_lead') ORDER BY `department` ASC, `full_name` ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $techLeads = array_map(static fn($t) => [
+            'id' => (int) $t['id'],
+            'full_name' => (string) $t['full_name'],
+            'department' => trim((string) ($t['department'] ?? 'General')) ?: 'General',
+            'email' => (string) ($t['email'] ?? ''),
+        ], $tlRows);
+
+        // Balance adjustments for current year
+        $adjRows = $pdo->query("
+            SELECT lba.*, u.full_name AS user_name, u.department AS user_dept, lt.name AS leave_type_name, cu.full_name AS created_by_name
+            FROM `leave_balance_adjustments` lba
+            LEFT JOIN `users` u ON u.id = lba.user_id
+            LEFT JOIN `leave_types` lt ON lt.id = lba.leave_type_id
+            LEFT JOIN `users` cu ON cu.id = lba.created_by
+            ORDER BY lba.leave_year DESC, lba.id DESC
+        ")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        $adjByUserType = [];
+        $adjustmentsOut = [];
+        foreach ($adjRows as $ar) {
+            $auid = (int) $ar['user_id'];
+            $ltName = (string) ($ar['leave_type_name'] ?: ($typeIdToName[(int) $ar['leave_type_id']] ?? ''));
+            if ((int) $ar['leave_year'] === $currentYear && $ltName !== '') {
+                $adjByUserType[$auid][$ltName] = (float) ($adjByUserType[$auid][$ltName] ?? 0) + (float) $ar['delta_days'];
+            }
+            if ($flags['can_manage_policy'] || $auid === $callerId) {
+                $adjustmentsOut[] = [
+                    'id' => (int) $ar['id'],
+                    'user_id' => $auid,
+                    'user_name' => (string) ($ar['user_name'] ?? ('Staff #' . $auid)),
+                    'user_department' => (string) ($ar['user_dept'] ?? ''),
+                    'leave_type_id' => (int) $ar['leave_type_id'],
+                    'leave_type_name' => $ltName,
+                    'leave_year' => (int) $ar['leave_year'],
+                    'delta_days' => (float) $ar['delta_days'],
+                    'note' => (string) ($ar['note'] ?? ''),
+                    'created_by_name' => (string) ($ar['created_by_name'] ?? ''),
+                    'created_at' => (string) ($ar['created_at'] ?? ''),
+                ];
+            }
+        }
+
+        // Approved days used per user per leave type in current year
+        $yearStart = $currentYear . '-01-01';
+        $usedByUser = [];
+        $usedSt = $pdo->prepare("SELECT `user_id`, `leave_type`, SUM(`days_count`) AS `used` FROM `leave_requests` WHERE `status` = 'approved' AND `start_date` >= ? GROUP BY `user_id`, `leave_type`");
+        $usedSt->execute([$yearStart]);
+        foreach ($usedSt->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+            $usedByUser[(int) $uRow['user_id']][(string) $uRow['leave_type']] = (float) $uRow['used'];
+        }
+
+        $computeBalancesForUser = static function (int $uid) use ($leaveTypes, $usedByUser, $adjByUserType): array {
+            $out = [];
+            foreach ($leaveTypes as $lt) {
+                if ((int) ($lt['is_active'] ?? 1) !== 1) continue;
+                $type = (string) $lt['name'];
+                $base = (float) $lt['annual_days'];
+                $adj = (float) ($adjByUserType[$uid][$type] ?? 0);
+                $total = max(0.0, round($base + $adj, 1));
+                $used = (float) ($usedByUser[$uid][$type] ?? 0);
+                $remaining = max(0.0, round($total - $used, 1));
+                $out[] = [
+                    'leave_type_id' => (int) $lt['id'],
+                    'leave_type' => $type,
+                    'icon_key' => (string) ($lt['icon_key'] ?? 'calendar'),
+                    'base_total' => $base,
+                    'adjustment' => $adj,
+                    'total' => $total,
+                    'used' => $used,
+                    'remaining' => $remaining,
+                ];
+            }
+            return $out;
+        };
+
+        $sql = "
+            SELECT lr.*,
+                   u.full_name AS emp_name,
+                   u.username AS emp_username,
+                   u.email AS emp_email,
+                   u.phone AS emp_phone,
+                   u.department AS emp_dept,
+                   u.role AS emp_role,
+                   u.profile_image AS emp_image,
+                   (SELECT ub.badge_code FROM `user_badges` ub WHERE ub.user_id = lr.user_id ORDER BY ub.id DESC LIMIT 1) AS emp_badge,
+                   u.created_at AS emp_joined_at,
+                   tlu.full_name AS assigned_tech_lead_name,
+                   tlu.department AS assigned_tech_lead_dept,
+                   tla.full_name AS tech_lead_approver_name,
+                   ctoa.full_name AS cto_approver_name,
+                   hra.full_name AS hr_approver_name,
+                   hu.full_name AS handover_user_name,
+                   ru.full_name AS reviewer_name
+            FROM `leave_requests` lr
+            LEFT JOIN `users` u ON u.id = lr.user_id
+            LEFT JOIN `users` tlu ON tlu.id = lr.tech_lead_user_id
+            LEFT JOIN `users` tla ON tla.id = lr.tech_lead_approved_by
+            LEFT JOIN `users` ctoa ON ctoa.id = lr.cto_approved_by
+            LEFT JOIN `users` hra ON hra.id = lr.hr_approved_by
+            LEFT JOIN `users` hu ON hu.id = lr.handover_to_user_id
+            LEFT JOIN `users` ru ON ru.id = lr.reviewed_by
+        ";
+        $params = [];
+        if (!$flags['can_see_all']) {
+            if ($flags['is_tech_lead']) {
+                $sql .= " WHERE (lr.user_id = ? OR lr.tech_lead_user_id = ? OR (lr.tech_lead_user_id IS NULL AND LOWER(u.department) = ?)) ";
+                $params = [$callerId, $callerId, $callerDeptLow];
+            } else {
+                $sql .= " WHERE lr.user_id = ? ";
+                $params = [$callerId];
+            }
+        }
+        $sql .= " ORDER BY FIELD(lr.status, 'pending_tech_lead', 'pending', 'pending_cto', 'pending_hr', 'approved', 'rejected'), lr.created_at DESC, lr.id DESC";
+        $st = $pdo->prepare($sql);
+        $st->execute($params);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        // Overlapping leaves for coverage indicator
+        $covRows = $pdo->query("
+            SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, u.department
+            FROM `leave_requests` lr
+            LEFT JOIN `users` u ON u.id = lr.user_id
+            WHERE lr.status IN ('pending', 'pending_tech_lead', 'pending_cto', 'pending_hr', 'approved')
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        $counts = [
+            'pending' => 0,
+            'pending_tech_lead' => 0,
+            'pending_cto' => 0,
+            'pending_hr' => 0,
+            'approved' => 0,
+            'rejected' => 0,
+            'all' => 0,
+        ];
+        $pendingStages = ['pending_tech_lead', 'pending_cto', 'pending_hr'];
+        $requests = [];
+        $seenRequestIds = [];
+        $nowMs = (int) round(microtime(true) * 1000);
+
+        foreach ($rows as $r) {
+            $rowId = (int) ($r['id'] ?? 0);
+            if ($rowId <= 0 || isset($seenRequestIds[$rowId])) {
+                continue;
+            }
+            $seenRequestIds[$rowId] = true;
+            $stKey = strtolower((string) ($r['status'] ?? 'pending_tech_lead'));
+            if ($stKey === 'pending') $stKey = 'pending_tech_lead';
+            if (!isset($counts[$stKey])) $stKey = 'pending_tech_lead';
+            $counts[$stKey]++;
+            if (in_array($stKey, $pendingStages, true)) {
+                $counts['pending']++;
+            }
+            $counts['all']++;
+
+            $uid = (int) $r['user_id'];
+            $empDept = trim((string) ($r['emp_dept'] ?? 'General')) ?: 'General';
+            $empDeptLow = strtolower($empDept);
+            $empName = (string) ($r['emp_name'] ?: ('Staff #' . $uid));
+            $leaveType = (string) ($r['leave_type'] ?: 'Vacation');
+            $daysCount = (float) ($r['days_count'] ?? 1);
+            $baseAllowance = (float) ($allowancesMap[$leaveType] ?? 10);
+            $adjDays = (float) ($adjByUserType[$uid][$leaveType] ?? 0);
+            $effectiveAllowance = max(0.0, round($baseAllowance + $adjDays, 1));
+            $used = (float) ($usedByUser[$uid][$leaveType] ?? 0);
+            $remainingNow = max(0.0, round($effectiveAllowance - $used, 1));
+            $remainingAfter = $stKey === 'approved'
+                ? $remainingNow
+                : max(0.0, round($remainingNow - $daysCount, 1));
+
+            $overlaps = 0;
+            foreach ($covRows as $cr) {
+                if ((int) $cr['id'] === (int) $r['id']) continue;
+                if ((int) $cr['user_id'] === $uid) continue;
+                if (strtolower(trim((string) ($cr['department'] ?? ''))) !== $empDeptLow) continue;
+                if ($cr['start_date'] <= $r['end_date'] && $cr['end_date'] >= $r['start_date']) {
+                    $overlaps++;
+                }
+            }
+            $teamCoverage = $overlaps >= 2 ? 'Tight' : 'OK';
+
+            $assignedTlId = (int) ($r['tech_lead_user_id'] ?? 0);
+            $assignedTlName = (string) ($r['assigned_tech_lead_name'] ?: '');
+            if ($assignedTlName === '') {
+                foreach ($techLeads as $tl) {
+                    if (strtolower($tl['department']) === $empDeptLow) {
+                        $assignedTlName = $tl['full_name'];
+                        break;
+                    }
+                }
+            }
+            $reportsTo = $assignedTlName ?: 'Operations Admin';
+
+            // Stage-specific approval authorization
+            $canApproveNow = false;
+            $nextStepLabel = '';
+            $stageLabel = 'Pending';
+            if ($stKey === 'pending_tech_lead') {
+                $stageLabel = 'Awaiting Tech Lead';
+                $nextStepLabel = 'Confirm (Send to CTO)';
+                $canApproveNow = $flags['is_admin'] || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+            } elseif ($stKey === 'pending_cto') {
+                $stageLabel = 'Awaiting CTO';
+                $nextStepLabel = 'Confirm (Send to HR)';
+                $canApproveNow = $flags['is_admin'] || $flags['is_cto'];
+            } elseif ($stKey === 'pending_hr') {
+                $stageLabel = 'Awaiting HR';
+                $nextStepLabel = 'Final Approve (HR)';
+                $canApproveNow = $flags['is_admin'] || $flags['is_hr'];
+            } elseif ($stKey === 'approved') {
+                $stageLabel = 'Approved';
+            } elseif ($stKey === 'rejected') {
+                $rejStg = strtolower((string) ($r['rejected_stage'] ?? ''));
+                $stageLabel = $rejStg === 'tech_lead' ? 'Rejected (Tech Lead)' : ($rejStg === 'cto' ? 'Rejected (CTO)' : ($rejStg === 'hr' ? 'Rejected (HR)' : 'Rejected'));
+            }
+
+            $canEdit = $flags['is_admin'] || $flags['is_hr'] || ($uid === $callerId && $stKey === 'pending_tech_lead');
+            $canDelete = $flags['is_admin'] || $flags['is_hr'] || ($uid === $callerId && $stKey === 'pending_tech_lead');
+            $canManageTimer = $flags['is_admin']
+                || $flags['is_hr']
+                || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+
+            $defaultStartSql = ((string) $r['start_date']) . ' 00:00:00';
+            $isHalfDayRow = (int) ($r['is_half_day'] ?? 0) === 1;
+            $timerStartSql = !empty($r['timer_start_at']) ? (string) $r['timer_start_at'] : $defaultStartSql;
+            $timerStartEpoch = strtotime($timerStartSql) ?: (strtotime($defaultStartSql) ?: time());
+            if (!empty($r['timer_end_at'])) {
+                $timerEndSql = (string) $r['timer_end_at'];
+            } elseif ($isHalfDayRow) {
+                $timerEndSql = date('Y-m-d H:i:s', $timerStartEpoch + (12 * 3600));
+            } else {
+                $timerEndSql = ((string) $r['end_date']) . ' 23:59:59';
+            }
+            $timerEndEpoch = strtotime($timerEndSql) ?: ($timerStartEpoch + 86399);
+            if ($timerEndEpoch <= $timerStartEpoch) {
+                $timerEndEpoch = $timerStartEpoch + ($isHalfDayRow ? (12 * 3600) : 86399);
+                $timerEndSql = date('Y-m-d H:i:s', $timerEndEpoch);
+            }
+            $timerIsCustom = ((int) ($r['timer_custom_start'] ?? 0) === 1) || ($timerStartSql !== $defaultStartSql);
+
+            $requests[] = [
+                'id' => (int) $r['id'],
+                'user_id' => $uid,
+                'employee_name' => $empName,
+                'employee_initials' => computeInitials($empName),
+                'employee_username' => (string) ($r['emp_username'] ?? ''),
+                'employee_email' => (string) ($r['emp_email'] ?? ''),
+                'employee_phone' => (string) ($r['emp_phone'] ?? ''),
+                'employee_department' => $empDept,
+                'employee_role' => (string) ($r['emp_role'] ?? 'staff'),
+                'employee_role_display' => formatRoleDisplay((string) ($r['emp_role'] ?? 'staff')),
+                'employee_image_url' => resolveProfileImageUrl($r['emp_image'] ?? null),
+                'employee_badge_code' => formatRewBadgeCode($uid, $r['emp_badge'] ?? null),
+                'employee_joined_at' => (string) ($r['emp_joined_at'] ?? ''),
+                'reports_to' => $reportsTo,
+                'tech_lead_user_id' => $assignedTlId > 0 ? $assignedTlId : null,
+                'assigned_tech_lead_name' => $assignedTlName,
+                'leave_type' => $leaveType,
+                'start_date' => (string) $r['start_date'],
+                'end_date' => (string) $r['end_date'],
+                'days_count' => $daysCount,
+                'is_half_day' => (int) ($r['is_half_day'] ?? 0) === 1,
+                'handover_to_user_id' => $r['handover_to_user_id'] !== null ? (int) $r['handover_to_user_id'] : null,
+                'handover_to_name' => (string) ($r['handover_user_name'] ?: ($r['handover_to_name'] ?? '')),
+                'reason' => (string) ($r['reason'] ?? ''),
+                'status' => $stKey,
+                'stage_label' => $stageLabel,
+                'is_pending' => in_array($stKey, $pendingStages, true),
+                'can_approve_now' => $canApproveNow,
+                'next_step_label' => $nextStepLabel,
+                'can_edit' => $canEdit,
+                'can_delete' => $canDelete,
+                'can_reopen' => ($flags['is_admin'] || $flags['is_hr']) && in_array($stKey, ['approved', 'rejected'], true),
+                'tech_lead_approver_name' => (string) ($r['tech_lead_approver_name'] ?? ''),
+                'tech_lead_approved_at' => $r['tech_lead_approved_at'] ?? null,
+                'tech_lead_note' => (string) ($r['tech_lead_note'] ?? ''),
+                'cto_approver_name' => (string) ($r['cto_approver_name'] ?? ''),
+                'cto_approved_at' => $r['cto_approved_at'] ?? null,
+                'cto_note' => (string) ($r['cto_note'] ?? ''),
+                'hr_approver_name' => (string) ($r['hr_approver_name'] ?? ''),
+                'hr_approved_at' => $r['hr_approved_at'] ?? null,
+                'hr_note' => (string) ($r['hr_note'] ?? ''),
+                'rejected_stage' => (string) ($r['rejected_stage'] ?? ''),
+                'reviewer_name' => (string) ($r['reviewer_name'] ?? ''),
+                'reviewed_at' => $r['reviewed_at'] ?? null,
+                'review_note' => (string) ($r['review_note'] ?? ''),
+                'created_at' => (string) ($r['created_at'] ?? ''),
+                'allowance_total' => $effectiveAllowance,
+                'used_days' => $used,
+                'balance_remaining' => $remainingNow,
+                'balance_after_approval' => $remainingAfter,
+                'balances' => $computeBalancesForUser($uid),
+                'team_coverage' => $teamCoverage,
+                'overlapping_count' => $overlaps,
+                'timer_start_at' => $timerStartSql,
+                'timer_end_at' => $timerEndSql,
+                'timer_start_ts' => $timerStartEpoch * 1000,
+                'timer_end_ts' => $timerEndEpoch * 1000,
+                'timer_start_time' => substr($timerStartSql, 11, 5),
+                'timer_is_custom' => $timerIsCustom,
+                'can_manage_timer' => $canManageTimer,
+            ];
+        }
+
+        // Role-specific actionable pending count for sidebar badge
+        $actionableCount = 0;
+        if ($flags['is_admin']) {
+            $actionableCount = $counts['pending'];
+        } elseif ($flags['is_tech_lead']) {
+            foreach ($requests as $rq) {
+                if ($rq['status'] === 'pending_tech_lead' && $rq['can_approve_now']) $actionableCount++;
+            }
+        } elseif ($flags['is_cto']) {
+            $actionableCount = $counts['pending_cto'];
+        } elseif ($flags['is_hr']) {
+            $actionableCount = $counts['pending_hr'];
+        } else {
+            $actionableCount = $counts['pending'];
+        }
+
+        return [
+            'ok' => true,
+            'server_now_ms' => $nowMs,
+            'requests' => $requests,
+            'counts' => $counts,
+            'actionable_count' => $actionableCount,
+            'can_approve' => $flags['is_admin'] || $flags['is_tech_lead'] || $flags['is_cto'] || $flags['is_hr'],
+            'permissions' => $flags,
+            'leave_types' => array_map(static fn($lt) => [
+                'id' => (int) $lt['id'],
+                'name' => (string) $lt['name'],
+                'annual_days' => (float) $lt['annual_days'],
+                'icon_key' => (string) ($lt['icon_key'] ?? 'calendar'),
+                'color_hex' => (string) ($lt['color_hex'] ?? '#2A835F'),
+                'is_active' => (int) ($lt['is_active'] ?? 1) === 1,
+                'sort_order' => (int) ($lt['sort_order'] ?? 10),
+            ], $leaveTypes),
+            'balance_adjustments' => $adjustmentsOut,
+            'tech_leads' => $techLeads,
+            'allowances' => $allowancesMap,
+            'my_balances' => $computeBalancesForUser($callerId),
+        ];
+    };
+
+    if ($action === 'list_leave_requests') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        echo json_encode($buildLeaveRequestsPayload($pdo, $caller));
+        exit;
+    }
+
+    if ($action === 'save_leave_request') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        $callerId = (int) $caller['id'];
+        $editId = (int) ($_POST['request_id'] ?? $jsonBody['request_id'] ?? 0);
+
+        $leaveTypes = getActiveLeaveTypes($pdo, true);
+        $validNames = array_map(static fn($lt) => (string) $lt['name'], $leaveTypes);
+        $leaveType = trim((string) ($_POST['leave_type'] ?? $jsonBody['leave_type'] ?? ($validNames[0] ?? 'Vacation')));
+        if (!in_array($leaveType, $validNames, true) && !empty($validNames)) {
+            $leaveType = $validNames[0];
+        }
+        $startDate = trim((string) ($_POST['start_date'] ?? $jsonBody['start_date'] ?? ''));
+        $endDate = trim((string) ($_POST['end_date'] ?? $jsonBody['end_date'] ?? $startDate));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            echo json_encode(['ok' => false, 'error' => 'Please provide valid Start and End dates.']);
+            exit;
+        }
+        if ($endDate < $startDate) {
+            echo json_encode(['ok' => false, 'error' => 'End date cannot be earlier than start date.']);
+            exit;
+        }
+        $isHalfDay = !empty($_POST['is_half_day']) || !empty($jsonBody['is_half_day']) ? 1 : 0;
+        if ($isHalfDay && $startDate === $endDate) {
+            $daysCount = 0.5;
+        } else {
+            $isHalfDay = 0;
+            $dt1 = new DateTimeImmutable($startDate);
+            $dt2 = new DateTimeImmutable($endDate);
+            $daysCount = (float) ($dt1->diff($dt2)->days + 1);
+        }
+        $techLeadUserId = (int) ($_POST['tech_lead_user_id'] ?? $jsonBody['tech_lead_user_id'] ?? 0);
+        if ($techLeadUserId <= 0) {
+            echo json_encode(['ok' => false, 'error' => 'Please select the department Tech Lead who will confirm Step 2.']);
+            exit;
+        }
+        $tlChk = $pdo->prepare("SELECT `id` FROM `users` WHERE `id` = ? LIMIT 1");
+        $tlChk->execute([$techLeadUserId]);
+        if (!$tlChk->fetchColumn()) {
+            echo json_encode(['ok' => false, 'error' => 'Selected Tech Lead account was not found.']);
+            exit;
+        }
+        $handoverId = (int) ($_POST['handover_to_user_id'] ?? $jsonBody['handover_to_user_id'] ?? 0);
+        $handoverName = null;
+        if ($handoverId > 0) {
+            $hSt = $pdo->prepare("SELECT `full_name` FROM `users` WHERE `id` = ? LIMIT 1");
+            $hSt->execute([$handoverId]);
+            $handoverName = $hSt->fetchColumn() ?: null;
+        } else {
+            $handoverId = null;
+        }
+        $reason = trim((string) ($_POST['reason'] ?? $jsonBody['reason'] ?? ''));
+        if ($reason === '') {
+            echo json_encode(['ok' => false, 'error' => 'Please provide a brief reason for your leave request.']);
+            exit;
+        }
+
+        // Parse optional leave timer start time / datetime (defaults to 00:00 of start_date)
+        $rawTimerStartAt = trim((string) ($_POST['timer_start_at'] ?? $jsonBody['timer_start_at'] ?? ''));
+        $rawStartTime = trim((string) ($_POST['start_time'] ?? $jsonBody['start_time'] ?? '00:00'));
+        $defaultTimerStartSql = $startDate . ' 00:00:00';
+        $timerStartSql = $defaultTimerStartSql;
+        if ($rawTimerStartAt !== '') {
+            $normDt = str_replace('T', ' ', $rawTimerStartAt);
+            if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $normDt)) {
+                $parsedTs = strtotime($normDt);
+                if ($parsedTs !== false) {
+                    $timerStartSql = date('Y-m-d H:i:s', $parsedTs);
+                }
+            }
+        } elseif (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $rawStartTime)) {
+            $timerStartSql = $startDate . ' ' . $rawStartTime . ':00';
+        }
+        $timerCustomStart = ($timerStartSql !== $defaultTimerStartSql) ? 1 : 0;
+        $tStartEpoch = strtotime($timerStartSql) ?: strtotime($defaultTimerStartSql);
+        if ($isHalfDay) {
+            $timerEndSql = date('Y-m-d H:i:s', $tStartEpoch + (12 * 3600));
+        } else {
+            $candEndEpoch = strtotime($endDate . ' 23:59:59') ?: ($tStartEpoch + 86399);
+            if ($candEndEpoch <= $tStartEpoch) {
+                $spanSec = max(86399, (int) round($daysCount * 86400) - 1);
+                $candEndEpoch = $tStartEpoch + $spanSec;
+            }
+            $timerEndSql = date('Y-m-d H:i:s', $candEndEpoch);
+        }
+
+        if ($editId > 0) {
+            $exSt = $pdo->prepare("SELECT `id`, `user_id`, `status` FROM `leave_requests` WHERE `id` = ? LIMIT 1");
+            $exSt->execute([$editId]);
+            $existing = $exSt->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'error' => 'Leave request not found.']);
+                exit;
+            }
+            $exStatus = (string) ($existing['status'] === 'pending' ? 'pending_tech_lead' : $existing['status']);
+            $canEdit = $flags['is_admin'] || $flags['is_hr'] || ((int) $existing['user_id'] === $callerId && $exStatus === 'pending_tech_lead');
+            if (!$canEdit) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => 'You can only edit your own request while it is awaiting Tech Lead confirmation.']);
+                exit;
+            }
+            $updUserId = (int) $existing['user_id'];
+            if ($flags['can_apply_for_others']) {
+                $candUid = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? $updUserId);
+                if ($candUid > 0) $updUserId = $candUid;
+            }
+            $dupChk = $pdo->prepare("
+                SELECT `id`, `leave_type`, `start_date`, `end_date`
+                FROM `leave_requests`
+                WHERE `user_id` = ?
+                  AND `id` != ?
+                  AND `status` IN ('pending', 'pending_tech_lead', 'pending_cto', 'pending_hr', 'approved')
+                  AND `start_date` <= ?
+                  AND `end_date` >= ?
+                LIMIT 1
+            ");
+            $dupChk->execute([$updUserId, $editId, $endDate, $startDate]);
+            if ($dupRow = $dupChk->fetch(PDO::FETCH_ASSOC)) {
+                echo json_encode([
+                    'ok' => false,
+                    'error' => "An active or approved {$dupRow['leave_type']} request ({$dupRow['start_date']} to {$dupRow['end_date']}) already overlaps these dates for this employee.",
+                ]);
+                exit;
+            }
+            $updLr = $pdo->prepare("
+                UPDATE `leave_requests`
+                SET `user_id` = ?, `leave_type` = ?, `start_date` = ?, `end_date` = ?, `days_count` = ?, `is_half_day` = ?, `tech_lead_user_id` = ?, `handover_to_user_id` = ?, `handover_to_name` = ?, `reason` = ?, `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
+                WHERE `id` = ?
+            ");
+            $updLr->execute([$updUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart, $editId]);
+            echo json_encode(array_merge(
+                $buildLeaveRequestsPayload($pdo, $caller),
+                ['id' => $editId, 'message' => 'Leave request updated.']
+            ));
+            exit;
+        }
+
+        $reqUserId = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? $callerId);
+        if (!$flags['can_apply_for_others'] || $reqUserId <= 0) {
+            $reqUserId = $callerId;
+        }
+        $dupChkNew = $pdo->prepare("
+            SELECT `id`, `leave_type`, `start_date`, `end_date`
+            FROM `leave_requests`
+            WHERE `user_id` = ?
+              AND `status` IN ('pending', 'pending_tech_lead', 'pending_cto', 'pending_hr', 'approved')
+              AND `start_date` <= ?
+              AND `end_date` >= ?
+            LIMIT 1
+        ");
+        $dupChkNew->execute([$reqUserId, $endDate, $startDate]);
+        if ($dupRow = $dupChkNew->fetch(PDO::FETCH_ASSOC)) {
+            echo json_encode([
+                'ok' => false,
+                'error' => "An active or approved {$dupRow['leave_type']} request ({$dupRow['start_date']} to {$dupRow['end_date']}) already exists for these dates.",
+            ]);
+            exit;
+        }
+        $insLr = $pdo->prepare("
+            INSERT INTO `leave_requests`
+                (`user_id`, `leave_type`, `start_date`, `end_date`, `days_count`, `is_half_day`, `tech_lead_user_id`, `handover_to_user_id`, `handover_to_name`, `reason`, `status`, `timer_start_at`, `timer_end_at`, `timer_custom_start`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_tech_lead', ?, ?, ?)
+        ");
+        $insLr->execute([$reqUserId, $leaveType, $startDate, $endDate, $daysCount, $isHalfDay, $techLeadUserId, $handoverId, $handoverName, $reason, $timerStartSql, $timerEndSql, $timerCustomStart]);
+        $newId = (int) $pdo->lastInsertId();
+
+        echo json_encode(array_merge(
+            $buildLeaveRequestsPayload($pdo, $caller),
+            ['id' => $newId, 'message' => 'Leave request submitted and sent to Tech Lead for confirmation.']
+        ));
+        exit;
+    }
+
+    if ($action === 'update_leave_request_status') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        $callerId = (int) $caller['id'];
+        $callerDeptLow = strtolower(trim((string) ($caller['department'] ?? '')));
+
+        $requestId = (int) ($_POST['request_id'] ?? $jsonBody['request_id'] ?? 0);
+        $decision = strtolower(trim((string) ($_POST['decision'] ?? $jsonBody['decision'] ?? '')));
+        if ($decision === 'approve') $decision = 'approved';
+        if ($decision === 'reject') $decision = 'rejected';
+        if ($decision === 'reopen') $decision = 'pending';
+        $note = trim((string) ($_POST['review_note'] ?? $jsonBody['review_note'] ?? ''));
+        $noteVal = $note !== '' ? substr($note, 0, 255) : null;
+
+        if ($requestId <= 0 || !in_array($decision, ['approved', 'rejected', 'pending'], true)) {
+            echo json_encode(['ok' => false, 'error' => 'Valid request_id and decision are required.']);
+            exit;
+        }
+        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
+        $chkSt->execute([$requestId]);
+        $lrRow = $chkSt->fetch(PDO::FETCH_ASSOC);
+        if (!$lrRow) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Leave request not found.']);
+            exit;
+        }
+        $curStatus = strtolower((string) ($lrRow['status'] ?? 'pending_tech_lead'));
+        if ($curStatus === 'pending') $curStatus = 'pending_tech_lead';
+        $assignedTlId = (int) ($lrRow['tech_lead_user_id'] ?? 0);
+        $empDeptLow = strtolower(trim((string) ($lrRow['emp_dept'] ?? '')));
+
+        $canActStage = static function (string $stage) use ($flags, $assignedTlId, $callerId, $empDeptLow, $callerDeptLow): bool {
+            if ($flags['is_admin']) return true;
+            if ($stage === 'pending_tech_lead') {
+                return $flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow);
+            }
+            if ($stage === 'pending_cto') return $flags['is_cto'];
+            if ($stage === 'pending_hr') return $flags['is_hr'];
+            return false;
+        };
+
+        if ($decision === 'approved') {
+            if (!in_array($curStatus, ['pending_tech_lead', 'pending_cto', 'pending_hr'], true)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'This request is not currently awaiting approval.']);
+                exit;
+            }
+            if (!$canActStage($curStatus)) {
+                http_response_code(403);
+                $needed = $curStatus === 'pending_tech_lead' ? 'the assigned Tech Lead' : ($curStatus === 'pending_cto' ? 'the CTO' : 'HR');
+                echo json_encode(['ok' => false, 'error' => "Permission denied: This step must be confirmed by {$needed}."]);
+                exit;
+            }
+            if ($curStatus === 'pending_tech_lead') {
+                $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_cto', `tech_lead_approved_by` = ?, `tech_lead_approved_at` = NOW(), `tech_lead_note` = ?, `manager_approved_by` = ?, `manager_approved_at` = NOW() WHERE `id` = ?")
+                    ->execute([$callerId, $noteVal, $callerId, $requestId]);
+                $msg = 'Step 2 confirmed by Tech Lead. Forwarded to CTO for Step 3 confirmation.';
+            } elseif ($curStatus === 'pending_cto') {
+                $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_hr', `cto_approved_by` = ?, `cto_approved_at` = NOW(), `cto_note` = ? WHERE `id` = ?")
+                    ->execute([$callerId, $noteVal, $requestId]);
+                $msg = 'Step 3 confirmed by CTO. Forwarded to HR for final approval.';
+            } else {
+                $defaultStartSql = ((string) $lrRow['start_date']) . ' 00:00:00';
+                $isHalfDayRow = (int) ($lrRow['is_half_day'] ?? 0) === 1;
+                $rawApproveTimerStart = trim((string) ($_POST['timer_start_at'] ?? $jsonBody['timer_start_at'] ?? ''));
+                $finalTimerStartSql = !empty($lrRow['timer_start_at']) ? (string) $lrRow['timer_start_at'] : $defaultStartSql;
+                if ($rawApproveTimerStart !== '') {
+                    $normDt = str_replace('T', ' ', $rawApproveTimerStart);
+                    if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $normDt)) {
+                        $pTs = strtotime($normDt);
+                        if ($pTs !== false) {
+                            $finalTimerStartSql = date('Y-m-d H:i:s', $pTs);
+                        }
+                    }
+                }
+                $finalCustomFlag = ($finalTimerStartSql !== $defaultStartSql) ? 1 : 0;
+                $fStartEpoch = strtotime($finalTimerStartSql) ?: strtotime($defaultStartSql);
+                if ($isHalfDayRow) {
+                    $finalTimerEndSql = date('Y-m-d H:i:s', $fStartEpoch + (12 * 3600));
+                } else {
+                    $candEnd = strtotime(((string) $lrRow['end_date']) . ' 23:59:59') ?: ($fStartEpoch + 86399);
+                    if ($candEnd <= $fStartEpoch) {
+                        $spanSec = max(86399, (int) round(((float) ($lrRow['days_count'] ?? 1)) * 86400) - 1);
+                        $candEnd = $fStartEpoch + $spanSec;
+                    }
+                    $finalTimerEndSql = date('Y-m-d H:i:s', $candEnd);
+                }
+                $pdo->prepare("
+                    UPDATE `leave_requests`
+                    SET `status` = 'approved',
+                        `hr_approved_by` = ?, `hr_approved_at` = NOW(), `hr_note` = ?,
+                        `reviewed_by` = ?, `reviewed_at` = NOW(), `review_note` = ?,
+                        `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
+                    WHERE `id` = ?
+                ")->execute([$callerId, $noteVal, $callerId, $noteVal, $finalTimerStartSql, $finalTimerEndSql, $finalCustomFlag, $requestId]);
+                $msg = 'Step 4 final approval confirmed by HR. Leave is now Approved and timer armed for ' . date('M j, Y H:i', $fStartEpoch) . '!';
+            }
+        } elseif ($decision === 'rejected') {
+            if (!in_array($curStatus, ['pending_tech_lead', 'pending_cto', 'pending_hr'], true)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Only pending requests can be rejected.']);
+                exit;
+            }
+            if (!$canActStage($curStatus)) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => 'Permission denied: You are not authorized to reject this stage.']);
+                exit;
+            }
+            $rejStage = $curStatus === 'pending_tech_lead' ? 'tech_lead' : ($curStatus === 'pending_cto' ? 'cto' : 'hr');
+            $pdo->prepare("UPDATE `leave_requests` SET `status` = 'rejected', `rejected_stage` = ?, `reviewed_by` = ?, `reviewed_at` = NOW(), `review_note` = ? WHERE `id` = ?")
+                ->execute([$rejStage, $callerId, $noteVal, $requestId]);
+            $msg = 'Leave request rejected.';
+        } else {
+            if (!$flags['is_admin'] && !$flags['is_hr']) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can reopen leave requests.']);
+                exit;
+            }
+            $pdo->prepare("
+                UPDATE `leave_requests`
+                SET `status` = 'pending_tech_lead',
+                    `tech_lead_approved_by` = NULL, `tech_lead_approved_at` = NULL, `tech_lead_note` = NULL,
+                    `manager_approved_by` = NULL, `manager_approved_at` = NULL,
+                    `cto_approved_by` = NULL, `cto_approved_at` = NULL, `cto_note` = NULL,
+                    `hr_approved_by` = NULL, `hr_approved_at` = NULL, `hr_note` = NULL,
+                    `rejected_stage` = NULL, `reviewed_by` = NULL, `reviewed_at` = NULL, `review_note` = NULL
+                WHERE `id` = ?
+            ")->execute([$requestId]);
+            $msg = 'Leave request reopened at Step 2 (Awaiting Tech Lead).';
+        }
+
+        echo json_encode(array_merge(
+            $buildLeaveRequestsPayload($pdo, $caller),
+            ['message' => $msg]
+        ));
+        exit;
+    }
+
+    if ($action === 'delete_leave_request') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        $callerId = (int) $caller['id'];
+        $requestId = (int) ($_POST['request_id'] ?? $jsonBody['request_id'] ?? 0);
+        if ($requestId <= 0) {
+            echo json_encode(['ok' => false, 'error' => 'request_id is required.']);
+            exit;
+        }
+        $st = $pdo->prepare("SELECT `id`, `user_id`, `status` FROM `leave_requests` WHERE `id` = ? LIMIT 1");
+        $st->execute([$requestId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Leave request not found.']);
+            exit;
+        }
+        $stNorm = $row['status'] === 'pending' ? 'pending_tech_lead' : (string) $row['status'];
+        $canDel = $flags['is_admin'] || $flags['is_hr'] || ((int) $row['user_id'] === $callerId && $stNorm === 'pending_tech_lead');
+        if (!$canDel) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'You can only withdraw your own request before Tech Lead confirmation.']);
+            exit;
+        }
+        $pdo->prepare("DELETE FROM `leave_requests` WHERE `id` = ?")->execute([$requestId]);
+        echo json_encode(array_merge(
+            $buildLeaveRequestsPayload($pdo, $caller),
+            ['message' => 'Leave request deleted.']
+        ));
+        exit;
+    }
+
+    if ($action === 'save_leave_type') {
+        $caller = getCallerUser($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        if (!$caller || !$flags['can_manage_policy']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can manage leave types.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $name = trim((string) ($_POST['name'] ?? $jsonBody['name'] ?? ''));
+        $annualDays = max(0.0, min(365.0, (float) ($_POST['annual_days'] ?? $jsonBody['annual_days'] ?? 10)));
+        $iconKey = trim((string) ($_POST['icon_key'] ?? $jsonBody['icon_key'] ?? 'calendar'));
+        $colorHex = trim((string) ($_POST['color_hex'] ?? $jsonBody['color_hex'] ?? '#2A835F'));
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $colorHex)) $colorHex = '#2A835F';
+        $isActive = array_key_exists('is_active', $_POST) ? (!empty($_POST['is_active']) ? 1 : 0)
+            : (array_key_exists('is_active', $jsonBody ?? []) ? (!empty($jsonBody['is_active']) ? 1 : 0) : 1);
+        $sortOrder = (int) ($_POST['sort_order'] ?? $jsonBody['sort_order'] ?? 10);
+        if ($name === '') {
+            echo json_encode(['ok' => false, 'error' => 'Leave type name is required.']);
+            exit;
+        }
+        if ($id > 0) {
+            $oldSt = $pdo->prepare("SELECT `name` FROM `leave_types` WHERE `id` = ? LIMIT 1");
+            $oldSt->execute([$id]);
+            $oldName = (string) ($oldSt->fetchColumn() ?: '');
+            $pdo->prepare("UPDATE `leave_types` SET `name` = ?, `annual_days` = ?, `icon_key` = ?, `color_hex` = ?, `is_active` = ?, `sort_order` = ? WHERE `id` = ?")
+                ->execute([$name, $annualDays, $iconKey, $colorHex, $isActive, $sortOrder, $id]);
+            if ($oldName !== '' && $oldName !== $name) {
+                $pdo->prepare("UPDATE `leave_requests` SET `leave_type` = ? WHERE `leave_type` = ?")->execute([$name, $oldName]);
+            }
+            $msg = "Leave type \"{$name}\" updated.";
+        } else {
+            $pdo->prepare("INSERT INTO `leave_types` (`name`, `annual_days`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([$name, $annualDays, $iconKey, $colorHex, $isActive, $sortOrder]);
+            $id = (int) $pdo->lastInsertId();
+            $msg = "Leave type \"{$name}\" created.";
+        }
+        echo json_encode(array_merge($buildLeaveRequestsPayload($pdo, $caller), ['id' => $id, 'message' => $msg]));
+        exit;
+    }
+
+    if ($action === 'delete_leave_type') {
+        $caller = getCallerUser($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        if (!$caller || !$flags['can_manage_policy']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can delete leave types.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $st = $pdo->prepare("SELECT `name` FROM `leave_types` WHERE `id` = ? LIMIT 1");
+        $st->execute([$id]);
+        $ltName = $st->fetchColumn();
+        if (!$ltName) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Leave type not found.']);
+            exit;
+        }
+        $refSt = $pdo->prepare("SELECT COUNT(*) FROM `leave_requests` WHERE `leave_type` = ?");
+        $refSt->execute([$ltName]);
+        if ((int) $refSt->fetchColumn() > 0) {
+            echo json_encode(['ok' => false, 'error' => 'Cannot delete: existing leave requests use this type. Edit and deactivate it instead.']);
+            exit;
+        }
+        $pdo->prepare("DELETE FROM `leave_balance_adjustments` WHERE `leave_type_id` = ?")->execute([$id]);
+        $pdo->prepare("DELETE FROM `leave_types` WHERE `id` = ?")->execute([$id]);
+        echo json_encode(array_merge($buildLeaveRequestsPayload($pdo, $caller), ['message' => "Leave type \"{$ltName}\" deleted."]));
+        exit;
+    }
+
+    if ($action === 'save_leave_balance_adjustment') {
+        $caller = getCallerUser($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        if (!$caller || !$flags['can_manage_policy']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can adjust leave balances.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $userId = (int) ($_POST['user_id'] ?? $jsonBody['user_id'] ?? 0);
+        $leaveTypeId = (int) ($_POST['leave_type_id'] ?? $jsonBody['leave_type_id'] ?? 0);
+        $leaveYear = (int) ($_POST['leave_year'] ?? $jsonBody['leave_year'] ?? date('Y'));
+        $deltaDays = (float) ($_POST['delta_days'] ?? $jsonBody['delta_days'] ?? 0);
+        $note = trim((string) ($_POST['note'] ?? $jsonBody['note'] ?? ''));
+        if ($userId <= 0 || $leaveTypeId <= 0 || $deltaDays == 0.0) {
+            echo json_encode(['ok' => false, 'error' => 'Select employee, leave type, and non-zero adjustment days (+/-).']);
+            exit;
+        }
+        if ($id > 0) {
+            $pdo->prepare("UPDATE `leave_balance_adjustments` SET `user_id` = ?, `leave_type_id` = ?, `leave_year` = ?, `delta_days` = ?, `note` = ? WHERE `id` = ?")
+                ->execute([$userId, $leaveTypeId, $leaveYear, $deltaDays, $note !== '' ? substr($note, 0, 255) : null, $id]);
+            $msg = 'Balance adjustment updated.';
+        } else {
+            $pdo->prepare("INSERT INTO `leave_balance_adjustments` (`user_id`, `leave_type_id`, `leave_year`, `delta_days`, `note`, `created_by`) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([$userId, $leaveTypeId, $leaveYear, $deltaDays, $note !== '' ? substr($note, 0, 255) : null, (int) $caller['id']]);
+            $id = (int) $pdo->lastInsertId();
+            $msg = 'Balance adjustment saved.';
+        }
+        echo json_encode(array_merge($buildLeaveRequestsPayload($pdo, $caller), ['id' => $id, 'message' => $msg]));
+        exit;
+    }
+
+    if ($action === 'delete_leave_balance_adjustment') {
+        $caller = getCallerUser($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        if (!$caller || !$flags['can_manage_policy']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can delete balance adjustments.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        if ($id <= 0) {
+            echo json_encode(['ok' => false, 'error' => 'id is required.']);
+            exit;
+        }
+        $pdo->prepare("DELETE FROM `leave_balance_adjustments` WHERE `id` = ?")->execute([$id]);
+        echo json_encode(array_merge($buildLeaveRequestsPayload($pdo, $caller), ['message' => 'Balance adjustment deleted.']));
+        exit;
+    }
+
+    if ($action === 'save_leave_timer') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        ensureLeaveRequestsSchema($pdo);
+        $flags = $getLeaveRoleFlags($caller);
+        $callerId = (int) $caller['id'];
+        $callerDeptLow = strtolower(trim((string) ($caller['department'] ?? '')));
+
+        $requestId = (int) ($_POST['request_id'] ?? $jsonBody['request_id'] ?? 0);
+        $mode = strtolower(trim((string) ($_POST['mode'] ?? $jsonBody['mode'] ?? 'custom')));
+        $rawStart = trim((string) ($_POST['timer_start_at'] ?? $jsonBody['timer_start_at'] ?? ''));
+
+        if ($requestId <= 0) {
+            echo json_encode(['ok' => false, 'error' => 'Valid request_id is required.']);
+            exit;
+        }
+        $chkSt = $pdo->prepare("SELECT lr.*, u.department AS emp_dept FROM `leave_requests` lr LEFT JOIN `users` u ON u.id = lr.user_id WHERE lr.id = ? LIMIT 1");
+        $chkSt->execute([$requestId]);
+        $lrRow = $chkSt->fetch(PDO::FETCH_ASSOC);
+        if (!$lrRow) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Leave request not found.']);
+            exit;
+        }
+        $assignedTlId = (int) ($lrRow['tech_lead_user_id'] ?? 0);
+        $empDeptLow = strtolower(trim((string) ($lrRow['emp_dept'] ?? '')));
+        $canManage = $flags['is_admin']
+            || $flags['is_hr']
+            || ($flags['is_tech_lead'] && ($assignedTlId === 0 || $assignedTlId === $callerId || $empDeptLow === $callerDeptLow));
+        if (!$canManage) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators, HR, or the department Tech Lead can configure the approved leave timer.']);
+            exit;
+        }
+
+        $startDate = (string) $lrRow['start_date'];
+        $endDate = (string) $lrRow['end_date'];
+        $isHalfDayRow = (int) ($lrRow['is_half_day'] ?? 0) === 1;
+        $daysCount = max(0.5, (float) ($lrRow['days_count'] ?? 1));
+        $defaultStartSql = $startDate . ' 00:00:00';
+
+        if ($mode === 'default_midnight') {
+            $newStartSql = $defaultStartSql;
+            $customFlag = 0;
+        } elseif ($mode === 'start_now') {
+            $newStartSql = date('Y-m-d H:i:s');
+            $customFlag = ($newStartSql !== $defaultStartSql) ? 1 : 0;
+        } else {
+            $normDt = str_replace('T', ' ', $rawStart);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $normDt)) {
+                echo json_encode(['ok' => false, 'error' => 'Please choose a valid start date & time for the leave timer.']);
+                exit;
+            }
+            $parsedTs = strtotime($normDt);
+            if ($parsedTs === false) {
+                echo json_encode(['ok' => false, 'error' => 'Invalid leave timer start timestamp.']);
+                exit;
+            }
+            $newStartSql = date('Y-m-d H:i:s', $parsedTs);
+            $customFlag = ($newStartSql !== $defaultStartSql) ? 1 : 0;
+        }
+
+        $startEpoch = strtotime($newStartSql) ?: time();
+        if ($isHalfDayRow) {
+            $newEndSql = date('Y-m-d H:i:s', $startEpoch + (12 * 3600));
+        } else {
+            $defaultEndEpoch = strtotime($endDate . ' 23:59:59') ?: ($startEpoch + 86399);
+            // If custom start time is shifted from 00:00 or moved after default end, preserve full leave duration from custom start when start > defaultStartSql on single/shifted windows
+            if ($customFlag === 1 && ($newStartSql > $defaultStartSql || $defaultEndEpoch <= $startEpoch)) {
+                $spanSec = max(43200, (int) round($daysCount * 86400) - ($newStartSql === $defaultStartSql ? 1 : 0));
+                $endEpoch = max($defaultEndEpoch, $startEpoch + $spanSec);
+            } else {
+                $endEpoch = max($startEpoch + 3600, $defaultEndEpoch);
+            }
+            $newEndSql = date('Y-m-d H:i:s', $endEpoch);
+        }
+
+        $pdo->prepare("
+            UPDATE `leave_requests`
+            SET `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
+            WHERE `id` = ?
+        ")->execute([$newStartSql, $newEndSql, $customFlag, $requestId]);
+
+        $labelFmt = date('M j, Y · H:i', $startEpoch);
+        echo json_encode(array_merge(
+            $buildLeaveRequestsPayload($pdo, $caller),
+            ['id' => $requestId, 'message' => $customFlag === 0
+                ? "Leave timer set to default 00:00 of start date ({$labelFmt})."
+                : "Leave timer start updated to {$labelFmt}."]
+        ));
+        exit;
+    }
+
+    if ($action === 'workforce_analytics_summary') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('workforce_analytics_summary', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+
+        ensureAnalyticsAndScalingSchema($pdo);
+        ensureLeaveRequestsSchema($pdo);
+
+        $todayIso = date('Y-m-d');
+        $yesterdayIso = date('Y-m-d', strtotime($todayIso . ' -1 day'));
+        $rangeIn = strtolower(trim((string) ($_REQUEST['range'] ?? '30d')));
+        $dateFromIn = trim((string) ($_REQUEST['date_from'] ?? ''));
+        $dateToIn = trim((string) ($_REQUEST['date_to'] ?? ''));
+        $deptFilter = strtolower(trim((string) ($_REQUEST['department'] ?? 'all')));
+        $statusFilter = strtolower(trim((string) ($_REQUEST['status'] ?? 'all')));
+        $qFilter = strtolower(trim((string) ($_REQUEST['q'] ?? '')));
+        $formatIn = strtolower(trim((string) ($_REQUEST['format'] ?? 'json')));
+
+        if ($rangeIn === '90d') {
+            $fromDate = date('Y-m-d', strtotime($todayIso . ' -89 days'));
+            $toDate = $todayIso;
+            $windowLabel = 'Last 90 Days';
+        } elseif ($rangeIn === 'ytd') {
+            $fromDate = date('Y-01-01');
+            $toDate = $todayIso;
+            $windowLabel = 'Year-to-Date (' . date('Y') . ')';
+        } elseif ($rangeIn === '365d') {
+            $fromDate = date('Y-m-d', strtotime($todayIso . ' -364 days'));
+            $toDate = $todayIso;
+            $windowLabel = 'Rolling 365 Days';
+        } elseif ($rangeIn === 'custom' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFromIn)) {
+            $fromDate = $dateFromIn;
+            $toDate = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateToIn) && $dateToIn >= $fromDate) ? $dateToIn : $todayIso;
+            $maxSpanFrom = date('Y-m-d', strtotime($toDate . ' -730 days'));
+            if ($fromDate < $maxSpanFrom) {
+                $fromDate = $maxSpanFrom;
+            }
+            $windowLabel = $fromDate . ' → ' . $toDate;
+        } else {
+            $rangeIn = '30d';
+            $fromDate = date('Y-m-d', strtotime($todayIso . ' -29 days'));
+            $toDate = $todayIso;
+            $windowLabel = 'Last 30 Days';
+        }
+
+        $overtimeThresholdMin = max(60, (int) appEnv('OVERTIME_DAILY_MINUTES', '480'));
+        $fatigueStreakDays = max(3, (int) appEnv('FATIGUE_STREAK_DAYS', '6'));
+
+        // Refresh compact daily rollups (look back 14 extra days prior to fromDate for accurate streak continuity)
+        $streakLookbackFrom = date('Y-m-d', strtotime($fromDate . ' -14 days'));
+        refreshDailyAttendanceRollups($pdo, $streakLookbackFrom, $toDate);
+
+        // Preload staff directory
+        $roleTitles = [];
+        try {
+            foreach ($pdo->query("SELECT `role_key`, COALESCE(`title`, `role_name`, `role_key`) AS `lbl` FROM `roles`") as $rr) {
+                $roleTitles[strtolower((string) $rr['role_key'])] = (string) $rr['lbl'];
+            }
+        } catch (Throwable $e) {}
+
+        $users = [];
+        $allDeptsMap = [];
+        $uSt = $pdo->query("
+            SELECT u.`id`, u.`full_name`, u.`username`, u.`role`, u.`department`, ub.`badge_code`
+            FROM `users` u
+            LEFT JOIN `user_badges` ub ON ub.`user_id` = u.`id`
+            ORDER BY u.`full_name` ASC, u.`id` ASC
+        ");
+        foreach ($uSt->fetchAll(PDO::FETCH_ASSOC) as $ur) {
+            $uid = (int) ($ur['id'] ?? 0);
+            if ($uid <= 0) {
+                continue;
+            }
+            $deptRaw = trim((string) ($ur['department'] ?? '')) ?: 'General';
+            $deptKey = strtolower($deptRaw);
+            if (!isset($allDeptsMap[$deptKey])) {
+                $allDeptsMap[$deptKey] = $deptRaw;
+            }
+            $rKey = strtolower(trim((string) ($ur['role'] ?? 'crew'))) ?: 'crew';
+            $users[$uid] = [
+                'user_id' => $uid,
+                'full_name' => trim((string) ($ur['full_name'] ?? '')) ?: ((string) ($ur['username'] ?? "User #{$uid}")),
+                'username' => (string) ($ur['username'] ?? ''),
+                'badge_code' => (string) ($ur['badge_code'] ?? ''),
+                'department' => $allDeptsMap[$deptKey],
+                'department_key' => $deptKey,
+                'role' => $rKey,
+                'role_display' => $roleTitles[$rKey] ?? ucwords(str_replace('_', ' ', $rKey)),
+                'is_active_account' => true,
+            ];
+        }
+
+        // Load all rollups in [streakLookbackFrom, toDate] in a single indexed range scan (NO 1,000-row cap)
+        $darSt = $pdo->prepare("
+            SELECT `work_date`, `user_id`, `department`, `role_key`,
+                   `first_checkin_at`, `last_checkout_at`,
+                   `worked_minutes`, `overtime_minutes`, `late_minutes`,
+                   `scan_count`, `checkin_count`, `checkout_count`, `denied_count`,
+                   `checkpoint_name`, `leave_type`, `attendance_state`
+            FROM `daily_attendance_rollups`
+            WHERE `work_date` >= ? AND `work_date` <= ?
+            ORDER BY `user_id` ASC, `work_date` ASC
+        ");
+        $darSt->execute([$streakLookbackFrom, $toDate]);
+        $rollupRows = $darSt->fetchAll(PDO::FETCH_ASSOC);
+
+        $rollupsByUser = [];
+        foreach ($rollupRows as $rr) {
+            $uid = (int) ($rr['user_id'] ?? 0);
+            if ($uid <= 0) {
+                continue;
+            }
+            $rollupsByUser[$uid][] = $rr;
+        }
+
+        $formatMinutes = static function (int $mins): string {
+            $mins = max(0, $mins);
+            return sprintf('%dh %02dm', intdiv($mins, 60), $mins % 60);
+        };
+
+        $staffRowsAll = [];
+        $deptAgg = [];
+        foreach ($allDeptsMap as $dKey => $dLabel) {
+            $deptAgg[$dKey] = [
+                'department' => $dLabel,
+                'department_key' => $dKey,
+                'total_staff' => 0,
+                'active_staff' => 0,
+                'days_present' => 0,
+                'days_ontime' => 0,
+                'days_late' => 0,
+                'days_on_leave' => 0,
+                'worked_minutes' => 0,
+                'overtime_minutes' => 0,
+                'fatigue_alerts' => 0,
+            ];
+        }
+
+        foreach ($users as $uid => $uInfo) {
+            $dKey = $uInfo['department_key'];
+            $deptAgg[$dKey]['total_staff']++;
+
+            $uRollups = $rollupsByUser[$uid] ?? [];
+            $presentDatesSet = [];
+            $daysPresent = 0;
+            $daysOntime = 0;
+            $daysLate = 0;
+            $daysOnLeave = 0;
+            $workedMin = 0;
+            $overtimeMin = 0;
+            $lateMin = 0;
+            $scanCount = 0;
+            $deniedCount = 0;
+            $lastWorkDate = '';
+            $lastCheckpoint = '';
+
+            foreach ($uRollups as $rr) {
+                $wDate = (string) $rr['work_date'];
+                $state = (string) $rr['attendance_state'];
+                $isPresent = ($state === 'present_ontime' || $state === 'present_late');
+                if ($isPresent) {
+                    $presentDatesSet[$wDate] = true;
+                }
+                if ($wDate < $fromDate || $wDate > $toDate) {
+                    continue;
+                }
+                $scanCount += (int) $rr['scan_count'];
+                $deniedCount += (int) $rr['denied_count'];
+                if ($isPresent) {
+                    $daysPresent++;
+                    if ($state === 'present_late') {
+                        $daysLate++;
+                    } else {
+                        $daysOntime++;
+                    }
+                    $workedMin += (int) $rr['worked_minutes'];
+                    $overtimeMin += (int) $rr['overtime_minutes'];
+                    $lateMin += (int) $rr['late_minutes'];
+                    if ($wDate >= $lastWorkDate) {
+                        $lastWorkDate = $wDate;
+                        if (!empty($rr['checkpoint_name'])) {
+                            $lastCheckpoint = (string) $rr['checkpoint_name'];
+                        }
+                    }
+                } elseif ($state === 'on_leave') {
+                    $daysOnLeave++;
+                }
+            }
+
+            // Compute max consecutive workday streak touching [fromDate, toDate] and current active streak
+            $sortedPresentDates = array_keys($presentDatesSet);
+            sort($sortedPresentDates);
+            $maxStreakInWindow = 0;
+            $runLen = 0;
+            $prevDateStr = null;
+            foreach ($sortedPresentDates as $pDate) {
+                if ($prevDateStr !== null && date('Y-m-d', strtotime($prevDateStr . ' +1 day')) === $pDate) {
+                    $runLen++;
+                } else {
+                    $runLen = 1;
+                }
+                if ($pDate >= $fromDate && $pDate <= $toDate && $runLen > $maxStreakInWindow) {
+                    $maxStreakInWindow = $runLen;
+                }
+                $prevDateStr = $pDate;
+            }
+
+            $currentStreak = 0;
+            $anchorDate = null;
+            if (isset($presentDatesSet[$toDate])) {
+                $anchorDate = $toDate;
+            } elseif ($toDate === $todayIso && isset($presentDatesSet[$yesterdayIso])) {
+                $anchorDate = $yesterdayIso;
+            }
+            if ($anchorDate !== null) {
+                $cursor = $anchorDate;
+                while (isset($presentDatesSet[$cursor])) {
+                    $currentStreak++;
+                    $cursor = date('Y-m-d', strtotime($cursor . ' -1 day'));
+                }
+            }
+
+            $peakStreak = max($currentStreak, $maxStreakInWindow);
+            $hasFatigue = ($peakStreak >= $fatigueStreakDays);
+            $punctualityPct = $daysPresent > 0 ? (int) round(($daysOntime / $daysPresent) * 100) : 100;
+
+            if ($daysPresent > 0) {
+                $deptAgg[$dKey]['active_staff']++;
+            }
+            $deptAgg[$dKey]['days_present'] += $daysPresent;
+            $deptAgg[$dKey]['days_ontime'] += $daysOntime;
+            $deptAgg[$dKey]['days_late'] += $daysLate;
+            $deptAgg[$dKey]['days_on_leave'] += $daysOnLeave;
+            $deptAgg[$dKey]['worked_minutes'] += $workedMin;
+            $deptAgg[$dKey]['overtime_minutes'] += $overtimeMin;
+            if ($hasFatigue) {
+                $deptAgg[$dKey]['fatigue_alerts']++;
+            }
+
+            $staffRowsAll[] = [
+                'user_id' => $uid,
+                'full_name' => $uInfo['full_name'],
+                'username' => $uInfo['username'],
+                'badge_code' => $uInfo['badge_code'],
+                'department' => $uInfo['department'],
+                'department_key' => $dKey,
+                'role' => $uInfo['role'],
+                'role_display' => $uInfo['role_display'],
+                'days_present' => $daysPresent,
+                'days_ontime' => $daysOntime,
+                'days_late' => $daysLate,
+                'days_on_leave' => $daysOnLeave,
+                'worked_minutes' => $workedMin,
+                'worked_hours' => round($workedMin / 60, 1),
+                'worked_hours_label' => $formatMinutes($workedMin),
+                'overtime_minutes' => $overtimeMin,
+                'overtime_hours' => round($overtimeMin / 60, 1),
+                'overtime_hours_label' => $formatMinutes($overtimeMin),
+                'late_minutes' => $lateMin,
+                'scan_count' => $scanCount,
+                'denied_count' => $deniedCount,
+                'punctuality_pct' => $punctualityPct,
+                'current_streak_days' => $currentStreak,
+                'max_streak_days' => $peakStreak,
+                'has_fatigue_alert' => $hasFatigue,
+                'last_work_date' => $lastWorkDate,
+                'last_checkpoint' => $lastCheckpoint,
+            ];
+        }
+
+        // Sort staff: highest worked minutes first, then days_present, then on_leave, then alphabetical
+        usort($staffRowsAll, static function (array $a, array $b): int {
+            if ($a['has_fatigue_alert'] !== $b['has_fatigue_alert']) {
+                return $b['has_fatigue_alert'] <=> $a['has_fatigue_alert'];
+            }
+            if ($a['worked_minutes'] !== $b['worked_minutes']) {
+                return $b['worked_minutes'] <=> $a['worked_minutes'];
+            }
+            if ($a['days_present'] !== $b['days_present']) {
+                return $b['days_present'] <=> $a['days_present'];
+            }
+            if ($a['days_on_leave'] !== $b['days_on_leave']) {
+                return $b['days_on_leave'] <=> $a['days_on_leave'];
+            }
+            return strcasecmp($a['full_name'], $b['full_name']);
+        });
+
+        // Apply optional department / status / search filters for KPIs & CSV consistency
+        $filteredStaff = array_values(array_filter($staffRowsAll, static function (array $r) use ($deptFilter, $statusFilter, $qFilter): bool {
+            if ($deptFilter !== '' && $deptFilter !== 'all' && $r['department_key'] !== $deptFilter) {
+                return false;
+            }
+            if ($statusFilter !== '' && $statusFilter !== 'all') {
+                if ($statusFilter === 'fatigue' && !$r['has_fatigue_alert']) return false;
+                if ($statusFilter === 'overtime' && $r['overtime_minutes'] <= 0) return false;
+                if ($statusFilter === 'late' && $r['days_late'] <= 0) return false;
+                if ($statusFilter === 'on_leave' && $r['days_on_leave'] <= 0) return false;
+                if ($statusFilter === 'active' && $r['days_present'] <= 0) return false;
+            }
+            if ($qFilter !== '') {
+                $hay = strtolower($r['full_name'] . ' ' . $r['badge_code'] . ' ' . $r['department'] . ' ' . $r['role_display'] . ' ' . $r['last_checkpoint']);
+                if (strpos($hay, $qFilter) === false) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+
+        // Compute KPIs across filteredStaff
+        $kpiActiveStaff = 0;
+        $kpiPersonDays = 0;
+        $kpiOntimeDays = 0;
+        $kpiLateDays = 0;
+        $kpiLeaveDays = 0;
+        $kpiWorkedMin = 0;
+        $kpiOvertimeMin = 0;
+        $kpiFatigueAlerts = 0;
+
+        foreach ($filteredStaff as $sr) {
+            if ($sr['days_present'] > 0) {
+                $kpiActiveStaff++;
+            }
+            $kpiPersonDays += $sr['days_present'];
+            $kpiOntimeDays += $sr['days_ontime'];
+            $kpiLateDays += $sr['days_late'];
+            $kpiLeaveDays += $sr['days_on_leave'];
+            $kpiWorkedMin += $sr['worked_minutes'];
+            $kpiOvertimeMin += $sr['overtime_minutes'];
+            if ($sr['has_fatigue_alert']) {
+                $kpiFatigueAlerts++;
+            }
+        }
+        $kpiOntimePct = $kpiPersonDays > 0 ? (int) round(($kpiOntimeDays / $kpiPersonDays) * 100) : 100;
+
+        // Finalize department summary cards (sorted by worked_minutes DESC, then total_staff DESC)
+        $departmentsOut = [];
+        foreach ($deptAgg as $dRow) {
+            $dRow['worked_hours'] = round($dRow['worked_minutes'] / 60, 1);
+            $dRow['worked_hours_label'] = $formatMinutes($dRow['worked_minutes']);
+            $dRow['overtime_hours'] = round($dRow['overtime_minutes'] / 60, 1);
+            $dRow['overtime_hours_label'] = $formatMinutes($dRow['overtime_minutes']);
+            $dRow['ontime_rate_pct'] = $dRow['days_present'] > 0
+                ? (int) round(($dRow['days_ontime'] / $dRow['days_present']) * 100)
+                : 100;
+            $departmentsOut[] = $dRow;
+        }
+        usort($departmentsOut, static function (array $a, array $b): int {
+            if ($a['worked_minutes'] !== $b['worked_minutes']) {
+                return $b['worked_minutes'] <=> $a['worked_minutes'];
+            }
+            return $b['total_staff'] <=> $a['total_staff'];
+        });
+
+        // Local XAMPP DB Storage Footprint telemetry
+        $rawLogCount = 0;
+        $totalRollupCount = 0;
+        $dbSizeMb = 0.0;
+        try {
+            $rawLogCount = (int) $pdo->query("SELECT COUNT(*) FROM `attendance_logs`")->fetchColumn();
+            $totalRollupCount = (int) $pdo->query("SELECT COUNT(*) FROM `daily_attendance_rollups`")->fetchColumn();
+            $dbSizeMb = (float) ($pdo->query("
+                SELECT ROUND(COALESCE(SUM(data_length + index_length), 0) / 1048576, 2)
+                FROM information_schema.TABLES
+                WHERE table_schema = DATABASE()
+            ")->fetchColumn() ?: 0.0);
+        } catch (Throwable $e) {}
+
+        if ($formatIn === 'csv') {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="REAV_Workforce_Analytics_' . $rangeIn . '_' . date('Y-m-d') . '.csv"');
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['REAV 365-Day Workforce Analytics Rollup', 'Window', $windowLabel, 'From', $fromDate, 'To', $toDate, 'Generated At', date('Y-m-d H:i:s')]);
+            fputcsv($out, [
+                'Active Staff', $kpiActiveStaff,
+                'Person-Days Worked', $kpiPersonDays,
+                'Total Worked', $formatMinutes($kpiWorkedMin),
+                'Overtime (>8h/day)', $formatMinutes($kpiOvertimeMin),
+                'On-Time Punctuality %', $kpiOntimePct . '%',
+                'Approved Leave Days', $kpiLeaveDays,
+                'Fatigue Alerts (>=' . $fatigueStreakDays . 'd streak)', $kpiFatigueAlerts,
+            ]);
+            fputcsv($out, []);
+            fputcsv($out, [
+                'Employee Name',
+                'Badge Code',
+                'Department',
+                'Role',
+                'Days Present',
+                'On-Time Days',
+                'Late Days',
+                'Punctuality %',
+                'Approved Leave Days',
+                'Worked Hours',
+                'Overtime (>8h/d)',
+                'Current Streak (Days)',
+                'Peak Streak in Window (Days)',
+                'Fatigue Alert',
+                'Gate Scans',
+                'Denied Attempts',
+                'Last Active Date',
+                'Last Checkpoint',
+            ]);
+            foreach ($filteredStaff as $sr) {
+                fputcsv($out, [
+                    $sr['full_name'],
+                    $sr['badge_code'] ?: '—',
+                    $sr['department'],
+                    $sr['role_display'],
+                    $sr['days_present'],
+                    $sr['days_ontime'],
+                    $sr['days_late'],
+                    $sr['punctuality_pct'] . '%',
+                    $sr['days_on_leave'],
+                    $sr['worked_hours_label'],
+                    $sr['overtime_hours_label'],
+                    $sr['current_streak_days'],
+                    $sr['max_streak_days'],
+                    $sr['has_fatigue_alert'] ? ('YES (' . $sr['max_streak_days'] . 'd >= ' . $fatigueStreakDays . 'd)') : 'No',
+                    $sr['scan_count'],
+                    $sr['denied_count'],
+                    $sr['last_work_date'] ?: '—',
+                    $sr['last_checkpoint'] ?: '—',
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'range' => $rangeIn,
+            'window_label' => $windowLabel,
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
+            'thresholds' => [
+                'overtime_daily_minutes' => $overtimeThresholdMin,
+                'overtime_daily_hours' => round($overtimeThresholdMin / 60, 1),
+                'fatigue_streak_days' => $fatigueStreakDays,
+            ],
+            'kpis' => [
+                'total_directory_staff' => count($staffRowsAll),
+                'filtered_staff_count' => count($filteredStaff),
+                'active_staff' => $kpiActiveStaff,
+                'total_person_days' => $kpiPersonDays,
+                'ontime_days' => $kpiOntimeDays,
+                'late_days' => $kpiLateDays,
+                'ontime_rate_pct' => $kpiOntimePct,
+                'approved_leave_days' => $kpiLeaveDays,
+                'total_worked_minutes' => $kpiWorkedMin,
+                'total_worked_hours' => round($kpiWorkedMin / 60, 1),
+                'total_worked_label' => $formatMinutes($kpiWorkedMin),
+                'total_overtime_minutes' => $kpiOvertimeMin,
+                'total_overtime_hours' => round($kpiOvertimeMin / 60, 1),
+                'total_overtime_label' => $formatMinutes($kpiOvertimeMin),
+                'fatigue_alert_count' => $kpiFatigueAlerts,
+            ],
+            'db_storage' => [
+                'database' => $activeDb,
+                'engine' => 'Local XAMPP MariaDB (InnoDB)',
+                'db_size_mb' => $dbSizeMb,
+                'raw_log_rows' => $rawLogCount,
+                'rollup_rows' => $totalRollupCount,
+            ],
+            'departments' => $departmentsOut,
+            'staff_rows' => $staffRowsAll,
+            'generated_at' => date('Y-m-d H:i:s'),
+        ]);
         exit;
     }
 

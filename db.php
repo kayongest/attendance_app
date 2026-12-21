@@ -1,8 +1,8 @@
 <?php
 /**
- * aBility Manager (id_badges.php#pane-kiosk) — Database Bridge & Auto-Fallback
- * Connects directly to `ability_db` on XAMPP when available, with automatic
- * standalone fallback in `attendance_app` so the repository also works standalone.
+ * RE_LOCATE / REAV Attendance Manager — Standalone Database Connection & Schema
+ * Connects directly to the dedicated `attendance_app` database (configurable via DB_NAME in .env),
+ * completely decoupled from `ability_db` / `ability_app_main`.
  */
 
 declare(strict_types=1);
@@ -34,10 +34,6 @@ if (!function_exists('resolveProfileImageUrl')) {
             return $rel;
         }
         $cleanRel = ltrim(str_replace('\\', '/', $rel), '/');
-        $abilityPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'ability_app_main' . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
-        if (file_exists($abilityPath)) {
-            return '/ability_app_main/' . $cleanRel;
-        }
         $localPath = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
         if (file_exists($localPath)) {
             return $cleanRel;
@@ -57,12 +53,73 @@ if (!function_exists('computeInitials')) {
     }
 }
 
+if (!function_exists('loadAppEnv')) {
+    function loadAppEnv(): array
+    {
+        static $loaded = null;
+        if (is_array($loaded)) {
+            return $loaded;
+        }
+        $loaded = [];
+        $envPath = __DIR__ . DIRECTORY_SEPARATOR . '.env';
+        if (!is_file($envPath) || !is_readable($envPath)) {
+            return $loaded;
+        }
+        $lines = @file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            return $loaded;
+        }
+        foreach ($lines as $rawLine) {
+            $line = trim((string) $rawLine);
+            if ($line === '' || $line[0] === '#') {
+                continue;
+            }
+            $eqPos = strpos($line, '=');
+            if ($eqPos === false) {
+                continue;
+            }
+            $k = trim(substr($line, 0, $eqPos));
+            $v = trim(substr($line, $eqPos + 1));
+            if ($k === '') {
+                continue;
+            }
+            if (strlen($v) >= 2 && (($v[0] === '"' && substr($v, -1) === '"') || ($v[0] === "'" && substr($v, -1) === "'"))) {
+                $v = substr($v, 1, -1);
+            }
+            $loaded[$k] = $v;
+        }
+        return $loaded;
+    }
+}
+
+if (!function_exists('appEnv')) {
+    function appEnv(string $key, string $default = ''): string
+    {
+        $sysVal = getenv($key);
+        if ($sysVal !== false && $sysVal !== '') {
+            return (string) $sysVal;
+        }
+        if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+            return (string) $_ENV[$key];
+        }
+        $dotEnv = loadAppEnv();
+        if (array_key_exists($key, $dotEnv)) {
+            return (string) $dotEnv[$key];
+        }
+        return $default;
+    }
+}
+
 function getDbConnection(string &$activeDatabaseName = ''): PDO
 {
-    $host = '127.0.0.1';
-    $port = 3306;
-    $user = 'root';
-    $pass = '';
+    $host = trim(appEnv('DB_HOST', '127.0.0.1')) ?: '127.0.0.1';
+    $port = (int) appEnv('DB_PORT', '3306');
+    if ($port <= 0) {
+        $port = 3306;
+    }
+    $user = appEnv('DB_USER', 'root');
+    $pass = appEnv('DB_PASS', '');
+    $targetDb = trim(appEnv('DB_NAME', 'attendance_app')) ?: 'attendance_app';
 
     $pdo = new PDO(
         "mysql:host={$host};port={$port};charset=utf8mb4",
@@ -78,28 +135,17 @@ function getDbConnection(string &$activeDatabaseName = ''): PDO
         $pdo->exec("SET time_zone = '+02:00'");
     } catch (Throwable $e) {}
 
-    // Fast direct check if `ability_db` exists and has `users` table (avoids slow INFORMATION_SCHEMA scans)
-    $hasAbilityDb = false;
+    $safeDb = str_replace('`', '``', $targetDb);
     try {
-        $pdo->exec("USE `ability_db`");
-        $tblCheck = $pdo->query("SELECT 1 FROM `users` LIMIT 1");
-        if ($tblCheck !== false) {
-            $hasAbilityDb = true;
-        }
+        $pdo->exec("USE `{$safeDb}`");
     } catch (Throwable $e) {
-        $hasAbilityDb = false;
+        $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $pdo->exec("USE `{$safeDb}`");
     }
 
-    if ($hasAbilityDb) {
-        $activeDatabaseName = 'ability_db';
-        ensureAbilitySchemaAndSeed($pdo, false);
-    } else {
-        $activeDatabaseName = 'attendance_app';
-        $pdo->exec("CREATE DATABASE IF NOT EXISTS `attendance_app` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-        $pdo->exec("USE `attendance_app`");
-        ensureAbilitySchemaAndSeed($pdo, false);
-    }
-
+    $activeDatabaseName = $targetDb;
+    ensureAbilitySchemaAndSeed($pdo, false);
+    ensureAnalyticsAndScalingSchema($pdo);
     return $pdo;
 }
 
@@ -2971,4 +3017,602 @@ function verifyDispatchConfirmToken(PDO $pdo, string $token): array
         'user_id' => (int) $data['u'],
         'exp' => $exp,
     ];
+}
+
+// =========================================================================
+// LEAVE REQUESTS SCHEMA & ALLOWANCES
+// =========================================================================
+
+function getLeaveTypeAllowances(): array
+{
+    return [
+        'Sick Leave'     => 10,
+        'Vacation'       => 18,
+        'Medical Leave'  => 10,
+        'Parental Leave' => 45,
+        'Personal Leave' => 5,
+    ];
+}
+
+function getActiveLeaveTypes(PDO $pdo, bool $includeInactive = false): array
+{
+    ensureLeaveRequestsSchema($pdo);
+    $sql = $includeInactive
+        ? "SELECT * FROM `leave_types` ORDER BY `sort_order` ASC, `id` ASC"
+        : "SELECT * FROM `leave_types` WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC";
+    return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function ensureLeaveRequestsSchema(PDO $pdo): void
+{
+    static $verified = [];
+    $key = spl_object_id($pdo);
+    if (!empty($verified[$key])) {
+        return;
+    }
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `leave_requests` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `user_id` INT NOT NULL,
+            `leave_type` VARCHAR(64) NOT NULL DEFAULT 'Vacation',
+            `start_date` DATE NOT NULL,
+            `end_date` DATE NOT NULL,
+            `days_count` DECIMAL(5,1) NOT NULL DEFAULT 1.0,
+            `is_half_day` TINYINT(1) NOT NULL DEFAULT 0,
+            `tech_lead_user_id` INT DEFAULT NULL,
+            `handover_to_user_id` INT DEFAULT NULL,
+            `handover_to_name` VARCHAR(120) DEFAULT NULL,
+            `reason` TEXT DEFAULT NULL,
+            `status` VARCHAR(32) NOT NULL DEFAULT 'pending_tech_lead',
+            `tech_lead_approved_by` INT DEFAULT NULL,
+            `tech_lead_approved_at` DATETIME DEFAULT NULL,
+            `tech_lead_note` VARCHAR(255) DEFAULT NULL,
+            `manager_approved_by` INT DEFAULT NULL,
+            `manager_approved_at` DATETIME DEFAULT NULL,
+            `cto_approved_by` INT DEFAULT NULL,
+            `cto_approved_at` DATETIME DEFAULT NULL,
+            `cto_note` VARCHAR(255) DEFAULT NULL,
+            `hr_approved_by` INT DEFAULT NULL,
+            `hr_approved_at` DATETIME DEFAULT NULL,
+            `hr_note` VARCHAR(255) DEFAULT NULL,
+            `rejected_stage` VARCHAR(32) DEFAULT NULL,
+            `reviewed_by` INT DEFAULT NULL,
+            `reviewed_at` DATETIME DEFAULT NULL,
+            `review_note` VARCHAR(255) DEFAULT NULL,
+            `timer_start_at` DATETIME DEFAULT NULL,
+            `timer_end_at` DATETIME DEFAULT NULL,
+            `timer_custom_start` TINYINT(1) NOT NULL DEFAULT 0,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX `idx_lr_status` (`status`),
+            INDEX `idx_lr_user` (`user_id`),
+            INDEX `idx_lr_dates` (`start_date`, `end_date`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Safely migrate older leave_requests tables
+    $cols = $pdo->query("SHOW COLUMNS FROM `leave_requests`")->fetchAll(PDO::FETCH_COLUMN);
+    $addCols = [
+        'tech_lead_user_id'     => "ADD COLUMN `tech_lead_user_id` INT DEFAULT NULL AFTER `is_half_day`",
+        'tech_lead_approved_by' => "ADD COLUMN `tech_lead_approved_by` INT DEFAULT NULL AFTER `status`",
+        'tech_lead_approved_at' => "ADD COLUMN `tech_lead_approved_at` DATETIME DEFAULT NULL AFTER `tech_lead_approved_by`",
+        'tech_lead_note'        => "ADD COLUMN `tech_lead_note` VARCHAR(255) DEFAULT NULL AFTER `tech_lead_approved_at`",
+        'cto_approved_by'       => "ADD COLUMN `cto_approved_by` INT DEFAULT NULL AFTER `manager_approved_at`",
+        'cto_approved_at'       => "ADD COLUMN `cto_approved_at` DATETIME DEFAULT NULL AFTER `cto_approved_by`",
+        'cto_note'              => "ADD COLUMN `cto_note` VARCHAR(255) DEFAULT NULL AFTER `cto_approved_at`",
+        'hr_note'               => "ADD COLUMN `hr_note` VARCHAR(255) DEFAULT NULL AFTER `hr_approved_at`",
+        'rejected_stage'        => "ADD COLUMN `rejected_stage` VARCHAR(32) DEFAULT NULL AFTER `hr_note`",
+        'timer_start_at'        => "ADD COLUMN `timer_start_at` DATETIME DEFAULT NULL AFTER `review_note`",
+        'timer_end_at'          => "ADD COLUMN `timer_end_at` DATETIME DEFAULT NULL AFTER `timer_start_at`",
+        'timer_custom_start'    => "ADD COLUMN `timer_custom_start` TINYINT(1) NOT NULL DEFAULT 0 AFTER `timer_end_at`",
+    ];
+    foreach ($addCols as $col => $ddl) {
+        if (!in_array($col, $cols, true)) {
+            $pdo->exec("ALTER TABLE `leave_requests` {$ddl}");
+        }
+    }
+    $pdo->exec("ALTER TABLE `leave_requests` MODIFY `leave_type` VARCHAR(64) NOT NULL DEFAULT 'Vacation'");
+    $pdo->exec("ALTER TABLE `leave_requests` MODIFY `status` VARCHAR(32) NOT NULL DEFAULT 'pending_tech_lead'");
+    $pdo->exec("UPDATE `leave_requests` SET `status` = 'pending_tech_lead' WHERE `status` = 'pending'");
+    $pdo->exec("
+        UPDATE `leave_requests`
+        SET `timer_start_at` = CONCAT(`start_date`, ' 00:00:00'),
+            `timer_end_at` = CASE
+                WHEN `is_half_day` = 1 THEN CONCAT(`start_date`, ' 12:00:00')
+                ELSE CONCAT(`end_date`, ' 23:59:59')
+            END
+        WHERE `timer_start_at` IS NULL
+    ");
+
+    // Dynamic Leave Types & Annual Policy table
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `leave_types` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `name` VARCHAR(64) NOT NULL UNIQUE,
+            `annual_days` DECIMAL(5,1) NOT NULL DEFAULT 10.0,
+            `icon_key` VARCHAR(32) NOT NULL DEFAULT 'calendar',
+            `color_hex` VARCHAR(16) NOT NULL DEFAULT '#2A835F',
+            `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+            `sort_order` INT NOT NULL DEFAULT 10,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+    $ltCnt = (int) $pdo->query("SELECT COUNT(*) FROM `leave_types`")->fetchColumn();
+    if ($ltCnt === 0) {
+        $seedLt = $pdo->prepare("INSERT IGNORE INTO `leave_types` (`name`, `annual_days`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, 1, ?)");
+        $defaults = [
+            ['Sick Leave',     10.0, 'sick',     '#2A835F', 1],
+            ['Vacation',       18.0, 'vacation', '#2563eb', 2],
+            ['Medical Leave',  10.0, 'medical',  '#dc2626', 3],
+            ['Parental Leave', 45.0, 'parental', '#7c3aed', 4],
+            ['Personal Leave',  5.0, 'calendar', '#d97706', 5],
+        ];
+        foreach ($defaults as $d) {
+            $seedLt->execute($d);
+        }
+    }
+
+    // Per-employee Leave Balance Adjustments table
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `leave_balance_adjustments` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `user_id` INT NOT NULL,
+            `leave_type_id` INT NOT NULL,
+            `leave_year` INT NOT NULL,
+            `delta_days` DECIMAL(5,1) NOT NULL DEFAULT 0.0,
+            `note` VARCHAR(255) DEFAULT NULL,
+            `created_by` INT DEFAULT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX `idx_lba_user_year` (`user_id`, `leave_year`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // Seed Human Resources (HR) role if not present
+    try {
+        $pdo->prepare("
+            INSERT IGNORE INTO `roles`
+                (`role_key`, `role_name`, `title`, `clearance_level`, `department`, `description`, `is_system`, `is_active`)
+            VALUES
+                ('hr', 'Human Resources (HR)', 'Human Resources (HR)', 'L4_ALL_ACCESS', 'Human Resources', 'Final Step 4 HR approval authority for staff leave requests and leave balance/policy management.', 1, 1)
+        ")->execute();
+    } catch (Throwable $e) {}
+
+    $verified[$key] = true;
+}
+
+// =========================================================================
+// 365-DAY WORKFORCE ANALYTICS ROLLUPS, INDEX HYGIENE & TOKEN PRUNING
+// =========================================================================
+
+function ensureAnalyticsAndScalingSchema(PDO $pdo): void
+{
+    static $verified = [];
+    $key = spl_object_id($pdo);
+    if (!empty($verified[$key])) {
+        return;
+    }
+
+    // 1. Index hygiene on attendance_logs: drop redundant idx_user_scanned if idx_att_user_scanned exists,
+    //    and ensure sargable scanned_at range index idx_att_scanned_cp is present.
+    try {
+        $idxRows = $pdo->query("SHOW INDEX FROM `attendance_logs`")->fetchAll(PDO::FETCH_ASSOC);
+        $indexNames = [];
+        $hasLeadingScannedAtIdx = false;
+        foreach ($idxRows as $ir) {
+            $kName = (string) ($ir['Key_name'] ?? '');
+            if ($kName !== '') {
+                $indexNames[$kName] = true;
+            }
+            if ((int) ($ir['Seq_in_index'] ?? 0) === 1 && strtolower((string) ($ir['Column_name'] ?? '')) === 'scanned_at') {
+                $hasLeadingScannedAtIdx = true;
+            }
+        }
+        if (isset($indexNames['idx_user_scanned']) && isset($indexNames['idx_att_user_scanned'])) {
+            $pdo->exec("ALTER TABLE `attendance_logs` DROP INDEX `idx_user_scanned`");
+        }
+        if (!$hasLeadingScannedAtIdx && !isset($indexNames['idx_att_scanned_cp'])) {
+            $pdo->exec("ALTER TABLE `attendance_logs` ADD INDEX `idx_att_scanned_cp` (`scanned_at`, `checkpoint_type`, `checkpoint_id`)");
+        }
+    } catch (Throwable $e) {}
+
+    // 2. Compact 365-day daily attendance rollup table (1 row per employee per calendar work_date)
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `daily_attendance_rollups` (
+            `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `work_date` DATE NOT NULL,
+            `user_id` INT NOT NULL,
+            `department` VARCHAR(80) NOT NULL DEFAULT 'General',
+            `role_key` VARCHAR(64) NOT NULL DEFAULT 'crew',
+            `first_checkin_at` DATETIME DEFAULT NULL,
+            `last_checkout_at` DATETIME DEFAULT NULL,
+            `worked_minutes` INT NOT NULL DEFAULT 0,
+            `overtime_minutes` INT NOT NULL DEFAULT 0,
+            `late_minutes` INT NOT NULL DEFAULT 0,
+            `scan_count` INT NOT NULL DEFAULT 0,
+            `checkin_count` INT NOT NULL DEFAULT 0,
+            `checkout_count` INT NOT NULL DEFAULT 0,
+            `denied_count` INT NOT NULL DEFAULT 0,
+            `checkpoint_name` VARCHAR(150) DEFAULT NULL,
+            `leave_type` VARCHAR(64) DEFAULT NULL,
+            `attendance_state` VARCHAR(32) NOT NULL DEFAULT 'present_ontime',
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY `uniq_dar_user_date` (`user_id`, `work_date`),
+            INDEX `idx_dar_date_dept` (`work_date`, `department`),
+            INDEX `idx_dar_state` (`work_date`, `attendance_state`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    $verified[$key] = true;
+}
+
+function pruneExpiredEphemeralTokens(PDO $pdo, bool $force = false): array
+{
+    $nowTs = time();
+    $settingKey = 'last_ephemeral_token_prune_ts';
+
+    if (!$force) {
+        try {
+            $st = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = ? LIMIT 1");
+            $st->execute([$settingKey]);
+            $lastTs = (int) ($st->fetchColumn() ?: 0);
+            if ($lastTs > 0 && ($nowTs - $lastTs) < 3600) {
+                return ['skipped' => true, 'last_prune_ts' => $lastTs];
+            }
+        } catch (Throwable $e) {
+            // Continue safely if app_settings is not yet initialized
+        }
+    }
+
+    $retentionHours = max(12, (int) appEnv('QR_CHALLENGE_RETENTION_HOURS', '48'));
+    $cutoffSql = date('Y-m-d H:i:s', $nowTs - ($retentionHours * 3600));
+    $deleted = [
+        'venue_qr_challenges' => 0,
+        'qr_scan_nonces' => 0,
+        'relief_qr_tokens' => 0,
+        'security_rate_limits' => 0,
+    ];
+
+    try {
+        $st1 = $pdo->prepare("DELETE FROM `venue_qr_challenges` WHERE `expires_at` < ?");
+        $st1->execute([$cutoffSql]);
+        $deleted['venue_qr_challenges'] = $st1->rowCount();
+    } catch (Throwable $e) {}
+
+    try {
+        $st2 = $pdo->prepare("DELETE FROM `qr_scan_nonces` WHERE `expires_at` < ?");
+        $st2->execute([$cutoffSql]);
+        $deleted['qr_scan_nonces'] = $st2->rowCount();
+    } catch (Throwable $e) {}
+
+    try {
+        $st3 = $pdo->prepare("DELETE FROM `relief_qr_tokens` WHERE `expires_at` < ?");
+        $st3->execute([$cutoffSql]);
+        $deleted['relief_qr_tokens'] = $st3->rowCount();
+    } catch (Throwable $e) {}
+
+    try {
+        $st4 = $pdo->prepare("
+            DELETE FROM `security_rate_limits`
+            WHERE (`blocked_until` IS NOT NULL AND `blocked_until` < ?)
+               OR (`blocked_until` IS NULL AND `first_attempt_at` < ?)
+        ");
+        $st4->execute([$cutoffSql, $cutoffSql]);
+        $deleted['security_rate_limits'] = $st4->rowCount();
+    } catch (Throwable $e) {}
+
+    try {
+        $up = $pdo->prepare("
+            INSERT INTO `app_settings` (`setting_key`, `setting_value`)
+            VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)
+        ");
+        $up->execute([$settingKey, (string) $nowTs]);
+    } catch (Throwable $e) {}
+
+    return [
+        'skipped' => false,
+        'cutoff' => $cutoffSql,
+        'retention_hours' => $retentionHours,
+        'deleted' => $deleted,
+    ];
+}
+
+function refreshDailyAttendanceRollups(PDO $pdo, string $fromDate, string $toDate): int
+{
+    ensureAnalyticsAndScalingSchema($pdo);
+    ensureLeaveRequestsSchema($pdo);
+
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+        return 0;
+    }
+    if ($fromDate > $toDate) {
+        [$fromDate, $toDate] = [$toDate, $fromDate];
+    }
+
+    $overtimeThresholdMin = max(60, (int) appEnv('OVERTIME_DAILY_MINUTES', '480'));
+    $todayIso = date('Y-m-d');
+    $nowTs = time();
+
+    // Load active user metadata map
+    $usersMap = [];
+    $uStmt = $pdo->query("SELECT `id`, `department`, `role` FROM `users`");
+    foreach ($uStmt->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        $uid = (int) ($u['id'] ?? 0);
+        if ($uid <= 0) {
+            continue;
+        }
+        $dept = trim((string) ($u['department'] ?? '')) ?: 'General';
+        $role = strtolower(trim((string) ($u['role'] ?? 'crew'))) ?: 'crew';
+        $usersMap[$uid] = ['department' => $dept, 'role' => $role];
+    }
+
+    // Fetch logs in [fromDate 00:00:00, toDate + 1 day + 18h) using sargable scanned_at range
+    // Looking ahead 18h captures overnight check-outs belonging to shifts started on toDate.
+    $rangeStartSql = $fromDate . ' 00:00:00';
+    $rangeEndLookaheadSql = date('Y-m-d H:i:s', strtotime($toDate . ' 00:00:00 +1 day') + (18 * 3600));
+
+    $logStmt = $pdo->prepare("
+        SELECT `id`, `user_id`, `checkpoint_name`, `scan_action`, `access_status`, `punctuality_status`, `scanned_at`
+        FROM `attendance_logs`
+        WHERE `scanned_at` >= ? AND `scanned_at` < ?
+        ORDER BY `user_id` ASC, `scanned_at` ASC, `id` ASC
+    ");
+    $logStmt->execute([$rangeStartSql, $rangeEndLookaheadSql]);
+    $rawLogs = $logStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $byUser = [];
+    foreach ($rawLogs as $lg) {
+        $uid = (int) ($lg['user_id'] ?? 0);
+        if ($uid <= 0) {
+            continue;
+        }
+        $byUser[$uid][] = $lg;
+    }
+
+    // Aggregate per (user_id, work_date) within [$fromDate, $toDate]
+    $rollups = [];
+    $initBucket = static function (int $uid, string $wDate) use (&$rollups, $usersMap): string {
+        $bKey = $uid . '|' . $wDate;
+        if (!isset($rollups[$bKey])) {
+            $uMeta = $usersMap[$uid] ?? ['department' => 'General', 'role' => 'crew'];
+            $rollups[$bKey] = [
+                'work_date' => $wDate,
+                'user_id' => $uid,
+                'department' => substr($uMeta['department'], 0, 80),
+                'role_key' => substr($uMeta['role'], 0, 64),
+                'first_checkin_at' => null,
+                'last_checkout_at' => null,
+                'worked_minutes' => 0,
+                'overtime_minutes' => 0,
+                'late_minutes' => 0,
+                'scan_count' => 0,
+                'checkin_count' => 0,
+                'checkout_count' => 0,
+                'denied_count' => 0,
+                'checkpoint_name' => null,
+                'leave_type' => null,
+                'is_late' => false,
+                'attendance_state' => 'present_ontime',
+            ];
+        }
+        return $bKey;
+    };
+
+    foreach ($byUser as $uid => $uLogs) {
+        $openShift = null; // ['ts' => int, 'date' => string]
+        foreach ($uLogs as $lg) {
+            $scannedAt = (string) ($lg['scanned_at'] ?? '');
+            $scanTs = strtotime($scannedAt);
+            if (!$scanTs) {
+                continue;
+            }
+            $scanDate = date('Y-m-d', $scanTs);
+            $action = strtolower(trim((string) ($lg['scan_action'] ?? 'check_in')));
+            $access = strtolower(trim((string) ($lg['access_status'] ?? 'granted')));
+            $punct = strtolower(trim((string) ($lg['punctuality_status'] ?? 'on_time')));
+            $cpName = trim((string) ($lg['checkpoint_name'] ?? ''));
+
+            if ($access !== 'granted') {
+                if ($scanDate >= $fromDate && $scanDate <= $toDate) {
+                    $bKey = $initBucket($uid, $scanDate);
+                    $rollups[$bKey]['scan_count']++;
+                    $rollups[$bKey]['denied_count']++;
+                    if ($rollups[$bKey]['checkpoint_name'] === null && $cpName !== '') {
+                        $rollups[$bKey]['checkpoint_name'] = substr($cpName, 0, 150);
+                    }
+                }
+                continue;
+            }
+
+            if ($action === 'check_in') {
+                // Close any lingering earlier open shift cleanly before starting a new one
+                if ($openShift !== null && $openShift['date'] >= $fromDate && $openShift['date'] <= $toDate) {
+                    $prevKey = $initBucket($uid, $openShift['date']);
+                    if ($openShift['date'] === $scanDate) {
+                        $gapMin = max(0, min(480, (int) round(($scanTs - $openShift['ts']) / 60)));
+                        $rollups[$prevKey]['worked_minutes'] += $gapMin;
+                    } else {
+                        $stdEndTs = strtotime($openShift['date'] . ' 17:00:00') ?: ($openShift['ts'] + 240 * 60);
+                        $fallbackMin = $stdEndTs > $openShift['ts']
+                            ? min($overtimeThresholdMin, (int) round(($stdEndTs - $openShift['ts']) / 60))
+                            : 240;
+                        $rollups[$prevKey]['worked_minutes'] += max(0, $fallbackMin);
+                    }
+                }
+
+                if ($scanDate <= $toDate) {
+                    $openShift = ['ts' => $scanTs, 'date' => $scanDate];
+                } else {
+                    $openShift = null;
+                }
+
+                if ($scanDate >= $fromDate && $scanDate <= $toDate) {
+                    $bKey = $initBucket($uid, $scanDate);
+                    $rollups[$bKey]['scan_count']++;
+                    $rollups[$bKey]['checkin_count']++;
+                    if ($rollups[$bKey]['first_checkin_at'] === null) {
+                        $rollups[$bKey]['first_checkin_at'] = date('Y-m-d H:i:s', $scanTs);
+                    }
+                    if ($cpName !== '') {
+                        $rollups[$bKey]['checkpoint_name'] = substr($cpName, 0, 150);
+                    }
+                    if ($punct === 'late') {
+                        $rollups[$bKey]['is_late'] = true;
+                        $defaultCallTs = strtotime($scanDate . ' 08:00:00') ?: $scanTs;
+                        $calcLate = $scanTs > $defaultCallTs ? (int) round(($scanTs - $defaultCallTs) / 60) : 15;
+                        $rollups[$bKey]['late_minutes'] = max($rollups[$bKey]['late_minutes'], max(1, min(600, $calcLate)));
+                    }
+                }
+            } elseif ($action === 'check_out') {
+                if ($openShift !== null && ($scanTs - $openShift['ts']) >= 0 && ($scanTs - $openShift['ts']) <= (20 * 3600)) {
+                    $shiftDate = $openShift['date'];
+                    if ($shiftDate >= $fromDate && $shiftDate <= $toDate) {
+                        $bKey = $initBucket($uid, $shiftDate);
+                        $rollups[$bKey]['scan_count']++;
+                        $rollups[$bKey]['checkout_count']++;
+                        $rollups[$bKey]['last_checkout_at'] = date('Y-m-d H:i:s', $scanTs);
+                        $durMin = max(1, (int) round(($scanTs - $openShift['ts']) / 60));
+                        $rollups[$bKey]['worked_minutes'] += $durMin;
+                        if ($rollups[$bKey]['checkpoint_name'] === null && $cpName !== '') {
+                            $rollups[$bKey]['checkpoint_name'] = substr($cpName, 0, 150);
+                        }
+                    }
+                    $openShift = null;
+                } elseif ($scanDate >= $fromDate && $scanDate <= $toDate) {
+                    $bKey = $initBucket($uid, $scanDate);
+                    $rollups[$bKey]['scan_count']++;
+                    $rollups[$bKey]['checkout_count']++;
+                    $rollups[$bKey]['last_checkout_at'] = date('Y-m-d H:i:s', $scanTs);
+                }
+            } else {
+                // access_verify scan
+                if ($scanDate >= $fromDate && $scanDate <= $toDate) {
+                    $bKey = $initBucket($uid, $scanDate);
+                    $rollups[$bKey]['scan_count']++;
+                }
+            }
+        }
+
+        // Handle still-open shift at end of user's log stream
+        if ($openShift !== null && $openShift['date'] >= $fromDate && $openShift['date'] <= $toDate) {
+            $bKey = $initBucket($uid, $openShift['date']);
+            if ($openShift['date'] === $todayIso && $nowTs > $openShift['ts']) {
+                $liveMin = min(960, (int) round(($nowTs - $openShift['ts']) / 60));
+                $rollups[$bKey]['worked_minutes'] += max(0, $liveMin);
+            } elseif ($openShift['date'] < $todayIso) {
+                $stdEndTs = strtotime($openShift['date'] . ' 17:00:00') ?: ($openShift['ts'] + 240 * 60);
+                $fallbackMin = $stdEndTs > $openShift['ts']
+                    ? min($overtimeThresholdMin, (int) round(($stdEndTs - $openShift['ts']) / 60))
+                    : 240;
+                $rollups[$bKey]['worked_minutes'] += max(0, $fallbackMin);
+            }
+        }
+    }
+
+    // Overlay HR-approved leave_requests overlapping [fromDate, toDate]
+    try {
+        $lrStmt = $pdo->prepare("
+            SELECT `user_id`, `leave_type`, `start_date`, `end_date`
+            FROM `leave_requests`
+            WHERE `status` = 'approved'
+              AND `start_date` <= ?
+              AND `end_date` >= ?
+        ");
+        $lrStmt->execute([$toDate, $fromDate]);
+        foreach ($lrStmt->fetchAll(PDO::FETCH_ASSOC) as $lr) {
+            $uid = (int) ($lr['user_id'] ?? 0);
+            if ($uid <= 0 || !isset($usersMap[$uid])) {
+                continue;
+            }
+            $curStr = max($fromDate, (string) $lr['start_date']);
+            $endStr = min($toDate, (string) $lr['end_date']);
+            $lType = substr(trim((string) ($lr['leave_type'] ?? 'Vacation')) ?: 'Vacation', 0, 64);
+            $curTs = strtotime($curStr . ' 00:00:00');
+            $endTs = strtotime($endStr . ' 00:00:00');
+            $guard = 0;
+            while ($curTs !== false && $endTs !== false && $curTs <= $endTs && $guard < 400) {
+                $dIso = date('Y-m-d', $curTs);
+                $bKey = $initBucket($uid, $dIso);
+                $rollups[$bKey]['leave_type'] = $lType;
+                $curTs = strtotime('+1 day', $curTs);
+                $guard++;
+            }
+        }
+    } catch (Throwable $e) {}
+
+    // Finalize attendance_state & overtime_minutes for each bucket
+    foreach ($rollups as $bKey => &$row) {
+        $row['worked_minutes'] = max(0, min(1440, (int) $row['worked_minutes']));
+        if ($row['checkin_count'] > 0) {
+            $row['overtime_minutes'] = max(0, $row['worked_minutes'] - $overtimeThresholdMin);
+            $row['attendance_state'] = $row['is_late'] ? 'present_late' : 'present_ontime';
+        } elseif ($row['leave_type'] !== null) {
+            $row['worked_minutes'] = 0;
+            $row['overtime_minutes'] = 0;
+            $row['attendance_state'] = 'on_leave';
+        } elseif ($row['denied_count'] > 0) {
+            $row['worked_minutes'] = 0;
+            $row['overtime_minutes'] = 0;
+            $row['attendance_state'] = 'denied_only';
+        } else {
+            // Pure verify or orphan checkout with no check-in
+            $row['overtime_minutes'] = 0;
+            $row['attendance_state'] = 'present_ontime';
+        }
+    }
+    unset($row);
+
+    // Atomically replace [fromDate, toDate] slice in daily_attendance_rollups
+    $inTx = $pdo->inTransaction();
+    if (!$inTx) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $delSt = $pdo->prepare("DELETE FROM `daily_attendance_rollups` WHERE `work_date` >= ? AND `work_date` <= ?");
+        $delSt->execute([$fromDate, $toDate]);
+
+        if (!empty($rollups)) {
+            $insSt = $pdo->prepare("
+                INSERT INTO `daily_attendance_rollups` (
+                    `work_date`, `user_id`, `department`, `role_key`,
+                    `first_checkin_at`, `last_checkout_at`,
+                    `worked_minutes`, `overtime_minutes`, `late_minutes`,
+                    `scan_count`, `checkin_count`, `checkout_count`, `denied_count`,
+                    `checkpoint_name`, `leave_type`, `attendance_state`
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            foreach ($rollups as $r) {
+                $insSt->execute([
+                    $r['work_date'],
+                    $r['user_id'],
+                    $r['department'],
+                    $r['role_key'],
+                    $r['first_checkin_at'],
+                    $r['last_checkout_at'],
+                    $r['worked_minutes'],
+                    $r['overtime_minutes'],
+                    $r['late_minutes'],
+                    $r['scan_count'],
+                    $r['checkin_count'],
+                    $r['checkout_count'],
+                    $r['denied_count'],
+                    $r['checkpoint_name'],
+                    $r['leave_type'],
+                    $r['attendance_state'],
+                ]);
+            }
+        }
+        if (!$inTx) {
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if (!$inTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    return count($rollups);
 }
