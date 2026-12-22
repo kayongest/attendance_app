@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221_v109" />
+  <link rel="stylesheet" href="styles.css?v=20261222_v112" />
 </head>
 
 <body>
@@ -279,7 +279,13 @@
             </button>
             <div class="topbar-dropdown notif-dropdown" id="topbar-notif-dropdown" style="display: none;">
               <div class="topbar-dropdown-header">
-                <span class="topbar-dropdown-title">Gate Activity Alerts</span>
+                <div style="display: flex; align-items: center; gap: 7px;">
+                  <span class="topbar-dropdown-title">Gate Activity Alerts</span>
+                  <span class="notif-live-pill" title="Auto-updating in real time">
+                    <span class="notif-live-dot" aria-hidden="true"></span>
+                    <span>Live</span>
+                  </span>
+                </div>
                 <button type="button" class="topbar-link-action" id="topbar-notif-mark-read">Mark all read</button>
               </div>
               <div class="topbar-notif-list" id="topbar-notif-list">
@@ -2589,137 +2595,378 @@
           </section>
         </div><!-- End #personnel-view-container -->
 
-        <!-- Roles & Clearance Management View Container (CRUD for Roles) -->
-        <div id="roles-view-container" style="display: none; margin-top: 10px;">
-          <!-- 4-Tier Roles Distribution Grid (2 rows, 4 per row) -->
-          <div class="metrics-grid matrix-cards-grid-4col" id="roles-tier-cards-grid"
-            style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%;"></div>
-
-          <!-- Roles Table Directory Card -->
-          <section class="directory-card" style="margin-top: 20px;">
-            <div class="directory-header">
-              <div class="directory-heading">
-                <div class="directory-title-row">
-                  <h2 class="directory-title-18">Defined Technical Roles &amp; Matrix Permissions</h2>
-                  <span class="status-badge status-badge-purple-sm" id="roles-badge-count">12 Roles</span>
-                </div>
-                <p class="directory-desc">
-                  Create, configure, update, or remove technical role designations. Each role links to a security
-                  clearance level determining gate authorization and warehouse custody permissions.
-                </p>
+        <!-- Roles & Clearance Management View Container (Role Builder + Inline Create/Edit Workspace) -->
+        <div id="roles-view-container" style="display: none; margin-top: 12px;">
+          <!-- SUB-VIEW A: ROLE BUILDER DIRECTORY (4 Cards / Page + Table Toggle) -->
+          <div id="rb-directory-view">
+            <div class="rb-header-row">
+              <div>
+                <h2 class="rb-page-title">Role Builder</h2>
+                <p class="rb-page-sub" id="rb-roles-subtitle">0 roles configured</p>
+              </div>
+              <div class="rb-header-actions">
+                <button type="button" class="btn btn-secondary-38" id="rb-open-matrix-btn">
+                  <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                  <span>Role Matrix</span>
+                </button>
+                <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="rb-create-role-btn">
+                  <img src="assets/plus-white.svg" alt="" class="svg-icon" />
+                  <span>Create Role</span>
+                </button>
               </div>
             </div>
 
-            <!-- Roles Tools -->
-            <div class="table-tools" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-              <label class="table-search-box" for="roles-search-input" style="flex: 1 1 260px; min-width: 240px;">
+            <!-- Compact Filter Toolbar -->
+            <div class="rb-toolbar">
+              <label class="table-search-box rb-search-box" for="roles-search-input">
                 <img src="assets/search-table.svg" alt="" class="svg-icon" />
                 <input type="text" id="roles-search-input" class="table-search-input"
-                  placeholder="Search roles by title, code, department, or tier..." />
+                  placeholder="Search roles by name, code, department, or permission..." autocomplete="off" />
               </label>
 
-              <div style="display: flex; gap: 8px; align-items: center;">
-                <select id="roles-filter-tier" class="scan-mode-select" style="min-width: 170px;"
-                  aria-label="Filter Roles Tier">
+              <div class="rb-toolbar-filters">
+                <select id="roles-filter-tier" class="scan-mode-select" aria-label="Filter Roles Tier">
                   <option value="all">All Clearance Tiers</option>
-                  <option value="L1">Level 1 (Venue Basic)</option>
-                  <option value="L2">Level 2 (Technical &amp; Stage)</option>
-                  <option value="L3">Level 3 (Stock Warehouse)</option>
-                  <option value="L4">Level 4 (All Access)</option>
                 </select>
 
-                <select id="roles-filter-dept" class="scan-mode-select" style="min-width: 160px;"
-                  aria-label="Filter Roles Department">
+                <select id="roles-filter-dept" class="scan-mode-select" aria-label="Filter Roles Department">
                   <option value="all">All Departments</option>
                 </select>
+
+                <select id="roles-filter-status" class="scan-mode-select" aria-label="Filter Role Status">
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                  <option value="system">System</option>
+                  <option value="custom">Custom</option>
+                </select>
+
+                <div class="users-view-switcher" role="group" aria-label="Role Display Mode">
+                  <button type="button" class="users-view-switch-btn active js-roles-display-mode-btn" data-mode="cards" title="Card View" aria-label="Card View">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                  </button>
+                  <button type="button" class="users-view-switch-btn js-roles-display-mode-btn" data-mode="table" title="Table View" aria-label="Table View">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
 
-            <!-- Roles Table Container -->
-            <div class="users-table-wrap" style="overflow-x: auto; width: 100%; margin-top: 14px;">
-              <div style="min-width: 1040px;">
-                <div class="data-table-header">
-                  <div style="width: 230px;"><span class="th-label">Role Title &amp; Code</span></div>
-                  <div style="width: 170px;"><span class="th-label">Clearance Tier</span></div>
-                  <div style="width: 140px;"><span class="th-label">Department</span></div>
-                  <div style="flex: 1 0 260px; min-width: 0;"><span class="th-label">Gate Access Scope &amp;
-                      Responsibilities</span></div>
-                  <div style="width: 110px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
-                  <div style="width: 85px;"><span class="th-label">Type</span></div>
-                  <div style="width: 130px; text-align: right;"><span class="th-label">Actions</span></div>
+            <!-- 4 Cards Per Page Grid (Default View) -->
+            <div id="roles-cards-grid" class="rb-cards-grid"></div>
+
+            <!-- Optional Table View (Toggled via View Switcher) -->
+            <section class="directory-card rb-table-card" id="roles-table-card" style="display: none;">
+              <div class="users-table-wrap" style="overflow-x: auto; width: 100%;">
+                <div style="min-width: 960px;">
+                  <div class="data-table-header">
+                    <div style="width: 230px;"><span class="th-label">Role Title &amp; Code</span></div>
+                    <div style="width: 170px;"><span class="th-label">Clearance Tier</span></div>
+                    <div style="width: 140px;"><span class="th-label">Department</span></div>
+                    <div style="flex: 1 0 230px; min-width: 0;"><span class="th-label">Key Permissions</span></div>
+                    <div style="width: 110px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
+                    <div style="width: 90px;"><span class="th-label">Type</span></div>
+                    <div style="width: 130px; text-align: right;"><span class="th-label">Actions</span></div>
+                  </div>
+                  <div id="roles-table-rows"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Pagination Footer (4 cards per page) -->
+            <div class="table-footer rb-pagination-footer">
+              <span class="results-count" id="roles-results-footer">Showing 0 of 0 roles</span>
+              <div class="page-controls" id="roles-page-controls" style="display: flex; gap: 4px; align-items: center;"></div>
+            </div>
+            <span id="roles-badge-count" style="display: none;">0 Roles</span>
+            <div id="roles-tier-cards-grid" style="display: none;"></div>
+          </div>
+
+          <!-- SUB-VIEW B: FULL-WIDTH INLINE CREATE / EDIT ROLE BUILDER WORKSPACE -->
+          <div id="rb-editor-view" style="display: none;">
+            <form id="rb-editor-form">
+              <input type="hidden" id="rb-editor-role-id" value="0" />
+
+              <div class="rb-editor-topbar">
+                <div class="rb-editor-topbar-left">
+                  <button type="button" class="rb-back-icon-btn" id="rb-editor-back-btn" title="Back to Role Builder" aria-label="Back to Role Builder">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                  </button>
+                  <div>
+                    <h2 class="rb-page-title" id="rb-editor-title">Create Role</h2>
+                    <p class="rb-page-sub" id="rb-editor-subtitle">Define a new access role, clearance tier, and module permissions</p>
+                  </div>
+                </div>
+                <span class="rb-unsaved-pill" id="rb-editor-unsaved-badge">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span id="rb-editor-unsaved-text">Unsaved</span>
+                </span>
+              </div>
+
+              <div class="rb-editor-grid">
+                <!-- Left Main Column (~70%) -->
+                <div class="rb-editor-main">
+                  <section class="rb-panel-card">
+                    <h3 class="rb-panel-title">Role Details</h3>
+
+                    <div class="rb-details-row-2col">
+                      <div class="form-field" style="margin: 0;">
+                        <label class="rb-field-label" for="rb-input-title">ROLE NAME *</label>
+                        <input type="text" id="rb-input-title" class="form-input" placeholder="e.g. Warehouse Supervisor" required />
+                      </div>
+                      <div class="form-field" style="margin: 0;">
+                        <label class="rb-field-label" for="rb-input-key">ROLE CODE / KEY *</label>
+                        <input type="text" id="rb-input-key" class="form-input" placeholder="e.g. warehouse_supervisor" required />
+                      </div>
+                    </div>
+
+                    <div class="form-field" style="margin: 14px 0 0 0;">
+                      <label class="rb-field-label" for="rb-input-desc">DESCRIPTION</label>
+                      <textarea id="rb-input-desc" class="form-input" rows="3" placeholder="What can users with this role do..."></textarea>
+                    </div>
+
+                    <div class="rb-details-row-2col" style="margin-top: 14px;">
+                      <div class="form-field" style="margin: 0;">
+                        <label class="rb-field-label" for="rb-input-clone">CLONE PERMISSIONS FROM</label>
+                        <select id="rb-input-clone" class="form-input">
+                          <option value="">Start from scratch</option>
+                        </select>
+                      </div>
+                      <div class="form-field" style="margin: 0;">
+                        <label class="rb-field-label" for="rb-input-dept">PRIMARY DEPARTMENT</label>
+                        <select id="rb-input-dept" class="form-input"></select>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="rb-panel-card">
+                    <div class="rb-panel-head-row">
+                      <div>
+                        <h3 class="rb-panel-title" style="margin: 0;">Module Permissions</h3>
+                        <p class="rb-panel-sub" id="rb-editor-lock-notice" style="margin: 3px 0 0 0;">Actively enforced across both UI screens and API endpoints.</p>
+                      </div>
+                      <div class="rb-panel-head-actions" id="rb-editor-bulk-perm-btns">
+                        <button type="button" class="btn btn-secondary-32" id="rb-perms-select-all-btn">Select All</button>
+                        <button type="button" class="btn btn-secondary-32" id="rb-perms-clear-all-btn">Clear All</button>
+                      </div>
+                    </div>
+
+                    <div id="rb-editor-modules-list" class="rb-modules-list"></div>
+                  </section>
                 </div>
 
-                <div id="roles-table-rows"></div>
-              </div>
-            </div>
+                <!-- Right Sidebar Column (~30%) -->
+                <div class="rb-editor-side">
+                  <section class="rb-panel-card">
+                    <h3 class="rb-panel-title">Status</h3>
+                    <div class="rb-status-radios">
+                      <label class="rb-status-radio-card is-selected" id="rb-status-card-active">
+                        <input type="radio" name="rb_role_status" id="rb-status-active" value="1" checked />
+                        <span class="rb-radio-ring"></span>
+                        <span class="rb-radio-text">Active</span>
+                      </label>
+                      <label class="rb-status-radio-card" id="rb-status-card-draft">
+                        <input type="radio" name="rb_role_status" id="rb-status-draft" value="0" />
+                        <span class="rb-radio-ring"></span>
+                        <span class="rb-radio-text">Draft</span>
+                      </label>
+                    </div>
+                  </section>
 
-            <!-- Roles Table Pagination Footer (5 items per page) -->
-            <div class="table-footer"
-              style="display: flex; align-items: center; justify-content: space-between; padding: 14px 4px 6px; border-top: 1px solid var(--border-color); margin-top: 10px;">
-              <span class="results-count" id="roles-results-footer">Showing 1-5 of 12 roles</span>
-              <div class="page-controls" id="roles-page-controls" style="display: flex; gap: 4px; align-items: center;">
+                  <section class="rb-panel-card">
+                    <h3 class="rb-panel-title">Gate Clearance Tier</h3>
+                    <div class="form-field" style="margin: 0;">
+                      <label class="rb-field-label" for="rb-input-tier">PHYSICAL RFID / QR TIER *</label>
+                      <select id="rb-input-tier" class="form-input" required></select>
+                    </div>
+                    <div class="rb-tier-scope-preview" id="rb-tier-scope-preview"></div>
+                  </section>
+
+                  <section class="rb-tip-card">
+                    <div class="rb-tip-head">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+                      <span>Smart Tip</span>
+                    </div>
+                    <p class="rb-tip-copy">Cloning permissions from a similar role cuts setup time by nearly half.</p>
+                    <div class="rb-tip-meta" id="rb-tip-perm-summary">0 permissions enabled across 10 modules</div>
+                  </section>
+                </div>
               </div>
-            </div>
-          </section>
+
+              <!-- Sticky Bottom Action Bar -->
+              <div class="rb-editor-footer">
+                <button type="button" class="btn btn-secondary-38" id="rb-editor-cancel-btn">Cancel</button>
+                <div class="rb-editor-footer-right">
+                  <button type="button" class="btn btn-secondary-38" id="rb-editor-draft-btn">
+                    <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span>Save as Draft</span>
+                  </button>
+                  <button type="submit" class="btn btn-primary-38 lr-btn-emerald" id="rb-editor-submit-btn">
+                    <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span id="rb-editor-submit-label">Create Role</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
         </div><!-- End #roles-view-container -->
 
-        <!-- 4-Tier Access Matrix View Container (3rd Tab) -->
-        <div id="matrix-view-container" style="display: none; margin-top: 14px;">
-          <div class="overview-top-block" style="margin-bottom: 16px;">
-            <div class="page-intro"
-              style="display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px;">
-              <div class="page-intro-heading">
-                <h2 class="page-title"
-                  style="font-family: var(--brand-font-family, var(--font-sans)); font-size: 26px; margin: 0 0 4px; font-weight: 700; letter-spacing: -0.01em;">
-                  Security Clearance Matrix</h2>
-                <p class="page-subtitle" style="margin: 0; font-size: 12px; color: var(--text-secondary);">
-                  Active security clearance tier specifications, gate perimeter policies, and physical checkpoint
-                  authorizations.
-                </p>
-              </div>
-              <div class="page-actions" style="display: flex; align-items: center; gap: 10px;">
-                <button type="button" class="btn btn-secondary-38" id="users-matrix-reset-logs-btn">
-                  <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
-                  <span>Reset Today’s Gate Logs</span>
-                </button>
-                <button type="button" class="btn btn-primary-38 js-open-create-tier-btn" id="users-matrix-add-tier-btn"
-                  style="background: #10b981; border-color: #059669; color: #fff;">
-                  <img src="assets/plus-white.svg" alt="" class="svg-icon" />
-                  <span>Add Clearance Tier</span>
-                </button>
-              </div>
+        <!-- Permission & Clearance Matrix View Container (3rd Tab) -->
+        <div id="matrix-view-container" style="display: none; margin-top: 12px;">
+          <!-- Header & Mode Switcher -->
+          <div class="pm-header-row">
+            <div>
+              <h2 class="pm-page-title">Permission Matrix</h2>
+              <p class="pm-page-sub" id="pm-page-subtitle">Fine-grained permission &amp; gate clearance control across roles and modules</p>
             </div>
+            <div class="pm-header-actions">
+              <button type="button" class="btn btn-secondary-36 pm-mode-btn active js-pm-mode-btn" data-pm-mode="module_access">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <span>Module Access</span>
+              </button>
+              <button type="button" class="btn btn-secondary-36 pm-mode-btn js-pm-mode-btn" data-pm-mode="tiers">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Gate Clearance Tiers</span>
+              </button>
+              <button type="button" class="btn btn-secondary-36 pm-mode-btn js-pm-mode-btn" data-pm-mode="staff">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <span>Staff Assignments</span>
+              </button>
+              <button type="button" class="btn btn-primary-36 lr-btn-emerald js-open-create-tier-btn" id="users-matrix-add-tier-btn">
+                <img src="assets/plus-white.svg" alt="" class="svg-icon" />
+                <span>Add Clearance Tier</span>
+              </button>
+            </div>
+          </div>
 
-            <!-- Clearance Tier Cards Grid in Users Tab (4 per row, 2 rows) -->
+          <!-- 4 KPI Summary Cards -->
+          <div class="pm-kpi-grid">
+            <div class="pm-kpi-card">
+              <div class="pm-kpi-icon is-emerald">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <div class="pm-kpi-val" id="pm-kpi-roles">0</div>
+              <div class="pm-kpi-lbl">Roles</div>
+            </div>
+            <div class="pm-kpi-card">
+              <div class="pm-kpi-icon is-blue">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              </div>
+              <div class="pm-kpi-val" id="pm-kpi-modules">10</div>
+              <div class="pm-kpi-lbl">Modules</div>
+            </div>
+            <div class="pm-kpi-card">
+              <div class="pm-kpi-icon is-mint">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <div class="pm-kpi-val" id="pm-kpi-users">0</div>
+              <div class="pm-kpi-lbl">Users Assigned</div>
+            </div>
+            <div class="pm-kpi-card">
+              <div class="pm-kpi-icon is-amber">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div class="pm-kpi-val" id="pm-kpi-changes">0</div>
+              <div class="pm-kpi-lbl">Changes This Week</div>
+            </div>
+          </div>
+
+          <!-- MODE 1: MODULE ACCESS MATRIX (2-Column Split: Permissions Table + Roles Overview & Audit Feed) -->
+          <div id="pm-pane-module-access" class="pm-split-grid">
+            <section class="pm-card pm-matrix-card">
+              <div class="pm-card-head">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <h3 class="pm-card-title" id="pm-selected-role-heading">Permissions · Administrator</h3>
+                  <span class="status-badge status-badge-green-sm" id="pm-admin-lock-pill" style="display: none;">Locked Full Access</span>
+                </div>
+                <select id="pm-role-select" class="form-input pm-role-select" aria-label="Select Role to Edit Permissions"></select>
+              </div>
+
+              <div class="pm-table-scroll">
+                <table class="pm-matrix-table">
+                  <thead>
+                    <tr>
+                      <th>Module</th>
+                      <th class="is-center">View</th>
+                      <th class="is-center">Create</th>
+                      <th class="is-center">Edit</th>
+                      <th class="is-center">Delete</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-matrix-tbody"></tbody>
+                </table>
+              </div>
+
+              <div class="pm-card-footer">
+                <span class="pm-dirty-hint" id="pm-dirty-hint">Toggling permissions enforces both UI and API access immediately on save.</span>
+                <div class="pm-footer-btns">
+                  <button type="button" class="btn btn-secondary-36" id="pm-reset-btn">Reset</button>
+                  <button type="button" class="btn btn-primary-36 lr-btn-emerald" id="pm-save-btn">
+                    <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Save Changes</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <div class="pm-side-stack">
+              <section class="pm-card">
+                <div class="pm-card-head" style="padding-bottom: 10px;">
+                  <h3 class="pm-card-title">Roles Overview</h3>
+                  <button type="button" class="pm-link-btn" id="pm-jump-role-builder-btn">Role Builder →</button>
+                </div>
+                <div id="pm-roles-overview-list" class="pm-roles-overview-list"></div>
+              </section>
+
+              <section class="pm-card">
+                <div class="pm-card-head" style="padding-bottom: 10px;">
+                  <h3 class="pm-card-title">Recent Permission Changes</h3>
+                  <button type="button" class="pm-link-btn" id="pm-open-audit-log-btn">View Full Log</button>
+                </div>
+                <div id="pm-recent-changes-list" class="pm-audit-list"></div>
+              </section>
+            </div>
+          </div>
+
+          <!-- MODE 2: GATE CLEARANCE TIERS (L1-L8 PHYSICAL VENUE/STOCK MATRIX) -->
+          <div id="pm-pane-tiers" style="display: none;">
             <div class="metrics-grid matrix-cards-grid-4col" id="users-matrix-tier-cards-grid"
               style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%;"></div>
           </div>
 
-          <!-- 4-Tier Access Matrix Crew Assignment Table -->
-          <section class="directory-card" id="matrix-config-section">
-            <div class="directory-header">
-              <div class="directory-heading">
-                <div class="directory-title-row">
-                  <h2 class="directory-title-18">Access Clearance Matrix Configuration</h2>
-                  <span class="status-badge status-badge-green-sm">Live MySQL Persistence</span>
+          <!-- MODE 3: STAFF CLEARANCE ASSIGNMENTS -->
+          <div id="pm-pane-staff" style="display: none;">
+            <section class="directory-card" id="matrix-config-section">
+              <div class="directory-header">
+                <div class="directory-heading">
+                  <div class="directory-title-row">
+                    <h2 class="directory-title-18">Staff Clearance Tier Overrides</h2>
+                    <span class="status-badge status-badge-green-sm">Live MySQL Persistence</span>
+                  </div>
+                  <p class="directory-desc">
+                    Override individual staff member gate clearance tiers across event venues and facility gate checkpoints.
+                  </p>
                 </div>
-                <p class="directory-desc">
-                  Configure staff member clearance levels and monitor gate permissions across event venues and facility
-                  gate checkpoints.
-                </p>
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <input type="text" id="pm-staff-search-input" class="form-input" placeholder="Filter staff by name or badge..." style="width: 220px; height: 36px; font-size: 12px;" />
+                  <button type="button" class="btn btn-secondary-36" id="users-matrix-reset-logs-btn">
+                    <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
+                    <span>Reset Today’s Gate Logs</span>
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div class="data-table-header">
-              <div class="col-sort-header" style="width: 220px;"><span class="th-label">Staff Member</span></div>
-              <div class="col-company" style="width: 160px;"><span class="th-label">Badge Code</span></div>
-              <div class="col-ticket" style="width: 220px;"><span class="th-label">Current Clearance Tier</span></div>
-              <div class="col-reg-date" style="width: 180px;"><span class="th-label">Venue vs. Stock Rule</span></div>
-              <div class="col-checkin" style="flex: 1;"><span class="th-label">Update Clearance Tier</span></div>
-            </div>
+              <div class="data-table-header">
+                <div class="col-sort-header" style="width: 220px;"><span class="th-label">Staff Member</span></div>
+                <div class="col-company" style="width: 160px;"><span class="th-label">Badge Code</span></div>
+                <div class="col-ticket" style="width: 220px;"><span class="th-label">Current Clearance Tier</span></div>
+                <div class="col-reg-date" style="width: 180px;"><span class="th-label">Venue vs. Stock Rule</span></div>
+                <div class="col-checkin" style="flex: 1;"><span class="th-label">Update Clearance Tier</span></div>
+              </div>
 
-            <div id="matrix-config-rows"></div>
-          </section>
+              <div id="matrix-config-rows"></div>
+            </section>
+          </div>
         </div><!-- End #matrix-view-container -->
 
         <!-- TAB 4: DEPARTMENTS DIRECTORY & CRUD VIEW CONTAINER -->
@@ -7284,6 +7531,83 @@
   <!-- ====================================================================== -->
 
   <!-- ====================================================================== -->
+  <!-- MODAL: ROLE QUICK INSPECT POPUP (IMAGE 2 STYLE)                        -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="role-inspect-modal" aria-hidden="true">
+    <div class="modal-card rb-inspect-card" role="dialog" aria-labelledby="ri-title">
+      <div class="rb-inspect-accent-bar"></div>
+      <div class="rb-inspect-head">
+        <div class="rb-inspect-head-left">
+          <div class="rb-inspect-icon" id="ri-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><circle cx="19" cy="11" r="2.5"/><path d="M19 7v1.5M19 13.5V15M15.5 11H17M21 11h1.5"/></svg>
+          </div>
+          <div>
+            <h3 class="rb-inspect-title" id="ri-title">Role</h3>
+            <div class="rb-inspect-badges">
+              <span class="rb-type-pill" id="ri-type-pill">• System</span>
+              <span class="status-badge status-badge-purple-sm" id="ri-tier-pill">L4</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn-icon-close" id="close-role-inspect-x" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="rb-inspect-stats-grid">
+        <button type="button" class="rb-inspect-stat-box is-clickable" id="ri-users-stat-btn" title="Click to view assigned staff in Personnel Directory">
+          <span class="rb-inspect-stat-lbl">Users Assigned</span>
+          <strong class="rb-inspect-stat-val" id="ri-users-count">0</strong>
+        </button>
+        <div class="rb-inspect-stat-box">
+          <span class="rb-inspect-stat-lbl">Permissions</span>
+          <strong class="rb-inspect-stat-val" id="ri-perms-count">0</strong>
+        </div>
+      </div>
+
+      <div class="rb-inspect-section">
+        <div class="rb-inspect-section-lbl">KEY PERMISSIONS</div>
+        <div class="rb-inspect-chips" id="ri-key-perms"></div>
+      </div>
+
+      <p class="rb-inspect-desc" id="ri-desc"></p>
+
+      <div class="rb-inspect-footer">
+        <span class="rb-inspect-edited" id="ri-edited-at">Edited recently</span>
+        <div class="rb-inspect-footer-btns">
+          <button type="button" class="btn btn-secondary-36 profile-btn-danger-soft" id="ri-delete-btn" style="display: none;">Delete</button>
+          <button type="button" class="btn btn-secondary-36" id="ri-edit-btn">
+            <img src="assets/edit.svg" alt="" class="svg-icon" style="width: 13px; height: 13px;" />
+            <span>Edit Role</span>
+          </button>
+          <button type="button" class="btn btn-primary-36 lr-btn-emerald" id="close-role-inspect-done">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL: FULL PERMISSION CHANGES AUDIT LOG                               -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop" id="permission-audit-modal" aria-hidden="true">
+    <div class="modal-card" style="width: 680px; max-width: 95vw; max-height: 86vh; display: flex; flex-direction: column;" role="dialog" aria-labelledby="pm-audit-modal-title">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;">
+        <div>
+          <h3 class="modal-title" id="pm-audit-modal-title" style="margin: 0;">Permission &amp; Clearance Change Log</h3>
+          <p class="directory-desc" style="margin: 3px 0 0 0;">Complete audit trail of role creations, module permission edits, and clearance tier updates.</p>
+        </div>
+        <button type="button" class="btn-icon-close" id="close-pm-audit-modal-x" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="pm-audit-modal-list" class="pm-audit-list" style="overflow-y: auto; flex: 1; padding-right: 4px;"></div>
+      <div style="display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color);">
+        <button type="button" class="btn btn-secondary-36" id="close-pm-audit-modal-btn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
   <!-- MODAL: ROLE & CLEARANCE MATRIX CRUD (ADD / EDIT ROLE)                  -->
   <!-- ====================================================================== -->
   <div class="modal-backdrop" id="role-crud-modal" aria-hidden="true">
@@ -9377,7 +9701,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261221_v109"></script>
+  <script src="app.js?v=20261222_v112"></script>
 </body>
 
 </html>

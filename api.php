@@ -539,6 +539,8 @@ function getRolesList(PDO $pdo, array $crew = []): array
                 'is_system' => (int) ($r['is_system'] ?? (in_array($rKey, ['admin', 'manager', 'stock_controller', 'user'], true) ? 1 : 0)),
                 'is_active' => (int) ($r['is_active'] ?? 1),
                 'staff_count' => $staffCount,
+                'created_at' => (string) ($r['created_at'] ?? ''),
+                'updated_at' => (string) ($r['updated_at'] ?? $r['created_at'] ?? ''),
             ];
         }
     } catch (Throwable $e) {}
@@ -576,6 +578,551 @@ function getRolesList(PDO $pdo, array $crew = []): array
         }
     }
     return $roles;
+}
+
+/**
+ * Canonical 10 governed application modules for Role Builder & Permission Matrix.
+ */
+function getCanonicalRoleModules(): array
+{
+    return [
+        [
+            'key' => 'dashboard',
+            'label' => 'Dashboard',
+            'description' => 'Gate Operations Dashboard, Live Activity Timeline, Hourly Traffic & Workforce Analytics',
+            'actions' => ['view', 'edit'],
+        ],
+        [
+            'key' => 'events_dispatch',
+            'label' => 'Events & Dispatch',
+            'description' => 'Event creation, 4-Tier Dispatch Flow, timers, crew scheduling & requirements',
+            'actions' => ['view', 'create', 'edit', 'delete'],
+        ],
+        [
+            'key' => 'gates_terminals',
+            'label' => 'Gates & Terminals',
+            'description' => 'Gate scanner terminals (#pane-kiosk), check-in/out operations & Shift Relief',
+            'actions' => ['view', 'create', 'edit'],
+        ],
+        [
+            'key' => 'crew_badges',
+            'label' => 'Crew & Badges',
+            'description' => 'Personnel directory, staff provisioning, RFID badge assignment & bulk tools',
+            'actions' => ['view', 'create', 'edit', 'delete'],
+        ],
+        [
+            'key' => 'leave_requests',
+            'label' => 'Leave Requests',
+            'description' => 'Leave applications, 4-step approval chain, leave timers & employee balances',
+            'actions' => ['view', 'create', 'edit', 'delete'],
+        ],
+        [
+            'key' => 'rollcall_calltime',
+            'label' => 'Roll-Call & Call Time',
+            'description' => 'Premise muster roll-calls, random checks & checkpoint call-time scheduling',
+            'actions' => ['view', 'create', 'edit'],
+        ],
+        [
+            'key' => 'wrapup_reports',
+            'label' => 'Wrap-Up Reports',
+            'description' => 'Event wrap-up timesheets, attendance exports & workforce analytics reports',
+            'actions' => ['view', 'edit'],
+        ],
+        [
+            'key' => 'portals_venues',
+            'label' => 'Portals & Venues',
+            'description' => 'Warehouses, event venues, standalone gate terminals & Gate PIN credentials',
+            'actions' => ['view', 'create', 'edit', 'delete'],
+        ],
+        [
+            'key' => 'roles_clearance',
+            'label' => 'Roles & Clearance',
+            'description' => 'Role Builder, Permission Matrix, Clearance Tiers (L1–L8) & Departments',
+            'actions' => ['view', 'create', 'edit', 'delete'],
+        ],
+        [
+            'key' => 'system_settings',
+            'label' => 'System Settings',
+            'description' => 'Branding, Hero Banner layout, Navigation, Dashboard Widgets & System Controls',
+            'actions' => ['view', 'edit'],
+        ],
+    ];
+}
+
+function getDefaultModulePermissionsForRole(string $roleKey): array
+{
+    $r = strtolower(trim($roleKey));
+    $modules = getCanonicalRoleModules();
+    $make = function (array $overrides = []) use ($modules): array {
+        $out = [];
+        foreach ($modules as $m) {
+            $k = $m['key'];
+            $allowed = $m['actions'];
+            $ov = $overrides[$k] ?? [];
+            $out[$k] = [
+                'view' => in_array('view', $allowed, true) && !empty($ov['view']) ? 1 : 0,
+                'create' => in_array('create', $allowed, true) && !empty($ov['create']) ? 1 : 0,
+                'edit' => in_array('edit', $allowed, true) && !empty($ov['edit']) ? 1 : 0,
+                'delete' => in_array('delete', $allowed, true) && !empty($ov['delete']) ? 1 : 0,
+            ];
+        }
+        return $out;
+    };
+
+    if (in_array($r, ['admin', 'administrator'], true)) {
+        $all = [];
+        foreach ($modules as $m) {
+            $all[$m['key']] = ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1];
+        }
+        return $make($all);
+    }
+    if ($r === 'manager') {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 1],
+            'events_dispatch' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'gates_terminals' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 1],
+            'portals_venues' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'roles_clearance' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'system_settings' => ['view' => 1, 'edit' => 0],
+        ]);
+    }
+    if (in_array($r, ['project_manager', 'event_coordinator'], true)) {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'events_dispatch' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'gates_terminals' => ['view' => 0, 'create' => 0, 'edit' => 0],
+            'crew_badges' => ['view' => 0, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 0, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+        ]);
+    }
+    if (in_array($r, ['tech_lead', 'technical_lead'], true)) {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 1, 'delete' => 0],
+            'gates_terminals' => ['view' => 0, 'create' => 0, 'edit' => 0],
+            'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+        ]);
+    }
+    if ($r === 'security_manager') {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 1, 'delete' => 0],
+            'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+        ]);
+    }
+    if ($r === 'stock_manager') {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 1],
+            'events_dispatch' => ['view' => 0, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'gates_terminals' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+            'portals_venues' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+        ]);
+    }
+    if ($r === 'stock_controller') {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'gates_terminals' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 0, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
+            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+        ]);
+    }
+    if (in_array($r, ['cto', 'executive', 'director'], true)) {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+        ]);
+    }
+    if (in_array($r, ['hr', 'hr_manager', 'human_resources'], true)) {
+        return $make([
+            'dashboard' => ['view' => 1, 'edit' => 0],
+            'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+        ]);
+    }
+
+    // Standard technicians / field crew / support staff / custom roles default to self-service workspace + leave requests
+    return $make([
+        'gates_terminals' => ['view' => 1, 'create' => 0, 'edit' => 0],
+        'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 0, 'delete' => 0],
+    ]);
+}
+
+function ensureRolePermissionsSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `role_module_permissions` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `role_key` VARCHAR(64) NOT NULL,
+                `module_key` VARCHAR(64) NOT NULL,
+                `can_view` TINYINT(1) NOT NULL DEFAULT 0,
+                `can_create` TINYINT(1) NOT NULL DEFAULT 0,
+                `can_edit` TINYINT(1) NOT NULL DEFAULT 0,
+                `can_delete` TINYINT(1) NOT NULL DEFAULT 0,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY `uniq_role_module` (`role_key`, `module_key`),
+                KEY `idx_rmp_role` (`role_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        ");
+
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `permission_audit_logs` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `actor_user_id` INT DEFAULT NULL,
+                `actor_name` VARCHAR(120) NOT NULL DEFAULT 'System',
+                `actor_avatar` VARCHAR(255) DEFAULT NULL,
+                `role_key` VARCHAR(64) NOT NULL DEFAULT '',
+                `role_title` VARCHAR(120) NOT NULL DEFAULT '',
+                `change_type` VARCHAR(32) NOT NULL DEFAULT 'perm_updated',
+                `module_key` VARCHAR(64) NOT NULL DEFAULT '',
+                `action_name` VARCHAR(32) NOT NULL DEFAULT '',
+                `summary` VARCHAR(255) NOT NULL DEFAULT '',
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                KEY `idx_pal_created` (`created_at`),
+                KEY `idx_pal_role` (`role_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        ");
+
+        // Ensure every existing role in `roles` has baseline rows in `role_module_permissions`
+        $roleKeys = $pdo->query("SELECT DISTINCT LOWER(TRIM(`role_key`)) FROM `roles` WHERE `role_key` IS NOT NULL AND `role_key` != ''")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['admin', 'administrator'] as $coreAdmin) {
+            if (!in_array($coreAdmin, $roleKeys, true)) {
+                $roleKeys[] = $coreAdmin;
+            }
+        }
+        $existingRoles = $pdo->query("SELECT DISTINCT LOWER(TRIM(`role_key`)) FROM `role_module_permissions`")->fetchAll(PDO::FETCH_COLUMN);
+        $existingMap = array_flip($existingRoles);
+
+        $ins = $pdo->prepare("
+            INSERT IGNORE INTO `role_module_permissions` (`role_key`, `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete`)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
+        foreach ($roleKeys as $rk) {
+            $rk = strtolower(trim((string) $rk));
+            if ($rk === '' || isset($existingMap[$rk])) {
+                continue;
+            }
+            $defaults = getDefaultModulePermissionsForRole($rk);
+            foreach ($defaults as $modKey => $perms) {
+                $ins->execute([
+                    $rk,
+                    $modKey,
+                    (int) ($perms['view'] ?? 0),
+                    (int) ($perms['create'] ?? 0),
+                    (int) ($perms['edit'] ?? 0),
+                    (int) ($perms['delete'] ?? 0),
+                ]);
+            }
+        }
+
+        // Always enforce full access lock on admin / administrator
+        $lockStmt = $pdo->prepare("
+            INSERT INTO `role_module_permissions` (`role_key`, `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete`)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                `can_view` = VALUES(`can_view`),
+                `can_create` = VALUES(`can_create`),
+                `can_edit` = VALUES(`can_edit`),
+                `can_delete` = VALUES(`can_delete`)
+        ");
+        foreach (['admin', 'administrator'] as $admKey) {
+            foreach (getDefaultModulePermissionsForRole($admKey) as $modKey => $perms) {
+                $lockStmt->execute([
+                    $admKey,
+                    $modKey,
+                    (int) $perms['view'],
+                    (int) $perms['create'],
+                    (int) $perms['edit'],
+                    (int) $perms['delete'],
+                ]);
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function getAllRoleModulePermissions(PDO $pdo, array $roles = []): array
+{
+    ensureRolePermissionsSchema($pdo);
+    $modules = getCanonicalRoleModules();
+    $modActions = [];
+    foreach ($modules as $m) {
+        $modActions[$m['key']] = $m['actions'];
+    }
+
+    $map = [];
+    try {
+        $rows = $pdo->query("SELECT `role_key`, `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete` FROM `role_module_permissions`")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $rk = strtolower(trim((string) ($row['role_key'] ?? '')));
+            $mk = strtolower(trim((string) ($row['module_key'] ?? '')));
+            if ($rk === '' || !isset($modActions[$mk])) continue;
+            $allowed = $modActions[$mk];
+            $isLockedAdmin = in_array($rk, ['admin', 'administrator'], true);
+            $map[$rk][$mk] = [
+                'view' => $isLockedAdmin ? (in_array('view', $allowed, true) ? 1 : 0) : ((int) ($row['can_view'] ?? 0) ? 1 : 0),
+                'create' => $isLockedAdmin ? (in_array('create', $allowed, true) ? 1 : 0) : ((int) ($row['can_create'] ?? 0) ? 1 : 0),
+                'edit' => $isLockedAdmin ? (in_array('edit', $allowed, true) ? 1 : 0) : ((int) ($row['can_edit'] ?? 0) ? 1 : 0),
+                'delete' => $isLockedAdmin ? (in_array('delete', $allowed, true) ? 1 : 0) : ((int) ($row['can_delete'] ?? 0) ? 1 : 0),
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    // Ensure every role in $roles has a complete 10-module entry
+    $roleKeySet = array_keys($map);
+    foreach ($roles as $r) {
+        $rk = strtolower(trim((string) ($r['role_key'] ?? '')));
+        if ($rk !== '' && !in_array($rk, $roleKeySet, true)) {
+            $roleKeySet[] = $rk;
+        }
+    }
+    foreach ($roleKeySet as $rk) {
+        $defaults = getDefaultModulePermissionsForRole($rk);
+        foreach ($modules as $m) {
+            $mk = $m['key'];
+            if (!isset($map[$rk][$mk])) {
+                $map[$rk][$mk] = $defaults[$mk];
+            }
+        }
+    }
+    return $map;
+}
+
+function getEffectiveRolePermissionsForRole(PDO $pdo, string $roleKey, bool $forceReload = false): array
+{
+    static $cache = [];
+    $rk = strtolower(trim($roleKey));
+    if ($rk === '') $rk = 'user';
+    if (!$forceReload && isset($cache[$rk])) {
+        return $cache[$rk];
+    }
+    if (in_array($rk, ['admin', 'administrator'], true)) {
+        $cache[$rk] = getDefaultModulePermissionsForRole($rk);
+        return $cache[$rk];
+    }
+    ensureRolePermissionsSchema($pdo);
+    $defaults = getDefaultModulePermissionsForRole($rk);
+    $perms = $defaults;
+    try {
+        $stmt = $pdo->prepare("SELECT `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete` FROM `role_module_permissions` WHERE `role_key` = ?");
+        $stmt->execute([$rk]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!empty($rows)) {
+            foreach ($rows as $row) {
+                $mk = strtolower(trim((string) ($row['module_key'] ?? '')));
+                if (!isset($perms[$mk])) continue;
+                $perms[$mk] = [
+                    'view' => (int) ($row['can_view'] ?? 0) ? 1 : 0,
+                    'create' => (int) ($row['can_create'] ?? 0) ? 1 : 0,
+                    'edit' => (int) ($row['can_edit'] ?? 0) ? 1 : 0,
+                    'delete' => (int) ($row['can_delete'] ?? 0) ? 1 : 0,
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    $cache[$rk] = $perms;
+    return $perms;
+}
+
+function recordPermissionAuditLog(
+    PDO $pdo,
+    ?array $actor,
+    string $roleKey,
+    string $roleTitle,
+    string $changeType,
+    string $moduleKey = '',
+    string $actionName = '',
+    string $summary = ''
+): void {
+    ensureRolePermissionsSchema($pdo);
+    try {
+        $actorId = $actor ? (int) ($actor['id'] ?? 0) : null;
+        $actorName = $actor ? trim((string) ($actor['full_name'] ?? $actor['username'] ?? 'Admin')) : 'System';
+        $actorAvatar = $actor ? trim((string) ($actor['profile_image_url'] ?? '')) : '';
+        $stmt = $pdo->prepare("
+            INSERT INTO `permission_audit_logs`
+                (`actor_user_id`, `actor_name`, `actor_avatar`, `role_key`, `role_title`, `change_type`, `module_key`, `action_name`, `summary`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([
+            $actorId ?: null,
+            $actorName !== '' ? $actorName : 'Admin',
+            $actorAvatar !== '' ? $actorAvatar : null,
+            strtolower(trim($roleKey)),
+            trim($roleTitle),
+            trim($changeType),
+            strtolower(trim($moduleKey)),
+            trim($actionName),
+            mb_substr(trim($summary), 0, 250),
+        ]);
+    } catch (Throwable $e) {
+    }
+}
+
+function getPermissionAuditLogs(PDO $pdo, int $limit = 15): array
+{
+    ensureRolePermissionsSchema($pdo);
+    $lim = max(1, min(150, $limit));
+    try {
+        $stmt = $pdo->query("
+            SELECT `id`, `actor_user_id`, `actor_name`, `actor_avatar`, `role_key`, `role_title`,
+                   `change_type`, `module_key`, `action_name`, `summary`, `created_at`
+            FROM `permission_audit_logs`
+            ORDER BY `created_at` DESC, `id` DESC
+            LIMIT {$lim}
+        ");
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            if (!empty($r['actor_avatar'])) {
+                $r['actor_avatar'] = resolveLocalProfileImageUrl((string) $r['actor_avatar']);
+            }
+        }
+        unset($r);
+        return $rows;
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+function getPermissionChangesThisWeekCount(PDO $pdo): int
+{
+    ensureRolePermissionsSchema($pdo);
+    try {
+        return (int) $pdo->query("
+            SELECT COUNT(*) FROM `permission_audit_logs`
+            WHERE `created_at` >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+        ")->fetchColumn();
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+function getActionPermissionRequirement(string $action, array $context = []): ?array
+{
+    $isUpdate = ((int) ($context['id'] ?? $context['request_id'] ?? $context['event_id'] ?? 0)) > 0;
+    $map = [
+        'save_user' => ['module' => 'crew_badges', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'delete_user' => ['module' => 'crew_badges', 'perm' => 'delete'],
+        'save_event' => ['module' => 'events_dispatch', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'send_event_requirements' => ['module' => 'events_dispatch', 'perm' => 'create'],
+        'assign_event_crew' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'save_event_dept_confirmation' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'approve_event_tech_lead' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'tech_lead_confirm_crew' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'approve_event_security_manager' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'assign_event_support_staff' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'request_support_staff' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'fulfill_support_request' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'disable_event' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'enable_event' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'save_event_timer' => ['module' => 'events_dispatch', 'perm' => 'edit'],
+        'delete_event' => ['module' => 'events_dispatch', 'perm' => 'delete'],
+        'save_attendance_log' => ['module' => 'dashboard', 'perm' => 'edit'],
+        'delete_attendance_log' => ['module' => 'dashboard', 'perm' => 'edit'],
+        'review_controller_shift' => ['module' => 'gates_terminals', 'perm' => 'edit'],
+        'generate_relief_qr' => ['module' => 'gates_terminals', 'perm' => 'edit'],
+        'reset_user_trusted_device' => ['module' => 'gates_terminals', 'perm' => 'edit'],
+        'update_call_time' => ['module' => 'rollcall_calltime', 'perm' => 'edit'],
+        'start_random_roll_call' => ['module' => 'rollcall_calltime', 'perm' => 'create'],
+        'resolve_roll_call_entry' => ['module' => 'rollcall_calltime', 'perm' => 'edit'],
+        'dashboard_reports' => ['module' => 'wrapup_reports', 'perm' => 'view'],
+        'workforce_analytics_summary' => ['module' => 'wrapup_reports', 'perm' => 'view'],
+        'event_wrapup_report' => ['module' => 'wrapup_reports', 'perm' => 'view'],
+        'all_events_wrapup_report' => ['module' => 'wrapup_reports', 'perm' => 'view'],
+        'get_whatsapp_dispatch_links' => ['module' => 'events_dispatch', 'perm' => 'view'],
+        'save_warehouse' => ['module' => 'portals_venues', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'save_standalone_portal' => ['module' => 'portals_venues', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'save_warehouse_pin' => ['module' => 'portals_venues', 'perm' => 'edit'],
+        'reset_portal_background' => ['module' => 'portals_venues', 'perm' => 'edit'],
+        'delete_warehouse' => ['module' => 'portals_venues', 'perm' => 'delete'],
+        'delete_standalone_portal' => ['module' => 'portals_venues', 'perm' => 'delete'],
+        'save_role' => ['module' => 'roles_clearance', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'delete_role' => ['module' => 'roles_clearance', 'perm' => 'delete'],
+        'save_clearance_tier' => ['module' => 'roles_clearance', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'delete_clearance_tier' => ['module' => 'roles_clearance', 'perm' => 'delete'],
+        'save_department' => ['module' => 'roles_clearance', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'delete_department' => ['module' => 'roles_clearance', 'perm' => 'delete'],
+        'update_clearance' => ['module' => 'roles_clearance', 'perm' => 'edit'],
+        'manage_navigation' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'save_branding_config' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'save_hero_banner_config' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'save_branding_font' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'delete_branding_font' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'upload_branding_logo' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'reset_branding_logo' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'save_login_theme' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'activate_login_theme' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'delete_login_theme' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'reset_login_theme_defaults' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'save_network_links_config' => ['module' => 'system_settings', 'perm' => 'edit'],
+        'list_leave_requests' => ['module' => 'leave_requests', 'perm' => 'view'],
+        'save_leave_request' => ['module' => 'leave_requests', 'perm' => $isUpdate ? 'edit' : 'create'],
+        'update_leave_request_status' => ['module' => 'leave_requests', 'perm' => 'edit'],
+        'delete_leave_request' => ['module' => 'leave_requests', 'perm' => 'delete'],
+    ];
+    return $map[$action] ?? null;
+}
+
+function checkRoleMatrixPermission(?PDO $pdo, ?array $caller, string $moduleKey, string $perm): array
+{
+    if ($caller === null) {
+        return ['ok' => false, 'error' => 'Authentication required. Please sign in to continue.'];
+    }
+    $role = strtolower(trim((string) ($caller['role'] ?? 'user')));
+    if (in_array($role, ['admin', 'administrator'], true)) {
+        return ['ok' => true];
+    }
+    if ($pdo === null) {
+        return ['ok' => true];
+    }
+    $perms = getEffectiveRolePermissionsForRole($pdo, $role);
+    $allowed = !empty($perms[$moduleKey][$perm]);
+    if ($allowed) {
+        return ['ok' => true];
+    }
+    $modLabel = $moduleKey;
+    foreach (getCanonicalRoleModules() as $m) {
+        if ($m['key'] === $moduleKey) {
+            $modLabel = $m['label'];
+            break;
+        }
+    }
+    $actLbl = ucfirst($perm);
+    return [
+        'ok' => false,
+        'error' => "Permission denied by Role Matrix: Your role ('{$role}') does not have {$actLbl} access on {$modLabel}.",
+    ];
 }
 
 function getDepartmentsList(PDO $pdo, array $crew = []): array
@@ -2878,11 +3425,37 @@ function canCallerPerformAction(string $action, ?array $caller, array $context =
 
     $role = strtolower(trim((string)($caller['role'] ?? 'user')));
     $clearance = strtoupper(trim((string)($caller['clearance_level'] ?? 'L1_VENUE_BASIC')));
-    // Administrator has unrestricted full access to every action without rule blocks
+    // Administrator has unrestricted full access to every action without rule blocks (cannot be locked out)
     if (in_array($role, ['admin', 'administrator'], true)) {
         return ['ok' => true];
     }
-    // CTO / Executive View has strictly read-only company-wide oversight (plus Leave Requests Step 3 confirmation)
+
+    // Hard-locked Admin-only security & destructive actions (cannot be delegated to prevent privilege escalation)
+    $strictAdminOnlyActions = ['switch_user', 'save_role_permissions', 'reset_logs', 'reset_attendance_all_roles', 'reset_events'];
+    if (in_array($action, $strictAdminOnlyActions, true)) {
+        return ['ok' => false, 'error' => 'Permission denied: This system action is restricted exclusively to Administrators.'];
+    }
+
+    // Active Role Permission Matrix enforcement for all non-admin and custom roles
+    $activePdo = (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null;
+    $matrixReq = getActionPermissionRequirement($action, $context);
+    if ($activePdo !== null && $matrixReq !== null) {
+        $matCheck = checkRoleMatrixPermission($activePdo, $caller, $matrixReq['module'], $matrixReq['perm']);
+        if (!$matCheck['ok']) {
+            return $matCheck;
+        }
+        // Matrix explicitly grants this module/action!
+        // Still enforce anti-privilege-escalation guardrails on save_user so non-admins cannot create Admin accounts
+        if ($action === 'save_user') {
+            $targetRole = strtolower(trim((string) ($context['role'] ?? 'user')));
+            if (in_array($targetRole, ['admin', 'administrator'], true)) {
+                return ['ok' => false, 'error' => 'Permission denied: Only Administrators can create or modify Administrator accounts.'];
+            }
+        }
+        return ['ok' => true];
+    }
+
+    // CTO / Executive View fallback when action is outside the Permission Matrix
     if (isCallerExecutiveViewer($caller)) {
         if (in_array($action, ['dashboard_reports', 'workforce_analytics_summary', 'event_wrapup_report', 'all_events_wrapup_report', 'list_leave_requests', 'save_leave_request', 'update_leave_request_status'], true)) {
             return ['ok' => true];
@@ -4830,6 +5403,53 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         $pendingLeaveRequestCount = 0;
     }
 
+    $recentLeaveActivity = [];
+    try {
+        ensureLeaveRequestsSchema($pdo);
+        $lrCallerId = (int) ($currentUser['id'] ?? 0);
+        $lrCallerRole = strtolower(trim((string) ($currentUser['role'] ?? '')));
+        if (in_array($lrCallerRole, ['admin', 'administrator', 'manager', 'cto', 'executive', 'director', 'hr', 'hr_manager', 'human_resources'], true)) {
+            $lrActSt = $pdo->query("
+                SELECT lr.`id`, lr.`user_id`, lr.`leave_type`, lr.`start_date`, lr.`end_date`, lr.`total_days`,
+                       lr.`status`, lr.`updated_at`, lr.`created_at`, u.`full_name` AS `employee_name`
+                FROM `leave_requests` lr
+                LEFT JOIN `users` u ON u.id = lr.user_id
+                ORDER BY COALESCE(lr.`updated_at`, lr.`created_at`) DESC, lr.`id` DESC
+                LIMIT 6
+            ");
+            $recentLeaveActivity = $lrActSt->fetchAll(PDO::FETCH_ASSOC);
+        } elseif (in_array($lrCallerRole, ['tech_lead', 'technical_lead', 'stock_manager', 'site_manager'], true)) {
+            $lrActSt = $pdo->prepare("
+                SELECT lr.`id`, lr.`user_id`, lr.`leave_type`, lr.`start_date`, lr.`end_date`, lr.`total_days`,
+                       lr.`status`, lr.`updated_at`, lr.`created_at`, u.`full_name` AS `employee_name`
+                FROM `leave_requests` lr
+                LEFT JOIN `users` u ON u.id = lr.user_id
+                WHERE lr.`user_id` = ?
+                   OR lr.`tech_lead_user_id` = ?
+                   OR FIND_IN_SET(?, COALESCE(lr.`tech_lead_user_ids`, '')) > 0
+                   OR (lr.`status` IN ('pending','pending_tech_lead') AND LOWER(COALESCE(u.`role`, '')) = 'stock_controller')
+                ORDER BY COALESCE(lr.`updated_at`, lr.`created_at`) DESC, lr.`id` DESC
+                LIMIT 6
+            ");
+            $lrActSt->execute([$lrCallerId, $lrCallerId, $lrCallerId]);
+            $recentLeaveActivity = $lrActSt->fetchAll(PDO::FETCH_ASSOC);
+        } elseif ($lrCallerId > 0) {
+            $lrActSt = $pdo->prepare("
+                SELECT lr.`id`, lr.`user_id`, lr.`leave_type`, lr.`start_date`, lr.`end_date`, lr.`total_days`,
+                       lr.`status`, lr.`updated_at`, lr.`created_at`, u.`full_name` AS `employee_name`
+                FROM `leave_requests` lr
+                LEFT JOIN `users` u ON u.id = lr.user_id
+                WHERE lr.`user_id` = ?
+                ORDER BY COALESCE(lr.`updated_at`, lr.`created_at`) DESC, lr.`id` DESC
+                LIMIT 5
+            ");
+            $lrActSt->execute([$lrCallerId]);
+            $recentLeaveActivity = $lrActSt->fetchAll(PDO::FETCH_ASSOC);
+        }
+    } catch (Throwable $e) {
+        $recentLeaveActivity = [];
+    }
+
     return [
         'ok' => true,
         'dbSource' => $activeDb,
@@ -4877,8 +5497,13 @@ function buildFullPayload(PDO $pdo, string $activeDb, string $reqCheckpointType 
         'shiftRequests' => $shiftRequests,
         'pendingShiftRequestCount' => $pendingShiftRequestCount,
         'pendingLeaveRequestCount' => $pendingLeaveRequestCount,
+        'recentLeaveActivity' => $recentLeaveActivity,
         'defaultVerification' => $defaultVerification,
-        'roles' => getRolesList($pdo, $crew),
+        'roles' => ($rolesList = getRolesList($pdo, $crew)),
+        'roleModules' => getCanonicalRoleModules(),
+        'rolePermissions' => getAllRoleModulePermissions($pdo, $rolesList),
+        'permissionAuditLogs' => getPermissionAuditLogs($pdo, 15),
+        'permissionChangesThisWeek' => getPermissionChangesThisWeekCount($pdo),
         'departments' => getDepartmentsList($pdo, $crew),
         'navigationConfig' => getNavigationConfig($pdo),
         'overviewWidgetsConfig' => getOverviewWidgetsConfig($pdo),
@@ -5868,6 +6493,7 @@ try {
                 'get_network_links_config',
                 'get_onsite_share_config',
                 'get_clearance_tier',
+                'get_permission_audit_logs',
                 'get_dynamic_pass_qr',
                 'mark_notifications_read',
                 'change_own_password',
@@ -5878,12 +6504,20 @@ try {
                 'rebind_trusted_device_totp',
             ];
             if (!in_array($action, $execAllowedActions, true)) {
-                http_response_code(403);
-                echo json_encode([
-                    'ok' => false,
-                    'error' => 'Permission denied: CTO / Executive View accounts have strictly read-only oversight access.',
-                ]);
-                exit;
+                $execMatReq = getActionPermissionRequirement($action, array_merge($_POST, is_array($jsonBody) ? $jsonBody : []));
+                $execMatAllowed = false;
+                if ($execMatReq !== null) {
+                    $chk = checkRoleMatrixPermission($pdo, $execCaller, $execMatReq['module'], $execMatReq['perm']);
+                    $execMatAllowed = !empty($chk['ok']);
+                }
+                if (!$execMatAllowed) {
+                    http_response_code(403);
+                    echo json_encode([
+                        'ok' => false,
+                        'error' => 'Permission denied: CTO / Executive View accounts have strictly read-only oversight access.',
+                    ]);
+                    exit;
+                }
             }
         }
     }
@@ -7327,12 +7961,25 @@ try {
             $tierId = (int) $pdo->lastInsertId();
         }
 
+        recordPermissionAuditLog(
+            $pdo,
+            $caller,
+            $code,
+            "Tier {$code} · {$title}",
+            $id > 0 ? 'tier_updated' : 'tier_created',
+            'roles_clearance',
+            $id > 0 ? 'Edit' : 'Create',
+            ($id > 0 ? "Updated clearance tier {$code} ({$title})" : "Created clearance tier {$code} ({$title})") . " · Venue: {$venueRule}, Stock: {$stockRule}"
+        );
+
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
         echo json_encode([
             'ok' => true,
             'message' => "Clearance tier {$code} " . ($id > 0 ? 'updated' : 'created') . ' successfully.',
             'tier_id' => $tierId,
             'clearanceMatrix' => $full['clearanceMatrix'],
+            'permissionAuditLogs' => $full['permissionAuditLogs'],
+            'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
             'full' => $full,
         ]);
         exit;
@@ -7392,11 +8039,24 @@ try {
         $del = $pdo->prepare("DELETE FROM `access_clearance_levels` WHERE `id` = ?");
         $del->execute([$tierId]);
 
+        recordPermissionAuditLog(
+            $pdo,
+            $caller,
+            $code,
+            "Tier {$code} · " . (string) ($tier['title'] ?? ''),
+            'tier_deleted',
+            'roles_clearance',
+            'Delete',
+            "Deleted custom clearance tier {$code} (" . (string) ($tier['title'] ?? '') . ")"
+        );
+
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
         echo json_encode([
             'ok' => true,
             'message' => "Clearance tier {$code} deleted successfully.",
             'clearanceMatrix' => $full['clearanceMatrix'],
+            'permissionAuditLogs' => $full['permissionAuditLogs'],
+            'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
             'full' => $full,
         ]);
         exit;
@@ -10439,7 +11099,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
     if ($action === 'save_role') {
         $caller = getCallerUser($pdo);
-        $authCheck = canCallerPerformAction('save_role', $caller);
+        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        $authCheck = canCallerPerformAction('save_role', $caller, ['id' => $id]);
         if (!$authCheck['ok']) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
@@ -10447,32 +11108,59 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         }
 
         ensureRolesTable($pdo);
-        $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
+        ensureRolePermissionsSchema($pdo);
         $title = trim((string) ($_POST['title'] ?? $jsonBody['title'] ?? ''));
         $roleKey = strtolower(trim((string) ($_POST['role_key'] ?? $jsonBody['role_key'] ?? '')));
         $clearanceLevel = trim((string) ($_POST['clearance_level'] ?? $jsonBody['clearance_level'] ?? 'L2_TECH_STAGE'));
         $department = trim((string) ($_POST['department'] ?? $jsonBody['department'] ?? 'Audio'));
         $description = trim((string) ($_POST['description'] ?? $jsonBody['description'] ?? ''));
         $isActive = isset($_POST['is_active']) ? (int) $_POST['is_active'] : (int) ($jsonBody['is_active'] ?? 1);
+        $cloneFromKey = strtolower(trim((string) ($_POST['clone_from_role_key'] ?? $jsonBody['clone_from_role_key'] ?? '')));
+        $rawPerms = $jsonBody['permissions'] ?? $_POST['permissions'] ?? null;
+        if (is_string($rawPerms) && $rawPerms !== '') {
+            $decodedPerms = json_decode($rawPerms, true);
+            if (is_array($decodedPerms)) {
+                $rawPerms = $decodedPerms;
+            }
+        }
 
         if ($title === '') {
             echo json_encode(['ok' => false, 'error' => 'Role title is required.']);
             exit;
         }
         if ($roleKey === '') {
-            $roleKey = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '_', $title));
+            $roleKey = strtolower(preg_replace('/[^a-zA-Z0-9_]+/', '_', $title));
+            $roleKey = trim($roleKey, '_');
+            if ($roleKey === '') $roleKey = 'custom_role_' . rand(100, 999);
         }
 
         $tier = normalizeClearanceTier($clearanceLevel, $roleKey);
         $normClearance = $tier['key'];
+        $isEdit = $id > 0;
+        $prevRoleKey = $roleKey;
 
-        if ($id > 0) {
+        if ($isEdit) {
+            $prevStmt = $pdo->prepare("SELECT `role_key`, `is_system` FROM `roles` WHERE `id` = ?");
+            $prevStmt->execute([$id]);
+            $prevRow = $prevStmt->fetch(PDO::FETCH_ASSOC);
+            if ($prevRow) {
+                $prevRoleKey = strtolower(trim((string) $prevRow['role_key']));
+                if ((int) ($prevRow['is_system'] ?? 0) === 1 || in_array($prevRoleKey, ['admin', 'administrator'], true)) {
+                    $roleKey = $prevRoleKey;
+                }
+                if (in_array($prevRoleKey, ['admin', 'administrator'], true)) {
+                    $isActive = 1; // Admin role stays active so admin can never lock themselves out
+                }
+            }
             $upd = $pdo->prepare("
                 UPDATE `roles`
-                SET `title` = ?, `role_name` = ?, `role_key` = ?, `clearance_level` = ?, `department` = ?, `description` = ?, `is_active` = ?
+                SET `title` = ?, `role_name` = ?, `role_key` = ?, `clearance_level` = ?, `department` = ?, `description` = ?, `is_active` = ?, `updated_at` = NOW()
                 WHERE `id` = ?
             ");
             $upd->execute([$title, $title, $roleKey, $normClearance, $department, $description, $isActive, $id]);
+            if ($prevRoleKey !== '' && $prevRoleKey !== $roleKey) {
+                $pdo->prepare("UPDATE `role_module_permissions` SET `role_key` = ? WHERE `role_key` = ?")->execute([$roleKey, $prevRoleKey]);
+            }
         } else {
             $dup = $pdo->prepare("SELECT `id` FROM `roles` WHERE `role_key` = ?");
             $dup->execute([$roleKey]);
@@ -10487,12 +11175,205 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $id = (int) $pdo->lastInsertId();
         }
 
+        // Persist module permissions (locked full access for admin/administrator)
+        $isLockedAdmin = in_array($roleKey, ['admin', 'administrator'], true);
+        $modules = getCanonicalRoleModules();
+        $basePerms = $cloneFromKey !== ''
+            ? getEffectiveRolePermissionsForRole($pdo, $cloneFromKey, true)
+            : getDefaultModulePermissionsForRole($roleKey);
+
+        $upsertPerm = $pdo->prepare("
+            INSERT INTO `role_module_permissions` (`role_key`, `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete`)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                `can_view` = VALUES(`can_view`),
+                `can_create` = VALUES(`can_create`),
+                `can_edit` = VALUES(`can_edit`),
+                `can_delete` = VALUES(`can_delete`),
+                `updated_at` = NOW()
+        ");
+        foreach ($modules as $m) {
+            $mk = $m['key'];
+            $allowed = $m['actions'];
+            if ($isLockedAdmin) {
+                $v = in_array('view', $allowed, true) ? 1 : 0;
+                $c = in_array('create', $allowed, true) ? 1 : 0;
+                $e = in_array('edit', $allowed, true) ? 1 : 0;
+                $d = in_array('delete', $allowed, true) ? 1 : 0;
+            } elseif (is_array($rawPerms) && isset($rawPerms[$mk]) && is_array($rawPerms[$mk])) {
+                $v = in_array('view', $allowed, true) && !empty($rawPerms[$mk]['view']) ? 1 : 0;
+                $c = in_array('create', $allowed, true) && !empty($rawPerms[$mk]['create']) ? 1 : 0;
+                $e = in_array('edit', $allowed, true) && !empty($rawPerms[$mk]['edit']) ? 1 : 0;
+                $d = in_array('delete', $allowed, true) && !empty($rawPerms[$mk]['delete']) ? 1 : 0;
+            } elseif (!$isEdit || $cloneFromKey !== '') {
+                $v = (int) ($basePerms[$mk]['view'] ?? 0);
+                $c = (int) ($basePerms[$mk]['create'] ?? 0);
+                $e = (int) ($basePerms[$mk]['edit'] ?? 0);
+                $d = (int) ($basePerms[$mk]['delete'] ?? 0);
+            } else {
+                continue;
+            }
+            $upsertPerm->execute([$roleKey, $mk, $v, $c, $e, $d]);
+        }
+
+        recordPermissionAuditLog(
+            $pdo,
+            $caller,
+            $roleKey,
+            $title,
+            $isEdit ? 'role_updated' : 'role_created',
+            'roles_clearance',
+            $isEdit ? 'Updated' : 'Created',
+            $isEdit
+                ? "Updated role {$title} ({$tier['code']}" . ($isActive ? '' : ' · Draft') . ')'
+                : "New role {$title} created ({$tier['code']}" . ($isActive ? '' : ' · Draft') . ')'
+        );
+
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
         echo json_encode([
             'ok' => true,
-            'message' => 'Role definition saved successfully.',
+            'message' => $isEdit ? "Role '{$title}' updated successfully." : "Role '{$title}' created successfully.",
             'role_id' => $id,
+            'role_key' => $roleKey,
             'roles' => $full['roles'],
+            'rolePermissions' => $full['rolePermissions'],
+            'permissionAuditLogs' => $full['permissionAuditLogs'],
+            'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
+        ]);
+        exit;
+    }
+
+    if ($action === 'save_role_permissions') {
+        $caller = getCallerUser($pdo);
+        $authCheck = canCallerPerformAction('save_role_permissions', $caller);
+        if (!$authCheck['ok']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => $authCheck['error']]);
+            exit;
+        }
+        ensureRolesTable($pdo);
+        ensureRolePermissionsSchema($pdo);
+        $roleKey = strtolower(trim((string) ($_POST['role_key'] ?? $jsonBody['role_key'] ?? '')));
+        $rawPerms = $jsonBody['permissions'] ?? $_POST['permissions'] ?? null;
+        if (is_string($rawPerms) && $rawPerms !== '') {
+            $decoded = json_decode($rawPerms, true);
+            if (is_array($decoded)) $rawPerms = $decoded;
+        }
+        if ($roleKey === '' || !is_array($rawPerms)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'role_key and permissions map are required.']);
+            exit;
+        }
+        if (in_array($roleKey, ['admin', 'administrator'], true)) {
+            $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+            echo json_encode([
+                'ok' => true,
+                'locked' => true,
+                'message' => 'Administrator is permanently locked to full access across all modules so you cannot lock yourself out.',
+                'roles' => $full['roles'],
+                'rolePermissions' => $full['rolePermissions'],
+                'permissionAuditLogs' => $full['permissionAuditLogs'],
+                'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
+            ]);
+            exit;
+        }
+
+        $roleRowStmt = $pdo->prepare("SELECT `title`, `role_name` FROM `roles` WHERE `role_key` = ? LIMIT 1");
+        $roleRowStmt->execute([$roleKey]);
+        $roleRow = $roleRowStmt->fetch(PDO::FETCH_ASSOC);
+        $roleTitle = trim((string) ($roleRow['title'] ?? $roleRow['role_name'] ?? ucwords(str_replace('_', ' ', $roleKey))));
+
+        $prevPerms = getEffectiveRolePermissionsForRole($pdo, $roleKey, true);
+        $modules = getCanonicalRoleModules();
+        $upsertPerm = $pdo->prepare("
+            INSERT INTO `role_module_permissions` (`role_key`, `module_key`, `can_view`, `can_create`, `can_edit`, `can_delete`)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                `can_view` = VALUES(`can_view`),
+                `can_create` = VALUES(`can_create`),
+                `can_edit` = VALUES(`can_edit`),
+                `can_delete` = VALUES(`can_delete`),
+                `updated_at` = NOW()
+        ");
+
+        $changesLogged = 0;
+        foreach ($modules as $m) {
+            $mk = $m['key'];
+            $mLabel = $m['label'];
+            $allowed = $m['actions'];
+            $inMod = isset($rawPerms[$mk]) && is_array($rawPerms[$mk]) ? $rawPerms[$mk] : ($prevPerms[$mk] ?? []);
+            $newVals = [
+                'view' => in_array('view', $allowed, true) && !empty($inMod['view']) ? 1 : 0,
+                'create' => in_array('create', $allowed, true) && !empty($inMod['create']) ? 1 : 0,
+                'edit' => in_array('edit', $allowed, true) && !empty($inMod['edit']) ? 1 : 0,
+                'delete' => in_array('delete', $allowed, true) && !empty($inMod['delete']) ? 1 : 0,
+            ];
+            $upsertPerm->execute([$roleKey, $mk, $newVals['view'], $newVals['create'], $newVals['edit'], $newVals['delete']]);
+
+            foreach ($allowed as $act) {
+                $oldVal = (int) ($prevPerms[$mk][$act] ?? 0);
+                $newVal = (int) ($newVals[$act] ?? 0);
+                if ($oldVal !== $newVal) {
+                    $changesLogged++;
+                    $actNice = ucfirst($act);
+                    $changeType = $newVal === 1 ? 'perm_added' : 'perm_removed';
+                    $sign = $newVal === 1 ? '+' : '-';
+                    recordPermissionAuditLog(
+                        $pdo,
+                        $caller,
+                        $roleKey,
+                        $roleTitle,
+                        $changeType,
+                        $mk,
+                        "{$sign} {$actNice}",
+                        "{$sign} {$actNice} on {$mLabel}"
+                    );
+                }
+            }
+        }
+
+        if ($changesLogged > 0) {
+            try {
+                $pdo->prepare("UPDATE `roles` SET `updated_at` = NOW() WHERE `role_key` = ?")->execute([$roleKey]);
+            } catch (Throwable $e) {
+            }
+        }
+
+        // Clear cached role permissions & return refreshed payload slice
+        getEffectiveRolePermissionsForRole($pdo, $roleKey, true);
+        $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
+        echo json_encode([
+            'ok' => true,
+            'changes_count' => $changesLogged,
+            'message' => $changesLogged > 0
+                ? "Saved {$changesLogged} permission change" . ($changesLogged === 1 ? '' : 's') . " for {$roleTitle}."
+                : "No permission changes detected for {$roleTitle}.",
+            'roles' => $full['roles'],
+            'rolePermissions' => $full['rolePermissions'],
+            'permissionAuditLogs' => $full['permissionAuditLogs'],
+            'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
+        ]);
+        exit;
+    }
+
+    if ($action === 'get_permission_audit_logs') {
+        $caller = getCallerUser($pdo);
+        if ($caller === null) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        $permChk = checkRoleMatrixPermission($pdo, $caller, 'roles_clearance', 'view');
+        if (!$permChk['ok']) {
+            http_response_code(403);
+            echo json_encode($permChk);
+            exit;
+        }
+        $lim = (int) ($_GET['limit'] ?? $jsonBody['limit'] ?? 100);
+        echo json_encode([
+            'ok' => true,
+            'logs' => getPermissionAuditLogs($pdo, $lim),
+            'changesThisWeek' => getPermissionChangesThisWeekCount($pdo),
         ]);
         exit;
     }
@@ -10546,12 +11427,29 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         $del = $pdo->prepare("DELETE FROM `roles` WHERE `id` = ?");
         $del->execute([(int)$r['id']]);
+        try {
+            $pdo->prepare("DELETE FROM `role_module_permissions` WHERE `role_key` = ?")->execute([$rKey]);
+        } catch (Throwable $e) {
+        }
+        recordPermissionAuditLog(
+            $pdo,
+            $caller,
+            $rKey,
+            (string) ($r['title'] ?? $rKey),
+            'role_deleted',
+            'roles_clearance',
+            'Deleted',
+            "Deleted custom role '{$r['title']}'"
+        );
 
         $full = buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId);
         echo json_encode([
             'ok' => true,
             'message' => "Role '{$r['title']}' deleted successfully.",
             'roles' => $full['roles'],
+            'rolePermissions' => $full['rolePermissions'],
+            'permissionAuditLogs' => $full['permissionAuditLogs'],
+            'permissionChangesThisWeek' => $full['permissionChangesThisWeek'],
         ]);
         exit;
     }
@@ -18037,6 +18935,12 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
             exit;
         }
+        $lrChk = checkRoleMatrixPermission($pdo, $caller, 'leave_requests', 'view');
+        if (!$lrChk['ok']) {
+            http_response_code(403);
+            echo json_encode($lrChk);
+            exit;
+        }
         echo json_encode($buildLeaveRequestsPayload($pdo, $caller));
         exit;
     }
@@ -18046,6 +18950,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         if ($caller === null) {
             http_response_code(401);
             echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        $editIdPre = (int) ($_POST['request_id'] ?? $jsonBody['request_id'] ?? 0);
+        $lrChk = checkRoleMatrixPermission($pdo, $caller, 'leave_requests', $editIdPre > 0 ? 'edit' : 'create');
+        if (!$lrChk['ok']) {
+            http_response_code(403);
+            echo json_encode($lrChk);
             exit;
         }
         ensureLeaveRequestsSchema($pdo);
@@ -18260,6 +19171,12 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
             exit;
         }
+        $lrChk = checkRoleMatrixPermission($pdo, $caller, 'leave_requests', 'edit');
+        if (!$lrChk['ok']) {
+            http_response_code(403);
+            echo json_encode($lrChk);
+            exit;
+        }
         ensureLeaveRequestsSchema($pdo);
         $flags = $getLeaveRoleFlags($caller);
         $callerId = (int) $caller['id'];
@@ -18412,6 +19329,12 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         if ($caller === null) {
             http_response_code(401);
             echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+            exit;
+        }
+        $lrChk = checkRoleMatrixPermission($pdo, $caller, 'leave_requests', 'delete');
+        if (!$lrChk['ok']) {
+            http_response_code(403);
+            echo json_encode($lrChk);
             exit;
         }
         ensureLeaveRequestsSchema($pdo);

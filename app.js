@@ -160,6 +160,10 @@
     leaveFiltersOpen: false,
     selectedLeaveRequestId: null,
     pendingLeaveRequestCount: 0,
+    recentLeaveActivity: [],
+    notifReadExpireAt: {},
+    knownNotifIds: new Set(),
+    notifFeedInitialized: false,
     editingLeaveTypeId: 0,
     editingLeaveAdjId: 0,
     selectedUserIds: new Set(),
@@ -172,6 +176,21 @@
     viewingUserId: 0,
     profileTargetUserId: null,
     profileReturnScreen: null,
+    portalsParentHub: 'gates-terminals',
+    roleModules: [],
+    rolePermissions: {},
+    permissionAuditLogs: [],
+    permissionChangesThisWeek: 0,
+    rolesDisplayMode: 'cards',
+    rolesFilterStatus: 'all',
+    roleEditorOpen: false,
+    roleEditorDirty: false,
+    roleEditorDraftPerms: {},
+    inspectingRoleId: 0,
+    pmMode: 'module_access',
+    pmSelectedRoleKey: 'admin',
+    pmDraftPerms: null,
+    pmStaffSearch: '',
     deptBadgeDraftPrefixes: [],
     deptBadgePreviewPlan: [],
 
@@ -873,8 +892,13 @@
     if (typeof data.pendingLeaveRequestCount !== 'undefined') {
       state.pendingLeaveRequestCount = Number(data.pendingLeaveRequestCount || 0);
     }
+    if (Array.isArray(data.recentLeaveActivity)) {
+      state.recentLeaveActivity = data.recentLeaveActivity;
+    }
     if (Array.isArray(data.read_notif_ids)) {
-      state.readNotifIds = new Set(data.read_notif_ids.map((id) => String(id)));
+      const mergedReads = new Set(data.read_notif_ids.map((id) => String(id)));
+      Object.keys(state.notifReadExpireAt || {}).forEach((k) => mergedReads.add(String(k)));
+      state.readNotifIds = mergedReads;
     }
     if (Array.isArray(data.roles) && data.roles.length > 0) {
       state.roles = data.roles;
@@ -895,6 +919,19 @@
         { id: 11, role_key: 'security', title: 'Security Officer', clearance_level: 'L1_VENUE_BASIC', clearance_code: 'L1', clearance_title: 'Level 1 - Venue Basic', clearance_color: '#64748b', department: 'Security', description: 'Front of house and gate security perimeter verification.', is_system: 0, is_active: 1, staff_count: 1 },
         { id: 12, role_key: 'driver', title: 'Logistics Driver', clearance_level: 'L1_VENUE_BASIC', clearance_code: 'L1', clearance_title: 'Level 1 - Venue Basic', clearance_color: '#64748b', department: 'Logistics', description: 'Cross-facility crew shuttle, loading bay check-in, and transit logistics.', is_system: 0, is_active: 1, staff_count: 1 },
       ];
+    }
+
+    if (Array.isArray(data.roleModules) && data.roleModules.length > 0) {
+      state.roleModules = data.roleModules;
+    }
+    if (data.rolePermissions && typeof data.rolePermissions === 'object') {
+      state.rolePermissions = data.rolePermissions;
+    }
+    if (Array.isArray(data.permissionAuditLogs)) {
+      state.permissionAuditLogs = data.permissionAuditLogs;
+    }
+    if (typeof data.permissionChangesThisWeek !== 'undefined') {
+      state.permissionChangesThisWeek = Number(data.permissionChangesThisWeek || 0);
     }
 
     if (Array.isArray(data.departments)) {
@@ -1311,6 +1348,10 @@
     state.techLogsRange = 'recent';
     state.profileTargetUserId = null;
     state.profileReturnScreen = null;
+    state.notifReadExpireAt = {};
+    state.knownNotifIds = new Set();
+    state.notifFeedInitialized = false;
+    state.recentLeaveActivity = [];
     state.techLogsDateFrom = '';
     state.techLogsDateTo = '';
     state.techLogsSearch = '';
@@ -1358,7 +1399,7 @@
       } catch (e) {
         // silent polling catch
       }
-    }, 6000);
+    }, 5000);
   }
 
   // =========================================================================
@@ -2098,7 +2139,16 @@
 
   function getParentHubTarget(screenKey) {
     const k = String(screenKey || 'overview');
-    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && (k === 'calltime' || k === 'standalone-portals')) {
+    if (k === 'standalone-portals') {
+      if (isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) {
+        return 'dispatch-flow';
+      }
+      if (isCurrentUserStockManagerOnly() || isCurrentUserStockController()) {
+        return 'terminals';
+      }
+      return state.portalsParentHub === 'events-dispatch' ? 'dispatch-flow' : 'terminals';
+    }
+    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && k === 'calltime') {
       return 'dispatch-flow';
     }
     if (isCurrentUserStockManagerOnly() && k === 'events') {
@@ -2132,7 +2182,7 @@
     const activeCallTime = String(state.activeCheckpoint?.call_time || '08:00').slice(0, 5);
     const visibleVenueCount = getVisibleEventsList().length;
     const whPortalCount = (state.standalonePortals || []).length;
-    const portalCount = isEventScopedHubRole ? visibleVenueCount : (isStockMgrOnly ? whPortalCount : (whPortalCount + visibleVenueCount));
+    const portalCount = whPortalCount + visibleVenueCount;
 
     const buildBtn = (screen, label, opts = {}) => {
       const isAct = active === screen;
@@ -2143,11 +2193,15 @@
           : `hub-subnav-tab js-hub-nav-btn${isAct ? ' is-active' : ''}`;
       const iconHtml = opts.icon ? svgIconHtml(opts.icon) : '';
       const badgeHtml = opts.badge ? `<span class="hub-subnav-badge${opts.badgeTone ? ` is-${opts.badgeTone}` : ''}">${escapeHtml(opts.badge)}</span>` : '';
-      return `<button type="button" class="${cls}" data-hub-screen="${escapeHtml(screen)}" aria-current="${isAct ? 'page' : 'false'}">${iconHtml}<span>${escapeHtml(label)}</span>${badgeHtml}</button>`;
+      const parentHubAttr = opts.parentHub ? ` data-parent-hub="${escapeHtml(opts.parentHub)}"` : '';
+      return `<button type="button" class="${cls}" data-hub-screen="${escapeHtml(screen)}"${parentHubAttr} aria-current="${isAct ? 'page' : 'false'}">${iconHtml}<span>${escapeHtml(label)}</span>${badgeHtml}</button>`;
     };
 
     document.querySelectorAll('.js-hub-subnav-mount').forEach((mount) => {
       let hub = mount.getAttribute('data-hub') || '';
+      if (mount.closest('#screen-standalone-portals')) {
+        hub = state.portalsParentHub === 'events-dispatch' ? 'events-dispatch' : 'gates-terminals';
+      }
       if (isEventScopedHubRole && hub === 'gates-terminals') {
         hub = 'events-dispatch';
       }
@@ -2159,48 +2213,48 @@
       let tabCount = 0;
 
       if (hub === 'events-dispatch') {
-        if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow'); tabCount++; }
-        if (canEvents) { tabsHtml += buildBtn('events', isEventScopedHubRole ? 'My Event Venues' : 'Events & Venues'); tabCount++; }
-        if (canWrapUp) { tabsHtml += buildBtn('wrapup-reports', 'Wrap-Up Reports', { icon: 'clipboard' }); tabCount++; }
-        if (isEventScopedHubRole && canPortals) {
-          tabsHtml += buildBtn('standalone-portals', 'Venue Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
+        if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow', { parentHub: 'events-dispatch' }); tabCount++; }
+        if (canPortals && !isTech) {
+          tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'events-dispatch' });
           tabCount++;
         }
-        if (isEventScopedHubRole && canCalltime) {
-          actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
+        if (canEvents) { tabsHtml += buildBtn('events', isEventScopedHubRole ? 'My Event Venues' : 'Events & Venues', { parentHub: 'events-dispatch' }); tabCount++; }
+        if (canWrapUp) { tabsHtml += buildBtn('wrapup-reports', 'Wrap-Up Reports', { icon: 'clipboard', parentHub: 'events-dispatch' }); tabCount++; }
+        if (canCalltime && !isTech) {
+          actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime, parentHub: 'events-dispatch' });
           tabCount++;
         }
       } else if (hub === 'gates-terminals') {
         if (isStockMgrOnly) {
-          if (canEvents) { tabsHtml += buildBtn('events', 'Facility Gates & Warehouses'); tabCount++; }
-          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gate Portals', { badge: portalCount > 0 ? String(portalCount) : '' }); tabCount++; }
-          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief Approvals', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' }); tabCount++; }
-          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Scanner'); tabCount++; }
-          if (canCalltime) { actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime }); tabCount++; }
+          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
+          if (canEvents) { tabsHtml += buildBtn('events', 'Facility Gates & Warehouses', { parentHub: 'gates-terminals' }); tabCount++; }
+          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief Approvals', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn', parentHub: 'gates-terminals' }); tabCount++; }
+          if (canCalltime) { actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime, parentHub: 'gates-terminals' }); tabCount++; }
         } else if (isStockCtrl) {
-          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Gate Scanner'); tabCount++; }
-          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' }); tabCount++; }
-          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gate Portals'); tabCount++; }
+          if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Gate Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
+          if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn', parentHub: 'gates-terminals' }); tabCount++; }
         } else {
-          if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner'); tabCount++; }
+          if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
           if (canPortals && !isTech) {
-            tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '' });
+            tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' });
             tabCount++;
           }
           if (canRelief && !isTech) {
-            tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn' });
+            tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn', parentHub: 'gates-terminals' });
             tabCount++;
           }
           if (canCalltime && !isTech) {
-            actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime });
+            actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime, parentHub: 'gates-terminals' });
             tabCount++;
           }
           if (canStationLock && !isTech) {
-            actionsHtml += buildBtn('station-lock', 'Site PINs', { isQuick: true, icon: 'lock' });
+            actionsHtml += buildBtn('station-lock', 'Site PINs', { isQuick: true, icon: 'lock', parentHub: 'gates-terminals' });
             tabCount++;
           }
           if (canResetScans && !isTech) {
-            actionsHtml += buildBtn('reset-scans', 'Reset Center', { isQuick: true, icon: 'refresh-cw' });
+            actionsHtml += buildBtn('reset-scans', 'Reset Center', { isQuick: true, icon: 'refresh-cw', parentHub: 'gates-terminals' });
             tabCount++;
           }
         }
@@ -6182,8 +6236,81 @@
     });
   }
 
+  let notifClearCountdownTimer = null;
+  const NOTIF_AUTO_CLEAR_MS = 10000;
+
+  function triggerNotifBellAlert(newItems) {
+    if (!Array.isArray(newItems) || newItems.length === 0) return;
+    const bellBtn = document.getElementById('topbar-notif-btn');
+    if (bellBtn) {
+      bellBtn.classList.remove('is-notif-ringing');
+      void bellBtn.offsetWidth;
+      bellBtn.classList.add('is-notif-ringing');
+      setTimeout(() => bellBtn.classList.remove('is-notif-ringing'), 850);
+    }
+    const latest = newItems[0];
+    if (latest && latest.title) {
+      const extra = newItems.length > 1 ? ` (+${newItems.length - 1} more)` : '';
+      showToast(`Live Alert: ${latest.title}${extra}`);
+    }
+  }
+
+  function ensureNotifClearTimer() {
+    const activeIds = Object.keys(state.notifReadExpireAt || {});
+    if (activeIds.length === 0) {
+      if (notifClearCountdownTimer) {
+        clearInterval(notifClearCountdownTimer);
+        notifClearCountdownTimer = null;
+      }
+      return;
+    }
+    if (notifClearCountdownTimer) return;
+    notifClearCountdownTimer = setInterval(() => {
+      const now = Date.now();
+      let anyRemaining = false;
+      Object.keys(state.notifReadExpireAt || {}).forEach((nid) => {
+        if (Number(state.notifReadExpireAt[nid] || 0) <= now) {
+          delete state.notifReadExpireAt[nid];
+        } else {
+          anyRemaining = true;
+        }
+      });
+      syncDynamicNotifications();
+      const notifDropOpen = document.getElementById('topbar-notif-dropdown');
+      if (notifDropOpen && (notifDropOpen.style.display === 'flex' || notifDropOpen.style.display === 'block')) {
+        renderNotificationsList(true);
+      }
+      const notifBubble = document.getElementById('topbar-notif-bubble');
+      if (notifBubble) {
+        if (state.unreadNotifCount > 0) {
+          notifBubble.style.display = 'block';
+          notifBubble.textContent = String(state.unreadNotifCount);
+        } else {
+          notifBubble.style.display = 'none';
+        }
+      }
+      if (!anyRemaining && notifClearCountdownTimer) {
+        clearInterval(notifClearCountdownTimer);
+        notifClearCountdownTimer = null;
+      }
+    }, 1000);
+  }
+
+  function scheduleNotifAutoClear(notifIds) {
+    const expireAt = Date.now() + NOTIF_AUTO_CLEAR_MS;
+    (Array.isArray(notifIds) ? notifIds : [notifIds]).forEach((rawId) => {
+      const id = String(rawId || '').trim();
+      if (!id) return;
+      state.readNotifIds.add(id);
+      if (!state.notifReadExpireAt[id]) {
+        state.notifReadExpireAt[id] = expireAt;
+      }
+    });
+    ensureNotifClearTimer();
+  }
+
   function syncDynamicNotifications() {
-    const items = [];
+    const rawItems = [];
     const crewList = Array.isArray(state.crew) ? state.crew : [];
     const timeline = Array.isArray(state.activityTimeline) ? state.activityTimeline : [];
     const warehouses = Array.isArray(state.checkpoints?.stock_warehouses) ? state.checkpoints.stock_warehouses : [];
@@ -6191,22 +6318,140 @@
     const canSeeGateScanAlerts = canSeeOverviewAlerts || isCurrentUserStockController();
     const canSeeUsersAlerts = isCurrentUserAdmin() || isScreenPermittedForCurrentUser('users');
 
-    // 1. Users Added / Latest Staff Onboarded
+    // 1. Real-Time Gate Scans (Latest 5 granted Check-In / Check-Out activities)
+    const grantedScans = timeline.filter((t) => String(t.status || '').toLowerCase() !== 'denied');
+    if (canSeeGateScanAlerts && grantedScans.length > 0) {
+      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
+      grantedScans.slice(0, 5).forEach((scan, idx) => {
+        const grantKey = `perm-granted-${scan.id || scan.badge_code || idx}-${scan.time_formatted || scan.time || ''}`;
+        const rawAct = String(scan.action || scan.event_type || 'check_in').toLowerCase();
+        const isOut = rawAct.includes('out');
+        const actLabel = isOut ? 'Check-Out' : 'Check-In';
+        rawItems.push({
+          id: grantKey,
+          type: 'granted',
+          iconSvg: isOut ? 'assets/log-out.svg' : 'assets/metric-circle-check.svg',
+          title: `${actLabel}: ${scan.full_name || 'Verified Staff'}`,
+          desc: `${actLabel.toUpperCase()} · ${scan.clearance_code || 'L2'} verified at ${scan.checkpoint_name || 'Checkpoint'}`,
+          time: scan.time_formatted || scan.time || 'Just now',
+          targetScreen: canOpenOverview ? 'overview' : 'attendees',
+          targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
+          targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
+          targetUserId: Number(scan.user_id || 0),
+          targetBadgeCode: String(scan.badge_code || ''),
+          targetSearch: String(scan.full_name || scan.badge_code || ''),
+          actionHint: canOpenOverview ? 'View Scan in Timeline →' : 'View Activity →',
+        });
+      });
+    }
+
+    // 2. Real-Time Denied Gate Scans (Latest 3 security alerts)
+    const deniedScans = timeline.filter((t) => String(t.status || '').toLowerCase() === 'denied');
+    if (canSeeGateScanAlerts && deniedScans.length > 0) {
+      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
+      deniedScans.slice(0, 3).forEach((deniedScan, idx) => {
+        const denyKey = `perm-denied-${deniedScan.id || deniedScan.badge_code || idx}-${deniedScan.time_formatted || deniedScan.time || ''}`;
+        rawItems.unshift({
+          id: denyKey,
+          type: 'denied',
+          iconSvg: 'assets/status-dot-red-5.svg',
+          title: `Access Denied: ${deniedScan.full_name || deniedScan.badge_code || 'Invalid Badge'}`,
+          desc: `${deniedScan.denial_reason || 'Insufficient clearance'} at ${deniedScan.checkpoint_name || 'Checkpoint'}`,
+          time: deniedScan.time_formatted || deniedScan.time || 'Just now',
+          targetScreen: canOpenOverview ? 'overview' : 'attendees',
+          targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
+          targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
+          targetUserId: Number(deniedScan.user_id || 0),
+          targetBadgeCode: String(deniedScan.badge_code || ''),
+          targetSearch: String(deniedScan.full_name || deniedScan.badge_code || ''),
+          actionHint: canOpenOverview ? 'Inspect Denied Scan →' : 'View Activity →',
+        });
+      });
+    }
+
+    // 3. Real-Time Leave Requests Activity (Submissions, Approvals & Rejections)
+    const recentLeaves = Array.isArray(state.recentLeaveActivity) ? state.recentLeaveActivity : [];
+    if (recentLeaves.length > 0 && isScreenPermittedForCurrentUser('leave-requests')) {
+      const statusLabels = {
+        pending: 'Awaiting Tech Lead',
+        pending_tech_lead: 'Awaiting Step 2 Approval',
+        pending_cto: 'Awaiting CTO Confirmation',
+        pending_hr: 'Awaiting HR Final Approval',
+        approved: 'Approved',
+        rejected: 'Rejected',
+      };
+      recentLeaves.slice(0, 4).forEach((lr) => {
+        const stKey = String(lr.status || 'pending').toLowerCase();
+        const stamp = String(lr.updated_at || lr.created_at || '').slice(0, 19);
+        const lrKey = `leave-act-${lr.id}-${stKey}-${stamp}`;
+        const empName = lr.employee_name || 'Staff Member';
+        const stNice = statusLabels[stKey] || stKey;
+        rawItems.unshift({
+          id: lrKey,
+          type: 'leave',
+          iconSvg: stKey === 'rejected' ? 'assets/status-dot-red-5.svg' : 'assets/calendar-days-15.svg',
+          title: `Leave ${stKey === 'approved' ? 'Approved' : (stKey === 'rejected' ? 'Rejected' : 'Request')}: ${empName}`,
+          desc: `${lr.leave_type || 'Leave'} (${lr.start_date || ''} → ${lr.end_date || ''}) · ${stNice}`,
+          time: formatAuditTimestamp(lr.updated_at || lr.created_at),
+          targetScreen: 'leave-requests',
+          targetLeaveId: Number(lr.id || 0),
+          actionHint: 'Open Leave Request →',
+        });
+      });
+    }
+
+    // 4. Real-Time Shift Relief Requests
+    const pendingRelief = (state.shiftRequests || []).filter((sr) => String(sr.status || '').toLowerCase() === 'pending');
+    if (pendingRelief.length > 0 && isScreenPermittedForCurrentUser('shift-relief')) {
+      pendingRelief.slice(0, 3).forEach((sr) => {
+        const srKey = `shift-relief-pending-${sr.id || sr.created_at || ''}`;
+        rawItems.unshift({
+          id: srKey,
+          type: 'shift_relief',
+          iconSvg: 'assets/shuffle.svg',
+          title: `Shift Relief Pending: ${sr.requester_name || sr.from_user_name || 'Gate Controller'}`,
+          desc: `${sr.checkpoint_name || 'Gate Checkpoint'} · Handover to ${sr.relief_user_name || sr.to_user_name || 'Relief Officer'}`,
+          time: sr.created_at ? formatAuditTimestamp(sr.created_at) : 'Pending',
+          targetScreen: 'shift-relief',
+          actionHint: 'Review Shift Relief →',
+        });
+      });
+    }
+
+    // 5. Real-Time Role & Permission Matrix Changes (Last 24h for Admins)
+    if (isCurrentUserAdmin() && Array.isArray(state.permissionAuditLogs) && state.permissionAuditLogs.length > 0) {
+      const cutoff = Date.now() - (24 * 3600 * 1000);
+      state.permissionAuditLogs.slice(0, 3).forEach((lg) => {
+        const ts = lg.created_at ? new Date(String(lg.created_at).replace(' ', 'T')).getTime() : 0;
+        if (ts && ts < cutoff) return;
+        const audKey = `perm-audit-${lg.id}`;
+        rawItems.push({
+          id: audKey,
+          type: 'perm_audit',
+          iconSvg: 'assets/shield-lock.svg',
+          title: `Role Matrix Update: ${lg.role_title || lg.role_key || 'Role'}`,
+          desc: `${lg.summary || lg.action_name || 'Permissions updated'} · by ${lg.actor_name || 'Admin'}`,
+          time: formatAuditTimestamp(lg.created_at),
+          targetScreen: 'users',
+          targetUsersViewMode: 'matrix',
+          actionHint: 'Open Permission Matrix →',
+        });
+      });
+    }
+
+    // 6. Latest Staff Onboarded
     if (canSeeUsersAlerts && crewList.length > 0) {
       const sortedUsers = [...crewList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
       const latestUser = sortedUsers[0];
       const userIdKey = `user-added-${latestUser.id || latestUser.full_name || '0'}`;
-      const canOpenUsers = isScreenPermittedForCurrentUser('users');
-      items.push({
+      rawItems.push({
         id: userIdKey,
         type: 'users',
         iconSvg: 'assets/metric-users.svg',
         title: `User Added: ${latestUser.full_name || 'Staff Member'}`,
         desc: `${latestUser.role_display || latestUser.role || 'Crew'} · ${latestUser.clearance_code || 'L1'} (${crewList.length} total staff in directory)`,
         time: latestUser.created_at ? String(latestUser.created_at).slice(0, 16) : 'Directory synced',
-        unread: !state.readNotifIds.has(userIdKey),
-        targetScreen: canOpenUsers ? 'users' : 'attendees',
-        targetScrollId: '',
+        targetScreen: 'profile',
         targetUserId: Number(latestUser.id || 0),
         targetBadgeCode: String(latestUser.badge_code || ''),
         targetSearch: String(latestUser.full_name || latestUser.username || ''),
@@ -6214,48 +6459,7 @@
       });
     }
 
-    // 2. Permission Granted (Latest granted gate scans or active clearance tiers)
-    const grantedScans = timeline.filter((t) => String(t.status || '').toLowerCase() !== 'denied');
-    if (canSeeGateScanAlerts && grantedScans.length > 0) {
-      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
-      grantedScans.slice(0, 2).forEach((scan, idx) => {
-        const grantKey = `perm-granted-${scan.id || scan.badge_code || idx}-${scan.time_formatted || scan.time || ''}`;
-        const scanAction = String(scan.action || scan.event_type || 'Check-in').toUpperCase();
-        items.push({
-          id: grantKey,
-          type: 'granted',
-          iconSvg: 'assets/metric-circle-check.svg',
-          title: `Permission Granted: ${scan.full_name || 'Verified Staff'}`,
-          desc: `${scanAction} · ${scan.clearance_code || 'L2'} verified at ${scan.checkpoint_name || 'Checkpoint'}`,
-          time: scan.time_formatted || scan.time || 'Today',
-          unread: !state.readNotifIds.has(grantKey),
-          targetScreen: canOpenOverview ? 'overview' : 'attendees',
-          targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
-          targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
-          targetUserId: Number(scan.user_id || 0),
-          targetBadgeCode: String(scan.badge_code || ''),
-          targetSearch: String(scan.full_name || scan.badge_code || ''),
-          actionHint: canOpenOverview ? 'View Scan in Timeline →' : 'Staff ID Badges →',
-        });
-      });
-    } else if (canSeeOverviewAlerts) {
-      const badgeTotal = Number(state.kpis?.activeBadges ?? crewList.length);
-      const grantKey = `perm-matrix-active-${badgeTotal}`;
-      items.push({
-        id: grantKey,
-        type: 'granted',
-        iconSvg: 'assets/shield-lock.svg',
-        title: `Permissions Active: ${badgeTotal} Issued Badges`,
-        desc: 'Clearance matrix (L1–L4) active across event venues and stock gates',
-        time: 'Live policy',
-        unread: !state.readNotifIds.has(grantKey),
-        targetScreen: 'attendees',
-        targetScrollId: '',
-        actionHint: 'Staff ID Badges →',
-      });
-    }
-
-    // 3. Active Stocks / Warehouses
+    // 7. Active Stocks / Warehouses
     const activeWhs = warehouses.filter((w) => w && w.is_active !== 0);
     if (canSeeOverviewAlerts && activeWhs.length > 0) {
       const summaryParts = activeWhs.map((w) => {
@@ -6265,14 +6469,13 @@
       const stockKey = `active-stocks-${activeWhs.length}-${summaryParts.join('|')}`;
       const canOpenEvents = isScreenPermittedForCurrentUser('events');
       const canOpenPortals = isScreenPermittedForCurrentUser('standalone-portals');
-      items.push({
+      rawItems.push({
         id: stockKey,
         type: 'stock',
         iconSvg: 'assets/warehouse-13.svg',
         title: `Active Stocks & Warehouses (${activeWhs.length})`,
         desc: summaryParts.join(' · '),
         time: 'Active hubs',
-        unread: !state.readNotifIds.has(stockKey),
         targetScreen: canOpenEvents ? 'events' : (canOpenPortals ? 'standalone-portals' : 'overview'),
         targetEventsHubTab: canOpenEvents ? 'warehouses' : '',
         targetScrollId: '',
@@ -6280,86 +6483,60 @@
       });
     }
 
-    // 4. Optional latest Denied Scan alert (using SVG dot icon, never emoji)
-    const deniedScan = timeline.find((t) => String(t.status || '').toLowerCase() === 'denied');
-    if (canSeeGateScanAlerts && deniedScan) {
-      const denyKey = `perm-denied-${deniedScan.id || deniedScan.badge_code || '0'}-${deniedScan.time_formatted || deniedScan.time || ''}`;
-      const canOpenOverview = isScreenPermittedForCurrentUser('overview');
-      items.push({
-        id: denyKey,
-        type: 'denied',
-        iconSvg: 'assets/status-dot-red-5.svg',
-        title: `Access Denied: ${deniedScan.full_name || deniedScan.badge_code || 'Invalid Badge'}`,
-        desc: `${deniedScan.denial_reason || 'Insufficient clearance'} at ${deniedScan.checkpoint_name || 'Checkpoint'}`,
-        time: deniedScan.time_formatted || deniedScan.time || 'Today',
-        unread: !state.readNotifIds.has(denyKey),
-        targetScreen: canOpenOverview ? 'overview' : 'attendees',
-        targetOverviewTab: canOpenOverview ? 'liveActivities' : '',
-        targetScrollId: canOpenOverview ? 'overview-section-activity' : '',
-        targetUserId: Number(deniedScan.user_id || 0),
-        targetBadgeCode: String(deniedScan.badge_code || ''),
-        targetSearch: String(deniedScan.full_name || deniedScan.badge_code || ''),
-        actionHint: canOpenOverview ? 'Inspect Denied Scan →' : 'Staff ID Badges →',
-      });
-    }
-
-    // 5. Random Roll-Call Alert for current logged-in user
+    // 8. Random Roll-Call Alert for current logged-in user
     if (state.myPendingRollCall) {
       const rc = state.myPendingRollCall;
       const rcKey = `rollcall-ping-${rc.session_id}-${rc.entry_id}`;
       const isTechOnlyUser = isCurrentUserTechnician();
       const canOpenAttendees = isScreenPermittedForCurrentUser('attendees');
-      items.unshift({
+      rawItems.unshift({
         id: rcKey,
         type: 'rollcall',
         iconSvg: 'assets/metric-clock-3.svg',
         title: `Random Roll-Call Check Required (${rc.checkpoint_name || 'On-Site'})`,
         desc: 'Verify you are still inside the venue via GPS geo-fence or live Gate QR before deadline.',
         time: `${Math.max(1, Math.ceil(Number(rc.seconds_left || 60) / 60))}m left`,
-        unread: !state.readNotifIds.has(rcKey),
         targetScreen: isTechOnlyUser ? 'terminals' : (canOpenAttendees ? 'attendees' : 'rollcall'),
         targetScrollId: isTechOnlyUser ? 'pane-kiosk-rollcall-alert-card' : (canOpenAttendees ? 'my-rollcall-alert-card' : 'page-rc-my-alert-card'),
         actionHint: isTechOnlyUser ? 'Workspace · Verify →' : (canOpenAttendees ? 'Staff ID Badges · Verify →' : 'Roll-Call →'),
       });
     }
 
-    // 6. Pending Event Dispatch Confirmation for Crew / Techs / Support
+    // 9. Pending Event Dispatch Confirmation for Crew / Techs / Support
     const pendingAssigns = (state.myPendingAssignments || []).filter((a) => String(a.confirmation_status) === 'pending');
     if (pendingAssigns.length > 0) {
       const canOpenTerm = isScreenPermittedForCurrentUser('terminals');
       pendingAssigns.slice(0, 5).forEach((a) => {
         const asgKey = `event-asg-pending-${a.event_id}-${a.id}`;
-        items.unshift({
+        rawItems.unshift({
           id: asgKey,
           type: 'dispatch',
           iconSvg: 'assets/nav-events-inactive.svg',
           title: `Confirm Event Assignment: ${a.event_title || a.event_id}`,
           desc: `Branch: ${a.branch_dept || 'Crew'} · Call-time ${a.call_time || '08:00'} · Click to open & confirm`,
           time: a.event_date || 'Pending',
-          unread: !state.readNotifIds.has(asgKey),
           targetScreen: canOpenTerm ? 'terminals' : 'attendees',
           targetTerminalsTab: canOpenTerm ? 'mypass' : '',
           targetScrollId: canOpenTerm ? 'pane-kiosk-assignments-card' : 'my-assignments-inbox-card',
           targetEventId: String(a.event_id || ''),
           targetTierKey: String(a.branch_dept || '').toLowerCase() === 'support staff' ? 'tier4_support' : 'tier3_technicians',
-          actionHint: canOpenTerm ? 'My Pass & Deployments · Confirm →' : 'Staff ID Badges · Confirm →',
+          actionHint: canOpenTerm ? 'My Pass & Deployments · Confirm →' : 'Confirm Assignment →',
         });
       });
     }
 
-    // 7. Pending Tier 4 Support Staff Requests & Requirements alerts for Supervisors
+    // 10. Pending Tier 4 Support Staff Requests & Requirements alerts for Supervisors
     const pendingSupport = (state.eventSupportRequests || []).filter((r) => String(r.status) === 'pending');
     if (pendingSupport.length > 0 && (isCurrentUserAdmin() || isCurrentUserSecurityManager() || isCurrentUserStockManager() || isCurrentUserEventCommand() || isCurrentUserTechLead())) {
       const firstSup = pendingSupport[0];
       const supKey = `support-req-${firstSup.id}`;
-      items.unshift({
+      rawItems.unshift({
         id: supKey,
         type: 'dispatch',
         iconSvg: 'assets/nav-team-members.svg',
         title: `${pendingSupport.length} Support Staff Request(s) Pending`,
         desc: `${firstSup.event_title}: requested by ${firstSup.requested_by_name} · Click to open Dispatch Flow`,
         time: 'Action needed',
-        unread: !state.readNotifIds.has(supKey),
         targetScreen: 'dispatch-flow',
         targetScrollId: 'dispatch-flow-diagram',
         targetEventId: String(firstSup.event_id || ''),
@@ -6368,7 +6545,7 @@
       });
     }
 
-    // 7b. Unlocked Tier 2 Staffing & Tier 3 Declined Crew alerts for Tech Leads / PMs / Admins
+    // 10b. Unlocked Tier 2 Staffing & Tier 3 Declined Crew alerts for Tech Leads / PMs / Admins
     if (canCurrentUserAssignEvents()) {
       const staffingAlerts = [];
       const declinedAlerts = [];
@@ -6382,7 +6559,7 @@
         const ctxEv = getDispatchContextData(evKey);
         const tsEv = ctxEv.tierStates || {};
         if (staffingAlerts.length < 2 && tsEv.tier2_tech_lead?.unlocked && !tsEv.tier2_tech_lead?.approved) {
-          staffingAlerts.push({ ev, evKey, lockReason: tsEv.tier2_tech_lead.lockReason });
+          staffingAlerts.push({ ev, evKey });
         }
         if (declinedAlerts.length < 2 && (tsEv.metrics?.techDeclinedCount || 0) > 0) {
           declinedAlerts.push({ ev, evKey, count: tsEv.metrics.techDeclinedCount });
@@ -6390,14 +6567,13 @@
       }
       declinedAlerts.forEach(({ ev, evKey, count }) => {
         const decKey = `tier3-declined-${evKey}-${count}`;
-        items.unshift({
+        rawItems.unshift({
           id: decKey,
           type: 'dispatch',
           iconSvg: 'assets/status-dot-red-5.svg',
           title: `Crew Decline Needs Action: ${ev.title || ev.name}`,
           desc: `${count} declined Tier 3 assignment(s) blocking Tier 5 Readiness · Click to open Dispatch Flow`,
           time: ev.start_date || ev.date || 'Action needed',
-          unread: !state.readNotifIds.has(decKey),
           targetScreen: 'dispatch-flow',
           targetScrollId: 'dispatch-flow-diagram',
           targetEventId: evKey,
@@ -6407,14 +6583,13 @@
       });
       staffingAlerts.forEach(({ ev, evKey }) => {
         const stKey = `tl-staffing-${evKey}`;
-        items.unshift({
+        rawItems.unshift({
           id: stKey,
           type: 'dispatch',
           iconSvg: 'assets/send-15.svg',
           title: `Tier 2 Crew Staffing Ready: ${ev.title || ev.name}`,
           desc: 'Tier 1 approved · Allocate department crew to unlock Tier 3 in Dispatch Flow',
           time: ev.start_date || ev.date || 'Tier 2 unlocked',
-          unread: !state.readNotifIds.has(stKey),
           targetScreen: 'dispatch-flow',
           targetScrollId: 'dispatch-flow-diagram',
           targetEventId: evKey,
@@ -6424,7 +6599,7 @@
       });
     }
 
-    // 8. Incoming Tier 1 Dispatch Requests Awaiting Tech Lead Approval
+    // 11. Incoming Tier 1 Dispatch Requests Awaiting Tech Lead Approval
     const pendingTlApprovals = (state.checkpoints?.event_venues || []).filter((ev) =>
       Number(ev?.is_active ?? 1) !== 0 && isEventTechLeadAssigned(ev) && !isEventApprovedByTechLead(ev) && canCurrentUserApproveTechLead(ev)
     );
@@ -6433,14 +6608,13 @@
         const evKey = String(ev.raw_id || ev.id || '');
         const tlKey = `tl-approve-${evKey}`;
         const orig = getEventRequestOriginatorInfo(ev);
-        items.unshift({
+        rawItems.unshift({
           id: tlKey,
           type: 'dispatch',
           iconSvg: 'assets/send-15.svg',
           title: `Dispatch Approval Needed: ${ev.title || ev.name}`,
           desc: `From ${orig.name} (${orig.roleLabel}) · Click to review & approve in Dispatch Flow`,
           time: ev.start_date || ev.date || 'Awaiting approval',
-          unread: !state.readNotifIds.has(tlKey),
           targetScreen: 'dispatch-flow',
           targetScrollId: 'dispatch-flow-diagram',
           targetEventId: evKey,
@@ -6450,7 +6624,7 @@
       });
     }
 
-    // 8b. Parallel Tier 4 Support Requests Awaiting Security Manager Approval or Support Staff Selection
+    // 11b. Parallel Tier 4 Support Requests Awaiting Security Manager Approval or Support Staff Selection
     const activeSupportEvents = (state.checkpoints?.event_venues || []).filter((ev) =>
       Number(ev?.is_active ?? 1) !== 0 && isEventVisibleToCurrentUser(ev)
     );
@@ -6462,14 +6636,13 @@
       const smKey = `sm-approve-${evKey}`;
       const orig = getEventRequestOriginatorInfo(ev);
       const supNeed = Number(ev.requirements?.branches?.['Support Staff'] || 0);
-      items.unshift({
+      rawItems.unshift({
         id: smKey,
         type: 'dispatch',
         iconSvg: 'assets/send-15.svg',
         title: `Support Dispatch Approval Needed: ${ev.title || ev.name}`,
         desc: `From ${orig.name} (${orig.roleLabel})${supNeed > 0 ? ` · ${supNeed} Support Staff requested` : ''} · Approve & confirm Support Staff`,
         time: ev.start_date || ev.date || 'Awaiting Security Manager',
-        unread: !state.readNotifIds.has(smKey),
         targetScreen: 'dispatch-flow',
         targetScrollId: 'dispatch-flow-diagram',
         targetEventId: evKey,
@@ -6490,14 +6663,13 @@
         if (tsEv.metrics?.hasAnySupportScope && !tsEv.tier4_support?.approved) {
           smStaffCount++;
           const stKey = `sm-staffing-${evKey}`;
-          items.unshift({
+          rawItems.unshift({
             id: stKey,
             type: 'dispatch',
             iconSvg: 'assets/nav-team-members.svg',
             title: `Tier 4 Support Staffing Ready: ${ev.title || ev.name}`,
             desc: `Approved · Select & confirm Support Staff (${tsEv.metrics?.supportConfirmedCount || 0}/${tsEv.metrics?.supportReqNeed || 'needed'}) in Dispatch Flow`,
             time: ev.start_date || ev.date || 'Tier 4 active',
-            unread: !state.readNotifIds.has(stKey),
             targetScreen: 'dispatch-flow',
             targetScrollId: 'dispatch-flow-diagram',
             targetEventId: evKey,
@@ -6508,7 +6680,7 @@
       }
     }
 
-    // 9. Disabled Events Audit Alert for Administrators (and visible owners)
+    // 12. Disabled Events Audit Alert for Administrators
     const disabledEvents = (state.checkpoints?.event_venues || []).filter((ev) => Number(ev?.is_active ?? 1) === 0);
     if (disabledEvents.length > 0 && isCurrentUserAdmin()) {
       disabledEvents.slice(0, 3).forEach((ev) => {
@@ -6518,14 +6690,13 @@
           ? `${ev.disabled_by_name}${ev.disabled_by_role_display ? ` (${ev.disabled_by_role_display})` : ''}`
           : 'Staff Member';
         const reasonTxt = ev.disabled_reason || 'No reason provided.';
-        items.unshift({
+        rawItems.unshift({
           id: disKey,
           type: 'dispatch',
           iconSvg: 'assets/status-dot-red-5.svg',
           title: `Event Disabled: ${ev.title || ev.name}`,
           desc: `Disabled by ${byWho} · Reason: ${reasonTxt}`,
           time: ev.disabled_at ? String(ev.disabled_at).slice(0, 16) : 'Disabled',
-          unread: !state.readNotifIds.has(disKey),
           targetScreen: 'dispatch-flow',
           targetScrollId: 'dispatch-flow-diagram',
           targetEventId: evKey,
@@ -6535,8 +6706,57 @@
       });
     }
 
-    state.notifications = items;
-    state.unreadNotifCount = items.filter((n) => n.unread).length;
+    // Deduplicate & apply 10-second auto-clear visibility filter:
+    // - Unread notifications stay visible
+    // - Read notifications stay visible ONLY during their 10s clearing countdown, then disappear completely!
+    const now = Date.now();
+    const seen = new Set();
+    const visibleItems = [];
+    const newlyArrived = [];
+
+    rawItems.forEach((item) => {
+      const id = String(item.id || '');
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+
+      const isRead = state.readNotifIds.has(id);
+      const expireAt = Number(state.notifReadExpireAt[id] || 0);
+      if (isRead) {
+        if (expireAt > now) {
+          const secsLeft = Math.max(1, Math.ceil((expireAt - now) / 1000));
+          visibleItems.push(Object.assign({}, item, {
+            unread: false,
+            isClearing: true,
+            clearingSecs: secsLeft,
+          }));
+        }
+        // Else: already read & past 10s -> hidden cleanly!
+        return;
+      }
+
+      const enriched = Object.assign({}, item, {
+        unread: true,
+        isClearing: false,
+        clearingSecs: 0,
+      });
+      visibleItems.push(enriched);
+
+      if (state.notifFeedInitialized && !state.knownNotifIds.has(id)) {
+        newlyArrived.push(enriched);
+      }
+      state.knownNotifIds.add(id);
+    });
+
+    if (!state.notifFeedInitialized && state.currentUser) {
+      state.notifFeedInitialized = true;
+    }
+
+    state.notifications = visibleItems;
+    state.unreadNotifCount = visibleItems.filter((n) => n.unread).length;
+
+    if (newlyArrived.length > 0) {
+      triggerNotifBellAlert(newlyArrived);
+    }
   }
 
   function focusElementTemporarily(targetId) {
@@ -6579,7 +6799,7 @@
     const clickedNotif = Object.assign({}, notif);
     const notifId = String(clickedNotif.id || '');
     if (notifId) {
-      state.readNotifIds.add(notifId);
+      scheduleNotifAutoClear([notifId]);
       notif.unread = false;
       syncDynamicNotifications();
       renderTopbarAndKpis();
@@ -6592,9 +6812,32 @@
 
     closeAllTopbarDropdowns();
 
+    // Direct jump to Staff Profile page when notification is about a newly added user
+    if (clickedNotif.targetScreen === 'profile' && clickedNotif.targetUserId) {
+      openUserProfilePage(Number(clickedNotif.targetUserId));
+      return;
+    }
+
+    // Direct jump to Leave Request details when notification is a leave activity
+    if (clickedNotif.targetScreen === 'leave-requests' && isScreenPermittedForCurrentUser('leave-requests')) {
+      if (clickedNotif.targetLeaveId) {
+        state.selectedLeaveRequestId = Number(clickedNotif.targetLeaveId);
+      }
+      switchScreen('leave-requests');
+      return;
+    }
+
+    // Direct jump to Permission Matrix when notification is a role/matrix audit change
+    if (clickedNotif.targetScreen === 'users' && clickedNotif.targetUsersViewMode) {
+      state.usersViewMode = clickedNotif.targetUsersViewMode;
+      switchScreen('users');
+      switchUsersView(clickedNotif.targetUsersViewMode);
+      return;
+    }
+
     let destScreen = String(clickedNotif.targetScreen || 'attendees');
     if (!isScreenPermittedForCurrentUser(destScreen)) {
-      destScreen = isScreenPermittedForCurrentUser('dispatch-flow') ? 'dispatch-flow' : 'attendees';
+      destScreen = isScreenPermittedForCurrentUser('dispatch-flow') ? 'dispatch-flow' : 'profile';
     }
 
     if (destScreen === 'dispatch-flow') {
@@ -6667,29 +6910,61 @@
     focusElementTemporarily(clickedNotif.targetScrollId || '');
   }
 
-  function renderNotificationsList() {
-    syncDynamicNotifications();
+  function renderNotificationsList(skipSync = false) {
+    if (!skipSync) {
+      syncDynamicNotifications();
+    }
     const list = document.getElementById('topbar-notif-list');
+    const markAllBtn = document.getElementById('topbar-notif-mark-read');
+    if (markAllBtn) {
+      const hasUnread = state.unreadNotifCount > 0;
+      markAllBtn.disabled = !hasUnread;
+      markAllBtn.style.opacity = hasUnread ? '1' : '0.45';
+      markAllBtn.style.pointerEvents = hasUnread ? 'auto' : 'none';
+    }
     if (!list) return;
     if (!state.notifications || state.notifications.length === 0) {
-      list.innerHTML = `<div style="padding: 16px; text-align: center; font-size: 11px; color: var(--text-muted);">No recent alerts.</div>`;
+      list.innerHTML = `
+        <div class="notif-empty-state">
+          <div class="notif-empty-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div class="notif-empty-title">No new notifications</div>
+          <div class="notif-empty-sub">All caught up · Live activity alerts will appear here in real time.</div>
+        </div>
+      `;
       return;
     }
-    list.innerHTML = state.notifications.map((n, idx) => `
-      <button type="button" class="notif-item is-clickable ${n.unread ? 'unread' : ''}" data-notif-idx="${idx}" data-notif-id="${escapeHtml(n.id)}">
-        <span class="notif-item-icon">
-          <img src="${escapeHtml(n.iconSvg || 'assets/metric-users.svg')}" alt="" class="svg-icon notif-svg-icon" />
-        </span>
-        <div class="notif-item-content">
-          <div class="notif-item-title">${escapeHtml(n.title)}</div>
-          <div class="notif-item-desc">${escapeHtml(n.desc)}</div>
-          <div class="notif-item-meta">
-            <span class="notif-item-time">${escapeHtml(n.time)}</span>
-            <span class="notif-item-action-hint">${escapeHtml(n.actionHint || 'Open →')}</span>
+    list.innerHTML = state.notifications.map((n, idx) => {
+      const isClearing = Boolean(n.isClearing);
+      const isFading = isClearing && Number(n.clearingSecs || 0) <= 1;
+      const cls = [
+        'notif-item',
+        'is-clickable',
+        n.unread ? 'unread' : '',
+        isClearing ? 'is-clearing' : '',
+        isFading ? 'is-fading-out' : '',
+      ].filter(Boolean).join(' ');
+      const rightMetaHtml = isClearing
+        ? `<span class="notif-clear-pill">Read · Clearing in ${Number(n.clearingSecs || 1)}s</span>`
+        : `<span class="notif-item-action-hint">${escapeHtml(n.actionHint || 'Open →')}</span>`;
+      return `
+        <button type="button" class="${cls}" data-notif-idx="${idx}" data-notif-id="${escapeHtml(n.id)}">
+          <span class="notif-item-icon">
+            <img src="${escapeHtml(n.iconSvg || 'assets/metric-users.svg')}" alt="" class="svg-icon notif-svg-icon" />
+          </span>
+          <div class="notif-item-content">
+            <div class="notif-item-title">${escapeHtml(n.title)}</div>
+            <div class="notif-item-desc">${escapeHtml(n.desc)}</div>
+            <div class="notif-item-meta">
+              <span class="notif-item-time">${escapeHtml(n.time)}</span>
+              ${rightMetaHtml}
+            </div>
           </div>
-        </div>
-      </button>
-    `).join('');
+          ${n.unread ? '<span class="notif-unread-dot" aria-hidden="true"></span>' : ''}
+        </button>
+      `;
+    }).join('');
   }
 
   function isCurrentUserAdmin() {
@@ -6844,20 +7119,67 @@
     return role === 'technician' || (!isCurrentUserAdmin() && !isCurrentUserExecutiveViewer() && !isCurrentUserHr() && !isCurrentUserEventCommand() && !isCurrentUserTechLead() && !isCurrentUserSecurityManager() && !isCurrentUserStockManager() && !isCurrentUserStockController());
   }
 
+  function hasRoleModulePermission(moduleKey, action = 'view') {
+    if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const rk = String(state.currentUser.role || '').trim().toLowerCase();
+    const roleMap = state.rolePermissions && state.rolePermissions[rk];
+    if (roleMap && roleMap[moduleKey] && typeof roleMap[moduleKey][action] !== 'undefined') {
+      return Number(roleMap[moduleKey][action]) === 1 || roleMap[moduleKey][action] === true;
+    }
+    return null; // Unknown / not yet hydrated — fall back to built-in role checks
+  }
+
   function isScreenPermittedForCurrentUser(screenKey) {
     if (isCurrentUserAdmin()) return true;
     const normalizedKey = (screenKey === 'stock-manager' || screenKey === 'venue-security') ? 'events' : screenKey;
+    if (normalizedKey === 'profile') {
+      return true; // Personal Profile & Digital ID Badge is always accessible to every signed-in user
+    }
+    if (normalizedKey === 'station-lock' || normalizedKey === 'reset-scans') {
+      return false; // Hard-locked Admin-only security controls
+    }
+
+    // Active Role Permission Matrix Enforcement (dynamically governs UI screens for all non-admin & custom roles)
+    const screenModuleReq = {
+      overview: ['dashboard', 'view'],
+      'dispatch-flow': ['events_dispatch', 'view'],
+      'create-event': ['events_dispatch', 'create'],
+      terminals: ['gates_terminals', 'view'],
+      'shift-relief': ['gates_terminals', 'view'],
+      users: ['crew_badges', 'view'],
+      attendees: ['crew_badges', 'view'],
+      'leave-requests': ['leave_requests', 'view'],
+      rollcall: ['rollcall_calltime', 'view'],
+      calltime: ['rollcall_calltime', 'view'],
+      'wrapup-reports': ['wrapup_reports', 'view'],
+      events: ['portals_venues', 'view'],
+      'standalone-portals': ['portals_venues', 'view'],
+      analytics: ['roles_clearance', 'view'],
+      'access-matrix': ['roles_clearance', 'view'],
+      settings: ['system_settings', 'view'],
+    };
+    const req = screenModuleReq[normalizedKey];
+    if (req) {
+      const matAllowed = hasRoleModulePermission(req[0], req[1]);
+      if (matAllowed !== null) {
+        // Technicians always retain their self-service My Workspace if gates_terminals.view is checked
+        if (normalizedKey === 'users' && !matAllowed && hasRoleModulePermission('roles_clearance', 'view') === true) {
+          return true;
+        }
+        return matAllowed;
+      }
+    }
+
     if (isCurrentUserExecutiveViewer() || isCurrentUserHr()) {
       return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests', 'profile'].includes(normalizedKey);
     }
-    if (normalizedKey === 'leave-requests' || normalizedKey === 'profile') {
+    if (normalizedKey === 'leave-requests') {
       return true;
     }
     if (normalizedKey === 'analytics' || normalizedKey === 'access-matrix') {
       return false;
     }
-    // Technician / Field Crew home workspace (#screen-terminals: Pending Assignments + Personal Attendance Logs)
-    // is always permitted even if the Gate Scanner nav item was restricted in Navigation Menu CRUD.
     if (normalizedKey === 'terminals' && isCurrentUserTechnician()) {
       return true;
     }
@@ -6965,15 +7287,23 @@
 
   function canCurrentUserManageWarehouses() {
     if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const c = hasRoleModulePermission('portals_venues', 'create');
+    const e = hasRoleModulePermission('portals_venues', 'edit');
+    if (c !== null || e !== null) return Boolean(c || e);
     const rawRole = (state.currentUser.role || '').toLowerCase();
-    return isCurrentUserAdmin() || rawRole === 'manager' || isCurrentUserStockManager();
+    return rawRole === 'manager' || isCurrentUserStockManager();
   }
 
   function canCurrentUserAddUser() {
     if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const c = hasRoleModulePermission('crew_badges', 'create');
+    const e = hasRoleModulePermission('crew_badges', 'edit');
+    if (c !== null || e !== null) return Boolean(c || e);
     const rawRole = (state.currentUser.role || '').toLowerCase();
     const isManager = rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
-    return isCurrentUserAdmin() || isManager || isCurrentUserTechLead() || isCurrentUserSecurityManager() || isCurrentUserStockManager();
+    return isManager || isCurrentUserTechLead() || isCurrentUserSecurityManager() || isCurrentUserStockManager();
   }
 
   function canCurrentUserViewDispatchWorkbench() {
@@ -6982,19 +7312,29 @@
 
   function canCurrentUserCreateEvents() {
     if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const m = hasRoleModulePermission('events_dispatch', 'create');
+    if (m !== null) return m;
     const rawRole = (state.currentUser.role || '').toLowerCase();
-    return isCurrentUserAdmin() || rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
+    return rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
   }
 
   function canCurrentUserAssignEvents() {
     if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const m = hasRoleModulePermission('events_dispatch', 'edit');
+    if (m !== null) return m;
     const rawRole = (state.currentUser.role || '').toLowerCase();
     const isManager = rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
-    return isCurrentUserAdmin() || isManager || isCurrentUserTechLead();
+    return isManager || isCurrentUserTechLead();
   }
 
   function canCurrentUserDeleteEvents() {
-    return isCurrentUserAdmin();
+    if (!state.currentUser) return false;
+    if (isCurrentUserAdmin()) return true;
+    const m = hasRoleModulePermission('events_dispatch', 'delete');
+    if (m !== null) return m;
+    return false;
   }
 
   function canCurrentUserDisableEvents() {
@@ -7003,9 +7343,12 @@
 
   function canCurrentUserSetCallTime() {
     if (!state.currentUser) return true; // Permit in kiosk/demo testing
+    if (isCurrentUserAdmin()) return true;
+    const m = hasRoleModulePermission('rollcall_calltime', 'edit');
+    if (m !== null) return m;
     const rawRole = (state.currentUser.role || '').toLowerCase();
     const isManager = rawRole === 'manager' || rawRole === 'project_manager' || rawRole === 'event_coordinator';
-    return isCurrentUserAdmin() || isManager || isCurrentUserTechLead() || isCurrentUserStockManager();
+    return isManager || isCurrentUserTechLead() || isCurrentUserStockManager();
   }
 
   function renderUsersDelegationBanner() {
@@ -7178,14 +7521,15 @@
     }
 
     // 3. Subtabs on Users & Roles Screen
+    const canViewRolesMatrix = isAdmin || hasRoleModulePermission('roles_clearance', 'view') === true;
     const tabRoles = document.getElementById('view-tab-roles');
     const tabMatrix = document.getElementById('view-tab-matrix');
     const tabDepts = document.getElementById('view-tab-departments');
     const tabNav = document.getElementById('view-tab-navigation');
     const tabOw = document.getElementById('view-tab-overview-widgets');
-    if (tabRoles) tabRoles.style.display = isAdmin ? 'inline-flex' : 'none';
-    if (tabMatrix) tabMatrix.style.display = isAdmin ? 'inline-flex' : 'none';
-    if (tabDepts) tabDepts.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (tabRoles) tabRoles.style.display = canViewRolesMatrix ? 'inline-flex' : 'none';
+    if (tabMatrix) tabMatrix.style.display = canViewRolesMatrix ? 'inline-flex' : 'none';
+    if (tabDepts) tabDepts.style.display = canViewRolesMatrix ? 'inline-flex' : 'none';
     if (tabNav) tabNav.style.display = isAdmin ? 'inline-flex' : 'none';
     if (tabOw) tabOw.style.display = isAdmin ? 'inline-flex' : 'none';
 
@@ -11756,9 +12100,13 @@
 
   function switchUsersView(mode) {
     const isAdmin = isCurrentUserAdmin();
-    const safeMode = (!isAdmin && ['roles', 'matrix', 'departments', 'navigation', 'overview-widgets'].includes(mode))
-      ? 'personnel'
-      : mode;
+    const canViewRolesMatrix = isAdmin || hasRoleModulePermission('roles_clearance', 'view') === true;
+    let safeMode = mode;
+    if (!isAdmin && ['navigation', 'overview-widgets'].includes(mode)) {
+      safeMode = 'personnel';
+    } else if (!canViewRolesMatrix && ['roles', 'matrix', 'departments'].includes(mode)) {
+      safeMode = 'personnel';
+    }
     state.usersViewMode = safeMode;
     mode = safeMode;
 
@@ -11822,8 +12170,8 @@
     if (moreToolsWrapMode) {
       moreToolsWrapMode.style.display = (mode === 'personnel' && (canManageUsers || isCurrentUserAdmin())) ? 'inline-flex' : 'none';
     }
-    if (addRoleBtn) addRoleBtn.style.display = mode === 'roles' ? 'inline-flex' : 'none';
-    if (addTierTopBtn) addTierTopBtn.style.display = mode === 'matrix' ? 'inline-flex' : 'none';
+    if (addRoleBtn) addRoleBtn.style.display = 'none'; // Role Builder has its own header "+ Create Role" CTA
+    if (addTierTopBtn) addTierTopBtn.style.display = 'none'; // Permission Matrix has its own header "+ Add Clearance Tier" CTA
     if (addDeptTopBtn) addDeptTopBtn.style.display = mode === 'departments' ? 'inline-flex' : 'none';
     if (addNavTopBtn) addNavTopBtn.style.display = mode === 'navigation' ? 'inline-flex' : 'none';
     if (exportBtn) exportBtn.style.display = mode === 'personnel' ? 'inline-flex' : 'none';
@@ -11831,6 +12179,7 @@
     if (mode === 'matrix') {
       renderUsersMatrixScreen();
     } else if (mode === 'roles') {
+      closeRoleBuilderEditor(false);
       renderRolesScreen();
     } else if (mode === 'departments') {
       renderDepartmentsScreen();
@@ -11847,12 +12196,22 @@
     // 1. 4-Tier Matrix Overview Cards
     renderClearanceMatrixCards();
 
-    // 2. 4-Tier Access Matrix Crew Assignment Rows
+    // 2. Staff Clearance Assignments Rows (with optional search filter)
     const matrixRowsEl = document.getElementById('matrix-config-rows');
     if (matrixRowsEl) {
-      matrixRowsEl.innerHTML = state.crew
-        .map(
-          (c) => `
+      const q = (state.pmStaffSearch || '').trim().toLowerCase();
+      const filteredCrew = (state.crew || []).filter((c) => {
+        if (!q) return true;
+        return String(c.full_name || '').toLowerCase().includes(q)
+          || String(c.badge_code || '').toLowerCase().includes(q)
+          || String(c.department || '').toLowerCase().includes(q)
+          || String(c.role_display || '').toLowerCase().includes(q);
+      });
+      matrixRowsEl.innerHTML = filteredCrew.length === 0
+        ? '<div style="padding: 22px; text-align: center; color: var(--text-muted); font-size: 12.5px;">No staff members match your search.</div>'
+        : filteredCrew
+            .map(
+              (c) => `
           <div class="tier-table-row" style="height: 60px;">
             <div style="width: 220px; display: flex; align-items: center; gap: 10px;">
               <div class="avatar-circle avatar-jl">${escapeHtml(c.initials)}</div>
@@ -11889,9 +12248,12 @@
             </div>
           </div>
         `
-        )
-        .join('');
+            )
+            .join('');
     }
+
+    // 3. Render Unified Permission Matrix (KPIs, Role x Module Table, Roles Overview, Recent Changes)
+    renderPermissionMatrixScreen();
   }
 
   function renderMyRollCallAlertBanner() {
@@ -14260,72 +14622,150 @@
   // ROLES MANAGEMENT CRUD LOGIC
   // =========================================================================
 
+  // =========================================================================
+  // ROLE BUILDER (4 CARDS/PAGE + QUICK INSPECT + INLINE CREATE/EDIT)
+  // AND PERMISSION & CLEARANCE MATRIX (v110)
+  // =========================================================================
+
+  function getCanonicalRoleModulesClient() {
+    if (Array.isArray(state.roleModules) && state.roleModules.length > 0) {
+      return state.roleModules;
+    }
+    return [
+      { key: 'dashboard', label: 'Dashboard', description: 'Gate Operations Dashboard, Live Activity Timeline, Traffic & Analytics', actions: ['view', 'edit'] },
+      { key: 'events_dispatch', label: 'Events & Dispatch', description: 'Event creation, 4-Tier Dispatch Flow, timers & crew scheduling', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'gates_terminals', label: 'Gates & Terminals', description: 'Gate scanner terminals (#pane-kiosk), check-in/out & Shift Relief', actions: ['view', 'create', 'edit'] },
+      { key: 'crew_badges', label: 'Crew & Badges', description: 'Personnel directory, staff provisioning, RFID badges & bulk tools', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'leave_requests', label: 'Leave Requests', description: 'Leave applications, 4-step approvals, timers & employee balances', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'rollcall_calltime', label: 'Roll-Call & Call Time', description: 'Premise roll-calls, random checks & checkpoint call-time scheduling', actions: ['view', 'create', 'edit'] },
+      { key: 'wrapup_reports', label: 'Wrap-Up Reports', description: 'Event wrap-up timesheets, attendance exports & workforce analytics', actions: ['view', 'edit'] },
+      { key: 'portals_venues', label: 'Portals & Venues', description: 'Warehouses, event venues, standalone gate terminals & Gate PINs', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'roles_clearance', label: 'Roles & Clearance', description: 'Role Builder, Permission Matrix, Clearance Tiers (L1–L8) & Departments', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'system_settings', label: 'System Settings', description: 'Branding, Hero Banner layout, Navigation, Widgets & System Controls', actions: ['view', 'edit'] },
+    ];
+  }
+
+  function isLockedAdminRoleKey(roleKey) {
+    const rk = String(roleKey || '').trim().toLowerCase();
+    return rk === 'admin' || rk === 'administrator';
+  }
+
+  function getRolePermissionMap(roleKey) {
+    const rk = String(roleKey || '').trim().toLowerCase();
+    const mods = getCanonicalRoleModulesClient();
+    const src = (state.rolePermissions && state.rolePermissions[rk]) || {};
+    const locked = isLockedAdminRoleKey(rk);
+    const out = {};
+    mods.forEach((m) => {
+      const allowed = Array.isArray(m.actions) ? m.actions : ['view', 'create', 'edit', 'delete'];
+      const cur = src[m.key] || {};
+      out[m.key] = {
+        view: allowed.includes('view') ? (locked ? 1 : (Number(cur.view || 0) ? 1 : 0)) : 0,
+        create: allowed.includes('create') ? (locked ? 1 : (Number(cur.create || 0) ? 1 : 0)) : 0,
+        edit: allowed.includes('edit') ? (locked ? 1 : (Number(cur.edit || 0) ? 1 : 0)) : 0,
+        delete: allowed.includes('delete') ? (locked ? 1 : (Number(cur.delete || 0) ? 1 : 0)) : 0,
+      };
+    });
+    return out;
+  }
+
+  function summarizeRolePermissions(roleKey) {
+    const mods = getCanonicalRoleModulesClient();
+    const map = getRolePermissionMap(roleKey);
+    let total = 0;
+    const labels = [];
+    mods.forEach((m) => {
+      const p = map[m.key] || {};
+      const allowed = Array.isArray(m.actions) ? m.actions : [];
+      let modHasAny = false;
+      allowed.forEach((a) => {
+        if (Number(p[a] || 0) === 1) {
+          total++;
+          modHasAny = true;
+        }
+      });
+      if (modHasAny) {
+        if (p.delete) labels.push(`Manage ${m.label}`);
+        else if (p.edit) labels.push(`Edit ${m.label}`);
+        else if (p.create) labels.push(`Create ${m.label}`);
+        else if (p.view) labels.push(`View ${m.label}`);
+      }
+    });
+    return {
+      count: total,
+      chips: labels,
+      summary: labels.length > 0 ? labels.slice(0, 3).join(', ') : 'Basic Self-Service Access',
+    };
+  }
+
+  function formatRelativeEditedTime(tsStr) {
+    if (!tsStr) return 'Configured';
+    const d = new Date(String(tsStr).replace(' ', 'T'));
+    if (Number.isNaN(d.getTime())) return 'Configured';
+    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (diffSec < 60) return 'Edited just now';
+    if (diffSec < 3600) return `Edited ${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `Edited ${Math.floor(diffSec / 3600)}h ago`;
+    const days = Math.floor(diffSec / 86400);
+    if (days < 7) return `Edited ${days}d ago`;
+    if (days < 30) return `Edited ${Math.floor(days / 7)}w ago`;
+    return `Edited ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  }
+
+  function formatAuditTimestamp(tsStr) {
+    if (!tsStr) return 'Recently';
+    const d = new Date(String(tsStr).replace(' ', 'T'));
+    if (Number.isNaN(d.getTime())) return String(tsStr);
+    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (diffSec < 60) return 'Just now';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) {
+      return `Today, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    }
+    const days = Math.floor(diffSec / 86400);
+    if (days === 1) {
+      return `Yesterday, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    }
+    if (days < 7) return `${days} days ago`;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function getRoleToneClass(role) {
+    const code = String(role?.clearance_code || '').toUpperCase();
+    if (code === 'L4') return 'tone-emerald';
+    if (code === 'L3') return 'tone-purple';
+    if (code === 'L2') return 'tone-blue';
+    if (code === 'L1') return 'tone-slate';
+    const rk = String(role?.role_key || '');
+    return rk.length % 2 === 0 ? 'tone-amber' : 'tone-rose';
+  }
+
   function renderRolesScreen() {
-    const rolesGrid = document.getElementById('roles-tier-cards-grid');
+    const cardsGrid = document.getElementById('roles-cards-grid');
+    const tableCard = document.getElementById('roles-table-card');
     const rowsEl = document.getElementById('roles-table-rows');
+    const subEl = document.getElementById('rb-roles-subtitle');
 
     const roles = Array.isArray(state.roles) ? state.roles : [];
     const crew = Array.isArray(state.crew) ? state.crew : [];
     const matrix = Array.isArray(state.clearanceMatrix) ? state.clearanceMatrix : [];
 
-    // Recalculate staff counts dynamically from current crew list
+    // Recalculate live staff counts and assigned members per role
+    const membersByRole = {};
+    crew.forEach((c) => {
+      const rk = String(c.role || '').trim().toLowerCase();
+      if (!membersByRole[rk]) membersByRole[rk] = [];
+      membersByRole[rk].push(c);
+    });
     roles.forEach((r) => {
-      const rKey = (r.role_key || '').toLowerCase();
-      r.staff_count = crew.filter((c) => (c.role || '').toLowerCase() === rKey).length;
+      const rKey = String(r.role_key || '').trim().toLowerCase();
+      const matchedMembers = membersByRole[rKey] || [];
+      r.staff_count = matchedMembers.length;
+      r._members = matchedMembers;
     });
 
-    // 1. Render dynamic 4-Tier Roles Distribution Grid (2 rows, 4 items per row)
-    if (rolesGrid) {
-      if (matrix.length === 0) {
-        rolesGrid.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-secondary); width: 100%;">No clearance tiers configured.</div>';
-      } else {
-        rolesGrid.innerHTML = matrix
-          .map((m) => {
-            const mCode = (m.code || '').toUpperCase();
-            const matchedRoles = roles.filter((r) => {
-              const rCode = (r.clearance_code || '').toUpperCase();
-              return rCode === mCode || (mCode === 'L1' && rCode === 'L1') || (mCode === 'L2' && rCode === 'L2') || (mCode === 'L3' && rCode === 'L3') || (mCode === 'L4' && rCode === 'L4');
-            });
-            const roleCount = matchedRoles.length;
-            const titleClean = (m.title || '').replace(/^Level\s*\d+\s*[—–-]\s*/i, '').trim() || m.short || m.code;
-
-            let badgeClass = 'status-badge';
-            let badgeStyle = 'font-size: 10px; font-weight: 600;';
-            if (m.code === 'L1') {
-              badgeStyle += ' background: #e2e8f0; color: #334155;';
-            } else if (m.code === 'L2') {
-              badgeClass += ' status-badge-blue-sm';
-            } else if (m.code === 'L3') {
-              badgeClass += ' status-badge-purple-sm';
-            } else if (m.code === 'L4') {
-              badgeClass += ' status-badge-green-sm';
-            } else {
-              const hex = (m.color || '#7c3aed').replace('#', '');
-              const r = parseInt(hex.substring(0, 2), 16) || 124;
-              const g = parseInt(hex.substring(2, 4), 16) || 58;
-              const b = parseInt(hex.substring(4, 6), 16) || 237;
-              badgeStyle += ` background: rgba(${r}, ${g}, ${b}, 0.12); color: ${m.color || '#7c3aed'};`;
-            }
-
-            return `
-              <div class="metric-card" style="border-top: 3px solid ${escapeHtml(m.color || '#2563eb')}; position: relative;">
-                <div class="metric-heading" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 6px;">
-                  <span class="metric-label-reg" style="font-weight: 600; color: var(--text-primary); font-size: 11px; white-space: normal; line-height: 1.3;">
-                    Tier ${escapeHtml(m.code)} — ${escapeHtml(titleClean)}
-                  </span>
-                  <span class="${badgeClass}" style="${badgeStyle}">${escapeHtml(m.code)} Matrix</span>
-                </div>
-                <span class="metric-value-30" style="margin-top: 8px; font-size: 26px; font-weight: 700; color: var(--text-primary); line-height: 1.1;">
-                  ${String(roleCount).padStart(2, '0')} Role${roleCount === 1 ? '' : 's'}
-                </span>
-                <span class="metric-context" style="margin-top: 6px; display: block; font-size: 11px; color: var(--text-secondary); line-height: 1.35; white-space: normal;">
-                  ${escapeHtml(m.description || `${m.short_name || m.title || 'Technical Role'} clearance scope.`)}
-                </span>
-              </div>
-            `;
-          })
-          .join('');
-      }
+    if (subEl) {
+      subEl.textContent = `${roles.length} role${roles.length === 1 ? '' : 's'} configured`;
     }
 
     // Update Header and Tab Badges
@@ -14334,28 +14774,29 @@
     const elPillCrew = document.getElementById('pill-personnel-count');
     const elPillMatrix = document.getElementById('pill-matrix-count');
     const elPillDepts = document.getElementById('pill-depts-count');
-
     if (elBadge) elBadge.textContent = `${roles.length} Roles`;
     if (elPillRoles) elPillRoles.textContent = String(roles.length);
     if (elPillCrew) elPillCrew.textContent = String(crew.length);
     if (elPillMatrix) elPillMatrix.textContent = String(matrix.length);
     if (elPillDepts) elPillDepts.textContent = String(state.departments ? state.departments.length : 0);
 
-    // Populate roles department filter dropdown
+    // Role Create button permission check
+    const canCreateRole = isCurrentUserAdmin() || hasRoleModulePermission('roles_clearance', 'create') === true;
+    const createRoleBtn = document.getElementById('rb-create-role-btn');
+    if (createRoleBtn) createRoleBtn.style.display = canCreateRole ? 'inline-flex' : 'none';
+
+    // Populate filter dropdowns
     const deptSelect = document.getElementById('roles-filter-dept');
     if (deptSelect) {
       const currentVal = deptSelect.value;
       const deptNames = Array.from(new Set([
         ...roles.map((r) => r.department).filter(Boolean),
-        ...(state.departments || []).map((d) => d.name).filter(Boolean)
+        ...(state.departments || []).map((d) => d.name).filter(Boolean),
       ])).sort();
       deptSelect.innerHTML = '<option value="all">All Departments</option>' + deptNames.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-      if (currentVal && deptNames.includes(currentVal)) {
-        deptSelect.value = currentVal;
-      }
+      if (currentVal && deptNames.includes(currentVal)) deptSelect.value = currentVal;
     }
 
-    // Populate clearance filter dropdown from matrix
     const tierSelect = document.getElementById('roles-filter-tier');
     if (tierSelect && matrix.length > 0) {
       const currentTier = tierSelect.value;
@@ -14363,33 +14804,34 @@
       if (currentTier) tierSelect.value = currentTier;
     }
 
-    if (!rowsEl) return;
-
     // Filter roles
     const q = (state.rolesSearch || '').trim().toLowerCase();
     const filterTier = state.rolesFilterTier || 'all';
     const filterDept = state.rolesFilterDept || 'all';
+    const filterStatus = state.rolesFilterStatus || 'all';
 
     const filtered = roles.filter((r) => {
       if (q) {
-        const matchTitle = (r.title || '').toLowerCase().includes(q);
-        const matchKey = (r.role_key || '').toLowerCase().includes(q);
-        const matchDept = (r.department || '').toLowerCase().includes(q);
-        const matchDesc = (r.description || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchKey && !matchDept && !matchDesc) return false;
+        const permInfo = summarizeRolePermissions(r.role_key);
+        const hay = `${r.title || ''} ${r.role_key || ''} ${r.department || ''} ${r.description || ''} ${permInfo.summary}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
-      if (filterTier !== 'all' && (r.clearance_code || '').toUpperCase() !== filterTier.toUpperCase()) {
+      if (filterTier !== 'all' && String(r.clearance_code || '').toUpperCase() !== filterTier.toUpperCase()) {
         return false;
       }
-      if (filterDept !== 'all' && (r.department || '').toLowerCase() !== filterDept.toLowerCase()) {
+      if (filterDept !== 'all' && String(r.department || '').toLowerCase() !== filterDept.toLowerCase()) {
         return false;
       }
+      if (filterStatus === 'active' && Number(r.is_active ?? 1) !== 1) return false;
+      if (filterStatus === 'draft' && Number(r.is_active ?? 1) !== 0) return false;
+      if (filterStatus === 'system' && Number(r.is_system) !== 1) return false;
+      if (filterStatus === 'custom' && Number(r.is_system) === 1) return false;
       return true;
     });
 
-    // 2. Roles Pagination (5 items per page)
+    // Pagination: 4 cards per page (user preference)
     state.rolesPage = state.rolesPage || 1;
-    state.rolesPageSize = 5;
+    state.rolesPageSize = 4;
     const totalPages = Math.ceil(filtered.length / state.rolesPageSize) || 1;
     if (state.rolesPage > totalPages) state.rolesPage = totalPages;
     if (state.rolesPage < 1) state.rolesPage = 1;
@@ -14404,7 +14846,7 @@
         footerCountEl.textContent = 'Showing 0 of 0 roles';
       } else {
         const endIdx = Math.min(startIdx + state.rolesPageSize, filtered.length);
-        footerCountEl.textContent = `Showing ${startIdx + 1}–${endIdx} of ${filtered.length} roles`;
+        footerCountEl.textContent = `Showing ${startIdx + 1}–${endIdx} of ${filtered.length} roles (Page ${state.rolesPage} of ${totalPages})`;
       }
     }
 
@@ -14421,7 +14863,7 @@
         for (let p = 1; p <= totalPages; p++) {
           const isActive = p === state.rolesPage;
           controlsHtml += `
-            <button type="button" class="btn ${isActive ? 'btn-primary-32' : 'btn-secondary-32'} js-roles-page-num" data-page="${p}" style="min-width: 32px; padding: 0 8px; font-weight: 600;">
+            <button type="button" class="btn ${isActive ? 'btn-primary-32 lr-btn-emerald' : 'btn-secondary-32'} js-roles-page-num" data-page="${p}" style="min-width: 32px; padding: 0 8px; font-weight: 700;">
               ${p}
             </button>
           `;
@@ -14456,121 +14898,764 @@
       }
     }
 
+    // Sync Cards vs Table display mode
+    const mode = state.rolesDisplayMode === 'table' ? 'table' : 'cards';
+    document.querySelectorAll('.js-roles-display-mode-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
+    });
+    if (cardsGrid) cardsGrid.style.display = mode === 'cards' ? 'grid' : 'none';
+    if (tableCard) tableCard.style.display = mode === 'table' ? 'block' : 'none';
+
     if (filtered.length === 0) {
-      rowsEl.innerHTML = `<div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">No technical roles match the selected filter.</div>`;
+      const emptyHtml = `<div style="grid-column: 1 / -1; padding: 32px 18px; text-align: center; color: var(--text-muted); font-size: 13px; background: var(--bg-surface); border: 1px dashed var(--border-color); border-radius: 14px;">No roles match your current filter.</div>`;
+      if (cardsGrid) cardsGrid.innerHTML = emptyHtml;
+      if (rowsEl) rowsEl.innerHTML = emptyHtml;
       return;
     }
 
-    rowsEl.innerHTML = paged
-      .map((r) => {
+    // Render 4 Role Cards
+    if (cardsGrid) {
+      const roleIconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><circle cx="19" cy="11" r="2.5"/><path d="M19 7v1.5M19 13.5V15M15.5 11H17M21 11h1.5"/></svg>';
+      const eyeIconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+      cardsGrid.innerHTML = paged.map((r) => {
+        const permInfo = summarizeRolePermissions(r.role_key);
+        const isSys = Number(r.is_system) === 1;
+        const isDraft = Number(r.is_active ?? 1) === 0;
+        const tone = getRoleToneClass(r);
+        const pillCls = isDraft ? 'is-draft' : (isSys ? 'is-system' : 'is-custom');
+        const pillLabel = isDraft ? '• Draft' : (isSys ? '• System' : '• Custom');
+        const members = Array.isArray(r._members) ? r._members : [];
+        const shownMembers = members.slice(0, 3);
+        const overflowCount = Math.max(0, members.length - shownMembers.length);
+        const avatarsHtml = shownMembers.length > 0
+          ? `<div class="rb-avatar-stack">
+              ${shownMembers.map((m) => {
+                const img = m.photo_url || m.profile_image_url || '';
+                const init = m.initials || computeInitials(m.full_name || m.username || 'U');
+                return `<span class="rb-avatar-mini" title="${escapeHtml(m.full_name || '')}">${img ? `<img src="${escapeHtml(img)}" alt="" onerror="this.remove();" />` : escapeHtml(init)}</span>`;
+              }).join('')}
+              ${overflowCount > 0 ? `<span class="rb-avatar-more">+${overflowCount}</span>` : ''}
+            </div>`
+          : `<span class="rb-edited-lbl">0 assigned</span>`;
+
+        const isReadOnlyLike = String(r.role_key || '').toLowerCase() === 'cto' || String(r.role_key || '').toLowerCase() === 'user';
+        return `
+          <article class="rb-role-card js-open-role-inspect" data-role-id="${Number(r.id)}" tabindex="0" role="button" aria-label="Inspect ${escapeHtml(r.title)} role">
+            <div class="rb-role-card-top">
+              <div class="rb-role-icon-tile ${tone}">${isReadOnlyLike ? eyeIconSvg : roleIconSvg}</div>
+              <span class="rb-type-pill ${pillCls}">${pillLabel}</span>
+            </div>
+
+            <div>
+              <h3 class="rb-role-card-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</h3>
+              <div class="rb-role-card-meta">
+                <span>${r.staff_count} user${r.staff_count === 1 ? '' : 's'} assigned</span>
+                <span>·</span>
+                <span>${permInfo.count} permission${permInfo.count === 1 ? '' : 's'}</span>
+              </div>
+            </div>
+
+            <div class="rb-role-card-summary" title="${escapeHtml(permInfo.summary)}">
+              ${escapeHtml(permInfo.summary)}
+            </div>
+
+            <div class="rb-role-card-footer">
+              ${avatarsHtml}
+              <span class="rb-edited-lbl">${escapeHtml(formatRelativeEditedTime(r.updated_at || r.created_at))}</span>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // Render Optional Classic Table View
+    if (rowsEl) {
+      rowsEl.innerHTML = paged.map((r) => {
+        const permInfo = summarizeRolePermissions(r.role_key);
         const tierBadgeClass =
           r.clearance_code === 'L4' ? 'status-badge-green-sm' :
             r.clearance_code === 'L3' ? 'status-badge-purple-sm' :
               r.clearance_code === 'L2' ? 'status-badge-blue-sm' : 'status-badge-gray-sm';
-
         const isSys = Number(r.is_system) === 1;
-        const typeTag = isSys
-          ? `<span class="status-badge" style="background: #e0e7ff; color: #3730a3; font-size: 10px; font-weight: 700;">SYSTEM</span>`
-          : `<span class="status-badge" style="background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 600;">CUSTOM</span>`;
+        const isDraft = Number(r.is_active ?? 1) === 0;
+        const typeTag = isDraft
+          ? '<span class="rb-type-pill is-draft">• Draft</span>'
+          : (isSys ? '<span class="rb-type-pill is-system">• System</span>' : '<span class="rb-type-pill is-custom">• Custom</span>');
 
         return `
           <div class="data-table-row" style="display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border-color); font-size: 12px; gap: 8px;">
             <div style="width: 230px;">
-              <div style="font-weight: 700; color: var(--text-primary); font-size: 13px;">${escapeHtml(r.title)}</div>
-              <div style="font-family: monospace; font-size: 11px; color: var(--text-muted);">code: ${escapeHtml(r.role_key)}</div>
+              <button type="button" class="js-open-role-inspect" data-role-id="${r.id}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:700;color:var(--text-primary);font-size:13px;">${escapeHtml(r.title)}</button>
+              <div style="font-family: monospace; font-size: 11px; color: var(--text-muted);">${escapeHtml(r.role_key)} · ${permInfo.count} perms</div>
             </div>
-
             <div style="width: 170px;">
-              <span class="status-badge ${tierBadgeClass}" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px;">
-                <img src="assets/metric-circle-check.svg" alt="" class="svg-icon" style="width: 12px; height: 12px; filter: brightness(0.6);" />
-                ${escapeHtml(r.clearance_code)} · ${escapeHtml(r.clearance_short || r.clearance_title || 'Access')}
-              </span>
+              <span class="status-badge ${tierBadgeClass}" style="font-size: 11px;">${escapeHtml(r.clearance_code)} · ${escapeHtml(r.clearance_short || r.clearance_title || 'Access')}</span>
             </div>
-
             <div style="width: 140px;">
-              <span style="font-weight: 600; color: #4a5568;">${escapeHtml(r.department || 'Production')}</span>
+              <span style="font-weight: 600; color: var(--text-secondary);">${escapeHtml(r.department || 'Production')}</span>
             </div>
-
-            <div style="flex: 1 0 260px; min-width: 0; color: var(--text-secondary); line-height: 1.4; padding-right: 10px;">
-              ${escapeHtml(r.description || 'Standard venue operations and gate verification scope.')}
+            <div style="flex: 1 0 230px; min-width: 0; color: var(--text-secondary); line-height: 1.4; padding-right: 10px;">
+              ${escapeHtml(permInfo.summary)}
             </div>
-
             <div style="width: 110px; text-align: center;">
-              <button type="button" class="btn-ghost-sm js-filter-crew-by-role" data-role-key="${escapeHtml(r.role_key)}" title="Click to view assigned personnel in directory" style="background: rgba(37, 99, 235, 0.08); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                <img src="assets/metric-users.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
-                <span>${r.staff_count} Staff</span>
+              <button type="button" class="btn-ghost-sm js-filter-crew-by-role" data-role-key="${escapeHtml(r.role_key)}" style="background: rgba(31, 122, 86, 0.1); color: #15803d; border: 1px solid rgba(31, 122, 86, 0.25); border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                ${r.staff_count} Staff
               </button>
             </div>
-
-            <div style="width: 85px;">
-              ${typeTag}
-            </div>
-
+            <div style="width: 90px;">${typeTag}</div>
             <div style="width: 130px; display: flex; justify-content: flex-end; gap: 6px;">
-              <button type="button" class="btn btn-secondary-32 js-edit-role" data-role-id="${r.id}" title="Edit Role & Clearance" style="padding: 0 10px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                <img src="assets/edit.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
-                <span>Edit</span>
-              </button>
+              <button type="button" class="btn btn-secondary-32 js-edit-role" data-role-id="${r.id}" style="padding: 0 10px; font-size: 11px;">Edit</button>
               ${isSys
-            ? `<button type="button" class="btn btn-secondary-32" disabled title="Protected Core System Role" style="opacity: 0.45; cursor: not-allowed; padding: 0 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;"><img src="assets/lock.svg" alt="" class="svg-icon" style="width: 11px; height: 11px;" /> <span style="font-size: 10px;">Core</span></button>`
-            : `<button type="button" class="btn btn-secondary-32 js-delete-role" data-role-id="${r.id}" data-role-title="${escapeHtml(r.title)}" data-assigned="${r.staff_count}" title="Delete Custom Role" style="color: #dc2626; padding: 0 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;"><img src="assets/trash.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" /> <span>Del</span></button>`
-          }
+                ? '<button type="button" class="btn btn-secondary-32" disabled style="opacity: 0.45; cursor: not-allowed; padding: 0 8px; font-size: 10.5px;">Core</button>'
+                : `<button type="button" class="btn btn-secondary-32 js-delete-role" data-role-id="${r.id}" data-role-title="${escapeHtml(r.title)}" data-assigned="${r.staff_count}" style="color: #dc2626; padding: 0 8px; font-size: 11px;">Del</button>`}
             </div>
           </div>
         `;
-      })
-      .join('');
+      }).join('');
+    }
+  }
+
+  function openRoleInspectModal(role) {
+    if (!role) return;
+    const modal = document.getElementById('role-inspect-modal');
+    if (!modal) return;
+    state.inspectingRoleId = Number(role.id || 0);
+
+    const permInfo = summarizeRolePermissions(role.role_key);
+    const isSys = Number(role.is_system) === 1;
+    const isDraft = Number(role.is_active ?? 1) === 0;
+    const tone = getRoleToneClass(role);
+    const canEdit = isCurrentUserAdmin() || hasRoleModulePermission('roles_clearance', 'edit') === true;
+    const canDelete = (isCurrentUserAdmin() || hasRoleModulePermission('roles_clearance', 'delete') === true) && !isSys;
+
+    const iconBox = document.getElementById('ri-icon-box');
+    const titleEl = document.getElementById('ri-title');
+    const typePill = document.getElementById('ri-type-pill');
+    const tierPill = document.getElementById('ri-tier-pill');
+    const usersCountEl = document.getElementById('ri-users-count');
+    const permsCountEl = document.getElementById('ri-perms-count');
+    const keyPermsEl = document.getElementById('ri-key-perms');
+    const descEl = document.getElementById('ri-desc');
+    const editedEl = document.getElementById('ri-edited-at');
+    const editBtn = document.getElementById('ri-edit-btn');
+    const delBtn = document.getElementById('ri-delete-btn');
+
+    if (iconBox) iconBox.className = `rb-inspect-icon rb-role-icon-tile ${tone}`;
+    if (titleEl) titleEl.textContent = role.title || role.role_key;
+    if (typePill) {
+      typePill.className = `rb-type-pill ${isDraft ? 'is-draft' : (isSys ? 'is-system' : 'is-custom')}`;
+      typePill.textContent = isDraft ? '• Draft' : (isSys ? '• System' : '• Custom');
+    }
+    if (tierPill) {
+      tierPill.textContent = `${role.clearance_code || 'L2'} · ${role.clearance_short || role.clearance_title || 'Clearance'}`;
+    }
+    if (usersCountEl) usersCountEl.textContent = String(role.staff_count || 0);
+    if (permsCountEl) permsCountEl.textContent = String(permInfo.count);
+    if (keyPermsEl) {
+      const chips = permInfo.chips.length > 0 ? permInfo.chips : ['Self-Service Profile & ID Badge'];
+      keyPermsEl.innerHTML = chips.map((c) => `<span class="rb-perm-chip">${escapeHtml(c)}</span>`).join('');
+    }
+    if (descEl) {
+      descEl.textContent = role.description || `${role.department || 'Operations'} role linked to ${role.clearance_code || 'L2'} gate clearance.`;
+    }
+    if (editedEl) {
+      editedEl.textContent = formatRelativeEditedTime(role.updated_at || role.created_at);
+    }
+    if (editBtn) editBtn.style.display = canEdit ? 'inline-flex' : 'none';
+    if (delBtn) delBtn.style.display = canDelete ? 'inline-flex' : 'none';
+
+    modal.classList.add('open');
+  }
+
+  function closeRoleInspectModal() {
+    document.getElementById('role-inspect-modal')?.classList.remove('open');
+  }
+
+  function markRoleEditorDirty(isDirty) {
+    state.roleEditorDirty = Boolean(isDirty);
+    const pill = document.getElementById('rb-editor-unsaved-badge');
+    const txt = document.getElementById('rb-editor-unsaved-text');
+    if (pill) pill.classList.toggle('is-dirty', state.roleEditorDirty);
+    if (txt) txt.textContent = state.roleEditorDirty ? 'Unsaved' : 'Saved';
+  }
+
+  function syncRoleEditorStatusRadios() {
+    const isActive = document.getElementById('rb-status-active')?.checked !== false;
+    document.getElementById('rb-status-card-active')?.classList.toggle('is-selected', isActive);
+    document.getElementById('rb-status-card-draft')?.classList.toggle('is-selected', !isActive);
+  }
+
+  function updateRoleEditorTierPreview() {
+    const sel = document.getElementById('rb-input-tier');
+    const preview = document.getElementById('rb-tier-scope-preview');
+    if (!sel || !preview) return;
+    const val = String(sel.value || '');
+    const hit = (state.clearanceMatrix || []).find((m) => String(m.key || m.level_key) === val || String(m.code) === val);
+    if (hit) {
+      preview.innerHTML = `<strong>${escapeHtml(hit.code)} — ${escapeHtml(hit.title)}</strong><br/>Venue Gate: <strong>${escapeHtml(hit.venue_rule || hit.venue_Rule || 'YES')}</strong> · Stock Gate: <strong>${escapeHtml(hit.stock_rule || 'NO')}</strong>`;
+    } else {
+      preview.textContent = 'Controls physical RFID & QR gate verification scope.';
+    }
+  }
+
+  function renderRoleEditorModuleStrips(roleKey = '') {
+    const wrap = document.getElementById('rb-editor-modules-list');
+    const summaryEl = document.getElementById('rb-tip-perm-summary');
+    const lockNotice = document.getElementById('rb-editor-lock-notice');
+    const bulkBtns = document.getElementById('rb-editor-bulk-perm-btns');
+    if (!wrap) return;
+
+    const mods = getCanonicalRoleModulesClient();
+    const locked = isLockedAdminRoleKey(roleKey);
+    if (lockNotice) {
+      lockNotice.textContent = locked
+        ? 'Administrator is permanently locked to full access across all modules so you can never lock yourself out.'
+        : 'Actively enforced across both UI screens and API endpoints for non-admin and custom roles.';
+    }
+    if (bulkBtns) bulkBtns.style.display = locked ? 'none' : 'flex';
+
+    let enabledCount = 0;
+    wrap.innerHTML = mods.map((m) => {
+      const allowed = Array.isArray(m.actions) ? m.actions : ['view', 'create', 'edit', 'delete'];
+      const cur = (state.roleEditorDraftPerms && state.roleEditorDraftPerms[m.key]) || {};
+      const checksHtml = allowed.map((act) => {
+        const checked = locked ? true : (Number(cur[act] || 0) === 1);
+        if (checked) enabledCount++;
+        const lbl = act.charAt(0).toUpperCase() + act.slice(1);
+        return `
+          <label class="rb-perm-check-label">
+            <input type="checkbox" class="js-rb-editor-perm-cb" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
+            <span>${escapeHtml(lbl)}</span>
+          </label>
+        `;
+      }).join('');
+      return `
+        <div class="rb-module-strip">
+          <div class="rb-module-info">
+            <div class="rb-module-name">${escapeHtml(m.label)}</div>
+            <div class="rb-module-desc">${escapeHtml(m.description || '')}</div>
+          </div>
+          <div class="rb-module-checks">${checksHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    if (summaryEl) {
+      summaryEl.textContent = `${enabledCount} permission${enabledCount === 1 ? '' : 's'} enabled across ${mods.length} modules`;
+    }
+  }
+
+  function openRoleBuilderEditor(role = null) {
+    closeRoleInspectModal();
+    closeRoleModal();
+    populateClearanceDropdowns();
+
+    const dirView = document.getElementById('rb-directory-view');
+    const edView = document.getElementById('rb-editor-view');
+    if (!dirView || !edView) return;
+
+    state.roleEditorOpen = true;
+    dirView.style.display = 'none';
+    edView.style.display = 'block';
+
+    const idInp = document.getElementById('rb-editor-role-id');
+    const titleHead = document.getElementById('rb-editor-title');
+    const subHead = document.getElementById('rb-editor-subtitle');
+    const submitLbl = document.getElementById('rb-editor-submit-label');
+    const titleInp = document.getElementById('rb-input-title');
+    const keyInp = document.getElementById('rb-input-key');
+    const descInp = document.getElementById('rb-input-desc');
+    const cloneSel = document.getElementById('rb-input-clone');
+    const deptSel = document.getElementById('rb-input-dept');
+    const tierSel = document.getElementById('rb-input-tier');
+    const activeRad = document.getElementById('rb-status-active');
+    const draftRad = document.getElementById('rb-status-draft');
+    const draftBtn = document.getElementById('rb-editor-draft-btn');
+
+    // Populate Clone Permissions dropdown
+    if (cloneSel) {
+      const roles = Array.isArray(state.roles) ? state.roles : [];
+      cloneSel.innerHTML = '<option value="">Start from scratch</option>' + roles
+        .filter((r) => !role || Number(r.id) !== Number(role.id))
+        .map((r) => `<option value="${escapeHtml(r.role_key)}">${escapeHtml(r.title)} (${escapeHtml(r.clearance_code || 'L2')})</option>`)
+        .join('');
+      cloneSel.value = '';
+    }
+
+    // Populate Department dropdown
+    if (deptSel) {
+      const depts = Array.from(new Set([
+        ...(state.departments || []).map((d) => d.name).filter(Boolean),
+        ...(state.roles || []).map((r) => r.department).filter(Boolean),
+        'Production', 'Operations', 'Warehouse', 'Management', 'Audio', 'Video', 'Lighting', 'Security', 'Administration',
+      ])).sort();
+      deptSel.innerHTML = depts.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    }
+
+    // Populate Clearance Tier dropdown
+    if (tierSel) {
+      const mat = Array.isArray(state.clearanceMatrix) && state.clearanceMatrix.length > 0
+        ? state.clearanceMatrix
+        : [
+            { key: 'L1_VENUE_BASIC', code: 'L1', title: 'Venue Crew & Security' },
+            { key: 'L2_TECH_STAGE', code: 'L2', title: 'Technical & Stage Crew' },
+            { key: 'L3_STOCK_WAREHOUSE', code: 'L3', title: 'Gate Controller / Stock' },
+            { key: 'L4_ALL_ACCESS', code: 'L4', title: 'All Access & Command' },
+          ];
+      tierSel.innerHTML = mat.map((m) => `<option value="${escapeHtml(m.key || m.level_key)}">${escapeHtml(m.code)} — ${escapeHtml(m.title)}</option>`).join('');
+    }
+
+    const isLockedAdmin = role && isLockedAdminRoleKey(role.role_key);
+    if (role) {
+      if (idInp) idInp.value = String(role.id);
+      if (titleHead) titleHead.textContent = `Edit Role · ${role.title}`;
+      if (subHead) subHead.textContent = isLockedAdmin ? 'Administrator permissions are permanently locked to full access.' : 'Update role details, clearance tier, and enforced module permissions';
+      if (submitLbl) submitLbl.textContent = 'Save Role';
+      if (titleInp) titleInp.value = role.title || '';
+      if (keyInp) {
+        keyInp.value = role.role_key || '';
+        keyInp.readOnly = Number(role.is_system) === 1 || isLockedAdmin;
+      }
+      if (descInp) descInp.value = role.description || '';
+      if (deptSel && role.department) deptSel.value = role.department;
+      if (tierSel && role.clearance_level) tierSel.value = role.clearance_level;
+      if (activeRad) {
+        activeRad.checked = Number(role.is_active ?? 1) !== 0;
+        activeRad.disabled = Boolean(isLockedAdmin);
+      }
+      if (draftRad) {
+        draftRad.checked = Number(role.is_active ?? 1) === 0;
+        draftRad.disabled = Boolean(isLockedAdmin);
+      }
+      if (draftBtn) draftBtn.style.display = isLockedAdmin ? 'none' : 'inline-flex';
+      state.roleEditorDraftPerms = JSON.parse(JSON.stringify(getRolePermissionMap(role.role_key)));
+      markRoleEditorDirty(false);
+    } else {
+      if (idInp) idInp.value = '0';
+      if (titleHead) titleHead.textContent = 'Create Role';
+      if (subHead) subHead.textContent = 'Define a new access role, clearance tier, and enforced module permissions';
+      if (submitLbl) submitLbl.textContent = 'Create Role';
+      if (titleInp) titleInp.value = '';
+      if (keyInp) {
+        keyInp.value = '';
+        keyInp.readOnly = false;
+      }
+      if (descInp) descInp.value = '';
+      if (deptSel) deptSel.value = 'Production';
+      if (tierSel) tierSel.value = 'L2_TECH_STAGE';
+      if (activeRad) { activeRad.checked = true; activeRad.disabled = false; }
+      if (draftRad) { draftRad.checked = false; draftRad.disabled = false; }
+      if (draftBtn) draftBtn.style.display = 'inline-flex';
+      const emptyPerms = {};
+      getCanonicalRoleModulesClient().forEach((m) => {
+        emptyPerms[m.key] = { view: m.key === 'leave_requests' ? 1 : 0, create: m.key === 'leave_requests' ? 1 : 0, edit: 0, delete: 0 };
+      });
+      state.roleEditorDraftPerms = emptyPerms;
+      markRoleEditorDirty(true);
+    }
+
+    syncRoleEditorStatusRadios();
+    updateRoleEditorTierPreview();
+    renderRoleEditorModuleStrips(role ? role.role_key : '');
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { }
+  }
+
+  function closeRoleBuilderEditor(shouldRender = true) {
+    state.roleEditorOpen = false;
+    const dirView = document.getElementById('rb-directory-view');
+    const edView = document.getElementById('rb-editor-view');
+    if (edView) edView.style.display = 'none';
+    if (dirView) dirView.style.display = 'block';
+    if (shouldRender) renderRolesScreen();
+  }
+
+  async function saveRoleFromBuilder(forceDraft = false) {
+    const id = Number(document.getElementById('rb-editor-role-id')?.value || 0);
+    const title = (document.getElementById('rb-input-title')?.value || '').trim();
+    let role_key = (document.getElementById('rb-input-key')?.value || '').trim().toLowerCase();
+    const clearance_level = document.getElementById('rb-input-tier')?.value || 'L2_TECH_STAGE';
+    const department = document.getElementById('rb-input-dept')?.value || 'Production';
+    const description = (document.getElementById('rb-input-desc')?.value || '').trim();
+    const clone_from_role_key = (document.getElementById('rb-input-clone')?.value || '').trim().toLowerCase();
+    const is_active = forceDraft ? 0 : (document.getElementById('rb-status-active')?.checked !== false ? 1 : 0);
+
+    if (!title) {
+      showToast('Please enter a Role Name.', 'error');
+      document.getElementById('rb-input-title')?.focus();
+      return;
+    }
+    if (!role_key) {
+      role_key = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    }
+
+    const submitBtn = document.getElementById('rb-editor-submit-btn');
+    const draftBtn = document.getElementById('rb-editor-draft-btn');
+    if (submitBtn) submitBtn.disabled = true;
+    if (draftBtn) draftBtn.disabled = true;
+
+    try {
+      const res = await fetch('api.php?action=save_role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          title,
+          role_key,
+          clearance_level,
+          department,
+          description,
+          is_active,
+          clone_from_role_key,
+          permissions: state.roleEditorDraftPerms,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        if (Array.isArray(data.roles)) state.roles = data.roles;
+        if (data.rolePermissions && typeof data.rolePermissions === 'object') state.rolePermissions = data.rolePermissions;
+        if (Array.isArray(data.permissionAuditLogs)) state.permissionAuditLogs = data.permissionAuditLogs;
+        if (typeof data.permissionChangesThisWeek !== 'undefined') state.permissionChangesThisWeek = Number(data.permissionChangesThisWeek || 0);
+        markRoleEditorDirty(false);
+        closeRoleBuilderEditor(true);
+        populateRoleDropdowns();
+        renderPermissionMatrixScreen();
+        showToast(data.message || `Role "${title}" saved successfully.`);
+      } else {
+        showToast(data?.error || 'Could not save role definition.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error saving role definition.', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (draftBtn) draftBtn.disabled = false;
+    }
+  }
+
+  async function deleteRoleById(rid, title, assigned) {
+    if (Number(assigned || 0) > 0) {
+      showToast(`Cannot delete "${title}": ${assigned} staff member(s) are assigned to this role. Reassign them first.`, 'error');
+      return false;
+    }
+    const { confirmed } = await showConfirmModal({
+      title: 'Delete Role',
+      message: `Are you sure you want to permanently delete "${title}" and its module permissions?`,
+      confirmText: 'Delete Role',
+      tone: 'danger',
+    });
+    if (!confirmed) return false;
+
+    try {
+      const res = await fetch('api.php?action=delete_role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: rid }),
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        if (Array.isArray(data.roles)) state.roles = data.roles;
+        else state.roles = (state.roles || []).filter((x) => Number(x.id) !== Number(rid));
+        if (data.rolePermissions) state.rolePermissions = data.rolePermissions;
+        if (Array.isArray(data.permissionAuditLogs)) state.permissionAuditLogs = data.permissionAuditLogs;
+        if (typeof data.permissionChangesThisWeek !== 'undefined') state.permissionChangesThisWeek = Number(data.permissionChangesThisWeek || 0);
+        closeRoleInspectModal();
+        renderRolesScreen();
+        renderPermissionMatrixScreen();
+        populateRoleDropdowns();
+        showToast(data.message || `Role "${title}" deleted successfully.`);
+        return true;
+      }
+      showToast(data?.error || 'Failed to delete role.', 'error');
+    } catch (_) {
+      showToast('Network error deleting role.', 'error');
+    }
+    return false;
   }
 
   function openRoleModal(role = null) {
-    populateClearanceDropdowns();
-    const modal = document.getElementById('role-crud-modal');
-    if (!modal) return;
-
-    const titleEl = document.getElementById('role-modal-title');
-    const tagEl = document.getElementById('role-modal-tag');
-    const idInput = document.getElementById('role-modal-id');
-    const titleInput = document.getElementById('role-modal-title-input');
-    const keyInput = document.getElementById('role-modal-key-input');
-    const tierSelect = document.getElementById('role-modal-tier-select');
-    const deptSelect = document.getElementById('role-modal-dept-select');
-    const descInput = document.getElementById('role-modal-desc-input');
-    const activeCb = document.getElementById('role-modal-active-checkbox');
-
-    if (role) {
-      if (titleEl) titleEl.textContent = `Edit Role: ${role.title}`;
-      if (tagEl) tagEl.textContent = `Tier ${role.clearance_code || 'L2'}`;
-      if (idInput) idInput.value = String(role.id);
-      if (titleInput) titleInput.value = role.title || '';
-      if (keyInput) {
-        keyInput.value = role.role_key || '';
-        keyInput.readOnly = Number(role.is_system) === 1;
-      }
-      if (tierSelect) tierSelect.value = role.clearance_level || 'L2_TECH_STAGE';
-      if (deptSelect) deptSelect.value = role.department || 'Audio';
-      if (descInput) descInput.value = role.description || '';
-      if (activeCb) activeCb.checked = Number(role.is_active) !== 0;
-    } else {
-      if (titleEl) titleEl.textContent = 'Add Technical Role';
-      if (tagEl) tagEl.textContent = 'New Clearance Definition';
-      if (idInput) idInput.value = '0';
-      if (titleInput) titleInput.value = '';
-      if (keyInput) {
-        keyInput.value = '';
-        keyInput.readOnly = false;
-      }
-      if (tierSelect) tierSelect.value = 'L2_TECH_STAGE';
-      if (deptSelect) deptSelect.value = 'Audio';
-      if (descInput) descInput.value = '';
-      if (activeCb) activeCb.checked = true;
-    }
-
-    modal.classList.add('open');
+    openRoleBuilderEditor(role);
   }
 
   function closeRoleModal() {
     const modal = document.getElementById('role-crud-modal');
     if (modal) modal.classList.remove('open');
+  }
+
+  // =========================================================================
+  // TAB 3: PERMISSION & CLEARANCE MATRIX (IMAGE 3)
+  // =========================================================================
+
+  function switchPermissionMatrixMode(mode) {
+    state.pmMode = ['module_access', 'tiers', 'staff'].includes(mode) ? mode : 'module_access';
+    document.querySelectorAll('.js-pm-mode-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-pm-mode') === state.pmMode);
+    });
+    const paneMod = document.getElementById('pm-pane-module-access');
+    const paneTiers = document.getElementById('pm-pane-tiers');
+    const paneStaff = document.getElementById('pm-pane-staff');
+    if (paneMod) paneMod.style.display = state.pmMode === 'module_access' ? 'grid' : 'none';
+    if (paneTiers) paneTiers.style.display = state.pmMode === 'tiers' ? 'block' : 'none';
+    if (paneStaff) paneStaff.style.display = state.pmMode === 'staff' ? 'block' : 'none';
+    if (state.pmMode === 'tiers') renderClearanceMatrixCards();
+  }
+
+  function buildAuditRowMarkup(lg) {
+    const type = String(lg.change_type || 'perm_updated');
+    const isAdd = type === 'perm_added' || type === 'role_created' || type === 'tier_created';
+    const isRem = type === 'perm_removed' || type === 'role_deleted' || type === 'tier_deleted';
+    const isTier = type.startsWith('tier_');
+    const badgeCls = isRem ? 'is-remove' : (isTier ? 'is-tier' : (type.startsWith('role_') ? 'is-role' : 'is-add'));
+    const iconSvg = type.startsWith('role_')
+      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>'
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+
+    const roleLbl = escapeHtml(lg.role_title || lg.role_key || 'Role');
+    const actLbl = escapeHtml(lg.action_name || '');
+    const modObj = getCanonicalRoleModulesClient().find((m) => m.key === lg.module_key);
+    const modLbl = escapeHtml(modObj ? modObj.label : (lg.module_key || ''));
+
+    let summaryHtml = '';
+    if (type === 'perm_added' || type === 'perm_removed') {
+      summaryHtml = `<span class="pm-audit-pill">• ${roleLbl}</span><span>→</span><span class="pm-audit-pill ${isAdd ? 'is-add' : 'is-remove'}">${actLbl}</span><span>on ${modLbl}</span>`;
+    } else if (type === 'role_created') {
+      summaryHtml = `<span>New role</span><span class="pm-audit-pill is-add">• ${roleLbl}</span><span>created</span>`;
+    } else {
+      summaryHtml = `<span class="pm-audit-pill ${isRem ? 'is-remove' : ''}">• ${roleLbl}</span><span>${escapeHtml(lg.summary || actLbl)}</span>`;
+    }
+
+    const actorName = lg.actor_name || 'Admin';
+    const actorInit = computeInitials(actorName);
+    const avatarHtml = lg.actor_avatar
+      ? `<img src="${escapeHtml(lg.actor_avatar)}" alt="" onerror="this.remove();" />`
+      : escapeHtml(actorInit);
+
+    return `
+      <div class="pm-audit-row">
+        <div class="pm-audit-badge ${badgeCls}">${iconSvg}</div>
+        <div class="pm-audit-body">
+          <div class="pm-audit-summary">${summaryHtml}</div>
+          <div class="pm-audit-actor">
+            <span class="pm-audit-avatar">${avatarHtml}</span>
+            <span>${escapeHtml(actorName)}</span>
+            <span>·</span>
+            <span>${escapeHtml(formatAuditTimestamp(lg.created_at))}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPermissionMatrixTableOnly() {
+    const tbody = document.getElementById('pm-matrix-tbody');
+    const headingEl = document.getElementById('pm-selected-role-heading');
+    const lockPill = document.getElementById('pm-admin-lock-pill');
+    const saveBtn = document.getElementById('pm-save-btn');
+    const resetBtn = document.getElementById('pm-reset-btn');
+    const dirtyHint = document.getElementById('pm-dirty-hint');
+    if (!tbody) return;
+
+    const roles = Array.isArray(state.roles) ? state.roles : [];
+    const roleObj = roles.find((r) => String(r.role_key || '').toLowerCase() === String(state.pmSelectedRoleKey || '').toLowerCase()) || roles[0];
+    if (!roleObj) return;
+
+    const rk = String(roleObj.role_key || '').toLowerCase();
+    state.pmSelectedRoleKey = rk;
+    const locked = isLockedAdminRoleKey(rk);
+    const canSaveMatrix = isCurrentUserAdmin();
+
+    if (!state.pmDraftPerms || state.pmDraftPerms._roleKey !== rk) {
+      state.pmDraftPerms = { _roleKey: rk, perms: JSON.parse(JSON.stringify(getRolePermissionMap(rk))) };
+    }
+    const baseMap = getRolePermissionMap(rk);
+    const draftMap = state.pmDraftPerms.perms;
+    const mods = getCanonicalRoleModulesClient();
+
+    if (headingEl) headingEl.textContent = `Permissions · ${roleObj.title}`;
+    if (lockPill) lockPill.style.display = locked ? 'inline-flex' : 'none';
+
+    let diffCount = 0;
+    tbody.innerHTML = mods.map((m) => {
+      const allowed = Array.isArray(m.actions) ? m.actions : ['view', 'create', 'edit', 'delete'];
+      const cur = draftMap[m.key] || {};
+      const orig = baseMap[m.key] || {};
+      const cells = ['view', 'create', 'edit', 'delete'].map((act) => {
+        if (!allowed.includes(act)) {
+          return '<td class="is-center"><span class="pm-na-dash">—</span></td>';
+        }
+        const checked = locked ? true : (Number(cur[act] || 0) === 1);
+        if (!locked && Number(cur[act] || 0) !== Number(orig[act] || 0)) diffCount++;
+        const disabledAttr = (locked || !canSaveMatrix) ? 'disabled' : '';
+        return `
+          <td class="is-center">
+            <input type="checkbox" class="pm-matrix-cb js-pm-matrix-cb" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${disabledAttr} aria-label="${escapeHtml(m.label)} ${escapeHtml(act)}" />
+          </td>
+        `;
+      }).join('');
+      return `
+        <tr>
+          <td>
+            <div class="pm-mod-title">${escapeHtml(m.label)}</div>
+            <div class="pm-mod-sub">${escapeHtml(m.description || '')}</div>
+          </td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+
+    if (saveBtn) {
+      saveBtn.disabled = locked || !canSaveMatrix;
+      saveBtn.title = locked
+        ? 'Administrator is permanently locked to full access so you cannot lock yourself out.'
+        : (!canSaveMatrix ? 'Only Administrators can modify the Permission Matrix.' : 'Save permission changes to MySQL');
+    }
+    if (resetBtn) resetBtn.disabled = locked || !canSaveMatrix || diffCount === 0;
+    if (dirtyHint) {
+      if (locked) {
+        dirtyHint.textContent = 'Administrator is locked to full access across all modules to prevent accidental lockout.';
+      } else if (!canSaveMatrix) {
+        dirtyHint.textContent = 'Read-only preview — only Administrators can save changes to the Permission Matrix.';
+      } else if (diffCount > 0) {
+        dirtyHint.innerHTML = `<strong style="color:#b45309;">${diffCount} unsaved permission change${diffCount === 1 ? '' : 's'}</strong> — click Save Changes to enforce across UI &amp; API.`;
+      } else {
+        dirtyHint.textContent = 'Toggling permissions enforces both UI and API access immediately on save.';
+      }
+    }
+  }
+
+  function renderPermissionMatrixScreen() {
+    const roles = Array.isArray(state.roles) ? state.roles : [];
+    const crew = Array.isArray(state.crew) ? state.crew : [];
+    const mods = getCanonicalRoleModulesClient();
+    const tiers = Array.isArray(state.clearanceMatrix) ? state.clearanceMatrix : [];
+
+    // Recompute live user counts per role
+    const countMap = {};
+    crew.forEach((c) => {
+      const rk = String(c.role || '').toLowerCase();
+      countMap[rk] = (countMap[rk] || 0) + 1;
+    });
+
+    const subEl = document.getElementById('pm-page-subtitle');
+    if (subEl) {
+      subEl.textContent = `Fine-grained permission & gate clearance control across ${roles.length} roles · ${mods.length} modules · ${tiers.length} clearance tiers`;
+    }
+
+    // 4 KPI Cards
+    const kpiRoles = document.getElementById('pm-kpi-roles');
+    const kpiMods = document.getElementById('pm-kpi-modules');
+    const kpiUsers = document.getElementById('pm-kpi-users');
+    const kpiChanges = document.getElementById('pm-kpi-changes');
+    if (kpiRoles) kpiRoles.textContent = String(roles.length);
+    if (kpiMods) kpiMods.textContent = String(mods.length);
+    if (kpiUsers) kpiUsers.textContent = String(crew.length);
+    if (kpiChanges) kpiChanges.textContent = String(state.permissionChangesThisWeek || 0);
+
+    // Ensure valid selected role
+    if (!roles.some((r) => String(r.role_key || '').toLowerCase() === String(state.pmSelectedRoleKey || '').toLowerCase())) {
+      state.pmSelectedRoleKey = roles[0] ? String(roles[0].role_key).toLowerCase() : 'admin';
+    }
+
+    // Populate Role Selector Dropdown
+    const roleSel = document.getElementById('pm-role-select');
+    if (roleSel) {
+      roleSel.innerHTML = roles.map((r) => {
+        const rk = String(r.role_key || '').toLowerCase();
+        return `<option value="${escapeHtml(rk)}" ${rk === state.pmSelectedRoleKey ? 'selected' : ''}>${escapeHtml(r.title)}</option>`;
+      }).join('');
+    }
+
+    // Render Roles Overview clickable list
+    const ovList = document.getElementById('pm-roles-overview-list');
+    if (ovList) {
+      const shieldSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.7;" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+      ovList.innerHTML = roles.map((r) => {
+        const rk = String(r.role_key || '').toLowerCase();
+        const cnt = countMap[rk] || 0;
+        const isActive = rk === state.pmSelectedRoleKey;
+        return `
+          <button type="button" class="pm-role-overview-row js-pm-select-role ${isActive ? 'is-active' : ''}" data-role-key="${escapeHtml(rk)}">
+            <span class="pm-role-ov-left">
+              ${shieldSvg}
+              <span class="pm-role-ov-name">${escapeHtml(r.title)}</span>
+            </span>
+            <span class="pm-role-ov-count">${cnt} user${cnt === 1 ? '' : 's'}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Render Recent Permission Changes Audit Feed
+    const auditWrap = document.getElementById('pm-recent-changes-list');
+    if (auditWrap) {
+      const logs = Array.isArray(state.permissionAuditLogs) ? state.permissionAuditLogs.slice(0, 5) : [];
+      auditWrap.innerHTML = logs.length === 0
+        ? '<div style="padding: 14px 8px; text-align: center; font-size: 12px; color: var(--text-muted);">No permission or clearance edits recorded yet. Save a change to see live audit logs here.</div>'
+        : logs.map(buildAuditRowMarkup).join('');
+    }
+
+    renderPermissionMatrixTableOnly();
+    switchPermissionMatrixMode(state.pmMode || 'module_access');
+  }
+
+  async function savePermissionMatrixChanges() {
+    const rk = String(state.pmSelectedRoleKey || '').toLowerCase();
+    if (!rk || !state.pmDraftPerms || state.pmDraftPerms._roleKey !== rk) return;
+    if (isLockedAdminRoleKey(rk)) {
+      showToast('Administrator is permanently locked to full access across all modules.');
+      return;
+    }
+
+    const saveBtn = document.getElementById('pm-save-btn');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+      const res = await fetch('api.php?action=save_role_permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role_key: rk,
+          permissions: state.pmDraftPerms.perms,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        if (Array.isArray(data.roles)) state.roles = data.roles;
+        if (data.rolePermissions && typeof data.rolePermissions === 'object') state.rolePermissions = data.rolePermissions;
+        if (Array.isArray(data.permissionAuditLogs)) state.permissionAuditLogs = data.permissionAuditLogs;
+        if (typeof data.permissionChangesThisWeek !== 'undefined') state.permissionChangesThisWeek = Number(data.permissionChangesThisWeek || 0);
+        state.pmDraftPerms = null;
+        renderPermissionMatrixScreen();
+        renderRolesScreen();
+        showToast(data.message || 'Permission changes saved & enforced.');
+      } else {
+        showToast(data?.error || 'Could not save permission changes.', 'error');
+      }
+    } catch (_) {
+      showToast('Network error saving permission changes.', 'error');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  async function openPermissionAuditModal() {
+    const modal = document.getElementById('permission-audit-modal');
+    const listEl = document.getElementById('pm-audit-modal-list');
+    if (!modal || !listEl) return;
+    listEl.innerHTML = '<div style="padding: 18px; text-align: center; color: var(--text-muted); font-size: 12.5px;">Loading full audit history…</div>';
+    modal.classList.add('open');
+    try {
+      const res = await fetch('api.php?action=get_permission_audit_logs&limit=100');
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.logs)) {
+        listEl.innerHTML = data.logs.length === 0
+          ? '<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 12.5px;">No permission changes logged yet.</div>'
+          : data.logs.map(buildAuditRowMarkup).join('');
+      } else {
+        listEl.innerHTML = `<div style="padding: 18px; text-align: center; color: #dc2626; font-size: 12.5px;">${escapeHtml(data?.error || 'Could not load audit log.')}</div>`;
+      }
+    } catch (_) {
+      listEl.innerHTML = '<div style="padding: 18px; text-align: center; color: #dc2626; font-size: 12.5px;">Network error loading audit log.</div>';
+    }
   }
 
   // =========================================================================
@@ -24022,17 +25107,7 @@
       pageSpUrlInp.value = resolvePortalAbsoluteUrl('onsite.php');
     }
 
-    if ((isCurrentUserTechLeadOnly() || isCurrentUserPmCommandOnly() || isCurrentUserSecurityManagerOnly()) && !state.tlPortalsDefaultApplied) {
-      state.tlPortalsDefaultApplied = true;
-      state.portalsTypeFilter = 'event_venue';
-      const pfSel = document.getElementById('page-sp-type-filter');
-      if (pfSel) pfSel.value = 'event_venue';
-    } else if (isCurrentUserStockManagerOnly() && !state.tlPortalsDefaultApplied) {
-      state.tlPortalsDefaultApplied = true;
-      state.portalsTypeFilter = 'facility_gate';
-      const pfSel = document.getElementById('page-sp-type-filter');
-      if (pfSel) pfSel.value = 'facility_gate';
-    }
+    // Unified default across both Events & Dispatch and Gates & Terminals: show all Facility Gates, Event Venues & On-Site Portals
     const typeFilter = state.portalsTypeFilter || 'all';
     const q = (state.portalsSearch || '').trim().toLowerCase();
     const filteredPortals = list.filter((p) => {
@@ -28469,6 +29544,10 @@
       const hubBtn = e.target.closest('.js-hub-nav-btn[data-hub-screen]');
       if (hubBtn) {
         const targetScreen = hubBtn.getAttribute('data-hub-screen');
+        const fromHub = hubBtn.getAttribute('data-parent-hub') || hubBtn.closest('.js-hub-subnav-mount')?.getAttribute('data-hub') || '';
+        if (targetScreen === 'standalone-portals') {
+          state.portalsParentHub = fromHub === 'events-dispatch' ? 'events-dispatch' : 'gates-terminals';
+        }
         if (targetScreen) {
           switchScreen(targetScreen);
         }
@@ -28515,33 +29594,33 @@
 
     const notifMarkRead = document.getElementById('topbar-notif-mark-read');
     if (notifMarkRead) {
-      notifMarkRead.addEventListener('click', async () => {
-        const idsToMark = state.notifications
-          .map((n) => (n && n.id ? String(n.id) : ''))
-          .filter(Boolean);
-        idsToMark.forEach((id) => state.readNotifIds.add(id));
-        state.notifications.forEach((n) => {
-          n.unread = false;
-        });
-        state.unreadNotifCount = 0;
+      notifMarkRead.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const idsToMark = (state.notifications || [])
+          .filter((n) => n && n.id && n.unread)
+          .map((n) => String(n.id));
+        if (idsToMark.length === 0) return;
+
+        scheduleNotifAutoClear(idsToMark);
+        syncDynamicNotifications();
         renderTopbarAndKpis();
-        renderNotificationsList();
-        showToast('All notifications marked as read.');
-        if (idsToMark.length > 0) {
-          try {
-            const res = await fetch('api.php?action=mark_notifications_read', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ notif_ids: idsToMark }),
-            });
-            const data = await res.json();
-            if (data && data.ok && Array.isArray(data.read_notif_ids)) {
-              state.readNotifIds = new Set(data.read_notif_ids.map((id) => String(id)));
-              syncDynamicNotifications();
-            }
-          } catch (err) {
-            // Local read state remains active in memory for this session
+        renderNotificationsList(true);
+        showToast('Marked as read — clearing in 10s.');
+        try {
+          const res = await fetch('api.php?action=mark_notifications_read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notif_ids: idsToMark }),
+          });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.read_notif_ids)) {
+            const merged = new Set(data.read_notif_ids.map((id) => String(id)));
+            Object.keys(state.notifReadExpireAt || {}).forEach((k) => merged.add(String(k)));
+            state.readNotifIds = merged;
+            syncDynamicNotifications();
           }
+        } catch (err) {
+          // Local read + 10s auto-clear state remains active
         }
       });
     }
@@ -32399,6 +33478,7 @@
             renderClearanceMatrixCards();
             showToast(data.message || `Clearance Tier ${code} saved successfully.`);
             await fetchBootstrap(false);
+            renderPermissionMatrixScreen();
           } else {
             showToast(data.error || 'Failed to save clearance tier.');
           }
@@ -32713,6 +33793,7 @@
     if (rolesSearchInp) {
       rolesSearchInp.addEventListener('input', (e) => {
         state.rolesSearch = e.target.value;
+        state.rolesPage = 1;
         renderRolesScreen();
       });
     }
@@ -32720,6 +33801,7 @@
     if (rolesTierSel) {
       rolesTierSel.addEventListener('change', (e) => {
         state.rolesFilterTier = e.target.value;
+        state.rolesPage = 1;
         renderRolesScreen();
       });
     }
@@ -32727,18 +33809,216 @@
     if (rolesDeptSel) {
       rolesDeptSel.addEventListener('change', (e) => {
         state.rolesFilterDept = e.target.value;
+        state.rolesPage = 1;
+        renderRolesScreen();
+      });
+    }
+    const rolesStatusSel = document.getElementById('roles-filter-status');
+    if (rolesStatusSel) {
+      rolesStatusSel.addEventListener('change', (e) => {
+        state.rolesFilterStatus = e.target.value;
+        state.rolesPage = 1;
         renderRolesScreen();
       });
     }
 
-    // Global click listener for Edit Role, Delete Role, and Filter Crew by Role
+    // Role Builder Header, Display Mode & Inline Create/Edit Workspace Bindings (v110)
+    document.getElementById('rb-create-role-btn')?.addEventListener('click', () => openRoleBuilderEditor(null));
+    document.getElementById('rb-open-matrix-btn')?.addEventListener('click', () => switchUsersView('matrix'));
+    document.querySelectorAll('.js-roles-display-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.rolesDisplayMode = btn.getAttribute('data-mode') === 'table' ? 'table' : 'cards';
+        renderRolesScreen();
+      });
+    });
+
+    document.getElementById('rb-editor-back-btn')?.addEventListener('click', () => closeRoleBuilderEditor(true));
+    document.getElementById('rb-editor-cancel-btn')?.addEventListener('click', () => closeRoleBuilderEditor(true));
+    document.getElementById('rb-editor-draft-btn')?.addEventListener('click', () => saveRoleFromBuilder(true));
+    document.getElementById('rb-editor-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveRoleFromBuilder(false);
+    });
+
+    const rbTitleInp = document.getElementById('rb-input-title');
+    const rbKeyInp = document.getElementById('rb-input-key');
+    if (rbTitleInp) {
+      rbTitleInp.addEventListener('input', () => {
+        markRoleEditorDirty(true);
+        const rid = Number(document.getElementById('rb-editor-role-id')?.value || 0);
+        if (rid === 0 && rbKeyInp && !rbKeyInp.readOnly) {
+          rbKeyInp.value = rbTitleInp.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        }
+      });
+    }
+    ['rb-input-key', 'rb-input-desc', 'rb-input-dept'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', () => markRoleEditorDirty(true));
+      document.getElementById(id)?.addEventListener('change', () => markRoleEditorDirty(true));
+    });
+    document.getElementById('rb-input-tier')?.addEventListener('change', () => {
+      markRoleEditorDirty(true);
+      updateRoleEditorTierPreview();
+    });
+    ['rb-status-active', 'rb-status-draft'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        syncRoleEditorStatusRadios();
+        markRoleEditorDirty(true);
+      });
+    });
+    document.getElementById('rb-input-clone')?.addEventListener('change', (e) => {
+      const srcKey = String(e.target.value || '').trim().toLowerCase();
+      if (!srcKey) return;
+      const srcRole = (state.roles || []).find((r) => String(r.role_key || '').toLowerCase() === srcKey);
+      state.roleEditorDraftPerms = JSON.parse(JSON.stringify(getRolePermissionMap(srcKey)));
+      if (srcRole && srcRole.clearance_level) {
+        const tierSel = document.getElementById('rb-input-tier');
+        if (tierSel) tierSel.value = srcRole.clearance_level;
+        updateRoleEditorTierPreview();
+      }
+      renderRoleEditorModuleStrips(document.getElementById('rb-input-key')?.value || '');
+      markRoleEditorDirty(true);
+      showToast(`Cloned permissions from ${srcRole ? srcRole.title : srcKey}.`);
+    });
+    document.getElementById('rb-editor-modules-list')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('.js-rb-editor-perm-cb');
+      if (!cb) return;
+      const mod = cb.getAttribute('data-module');
+      const act = cb.getAttribute('data-action');
+      if (!mod || !act) return;
+      if (!state.roleEditorDraftPerms[mod]) state.roleEditorDraftPerms[mod] = { view: 0, create: 0, edit: 0, delete: 0 };
+      state.roleEditorDraftPerms[mod][act] = cb.checked ? 1 : 0;
+      if (cb.checked && act !== 'view') {
+        state.roleEditorDraftPerms[mod].view = 1; // Granting create/edit/delete also ensures view access
+      }
+      renderRoleEditorModuleStrips(document.getElementById('rb-input-key')?.value || '');
+      markRoleEditorDirty(true);
+    });
+    document.getElementById('rb-perms-select-all-btn')?.addEventListener('click', () => {
+      getCanonicalRoleModulesClient().forEach((m) => {
+        const allowed = Array.isArray(m.actions) ? m.actions : [];
+        state.roleEditorDraftPerms[m.key] = {
+          view: allowed.includes('view') ? 1 : 0,
+          create: allowed.includes('create') ? 1 : 0,
+          edit: allowed.includes('edit') ? 1 : 0,
+          delete: allowed.includes('delete') ? 1 : 0,
+        };
+      });
+      renderRoleEditorModuleStrips(document.getElementById('rb-input-key')?.value || '');
+      markRoleEditorDirty(true);
+    });
+    document.getElementById('rb-perms-clear-all-btn')?.addEventListener('click', () => {
+      getCanonicalRoleModulesClient().forEach((m) => {
+        state.roleEditorDraftPerms[m.key] = { view: 0, create: 0, edit: 0, delete: 0 };
+      });
+      renderRoleEditorModuleStrips(document.getElementById('rb-input-key')?.value || '');
+      markRoleEditorDirty(true);
+    });
+
+    // Quick Inspect Role Modal Bindings
+    ['close-role-inspect-x', 'close-role-inspect-done'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', () => closeRoleInspectModal());
+    });
+    document.getElementById('ri-edit-btn')?.addEventListener('click', () => {
+      const r = (state.roles || []).find((x) => Number(x.id) === Number(state.inspectingRoleId));
+      if (r) openRoleBuilderEditor(r);
+    });
+    document.getElementById('ri-delete-btn')?.addEventListener('click', () => {
+      const r = (state.roles || []).find((x) => Number(x.id) === Number(state.inspectingRoleId));
+      if (r) deleteRoleById(r.id, r.title, r.staff_count);
+    });
+    document.getElementById('ri-users-stat-btn')?.addEventListener('click', () => {
+      const r = (state.roles || []).find((x) => Number(x.id) === Number(state.inspectingRoleId));
+      if (!r) return;
+      closeRoleInspectModal();
+      switchUsersView('personnel');
+      const searchInput = document.getElementById('users-search-input');
+      if (searchInput) {
+        searchInput.value = r.role_key;
+        state.usersSearch = r.role_key;
+        state.usersPage = 1;
+        renderUsersScreen();
+      }
+    });
+
+    // Permission Matrix Tab 3 Bindings (Image 3)
+    document.querySelectorAll('.js-pm-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchPermissionMatrixMode(btn.getAttribute('data-pm-mode') || 'module_access');
+      });
+    });
+    document.getElementById('pm-role-select')?.addEventListener('change', (e) => {
+      state.pmSelectedRoleKey = String(e.target.value || 'admin').toLowerCase();
+      state.pmDraftPerms = null;
+      renderPermissionMatrixScreen();
+    });
+    document.getElementById('pm-roles-overview-list')?.addEventListener('click', (e) => {
+      const row = e.target.closest('.js-pm-select-role');
+      if (!row) return;
+      state.pmSelectedRoleKey = String(row.getAttribute('data-role-key') || 'admin').toLowerCase();
+      state.pmDraftPerms = null;
+      renderPermissionMatrixScreen();
+    });
+    document.getElementById('pm-matrix-tbody')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('.js-pm-matrix-cb');
+      if (!cb) return;
+      const rk = String(state.pmSelectedRoleKey || '').toLowerCase();
+      if (isLockedAdminRoleKey(rk)) return;
+      if (!state.pmDraftPerms || state.pmDraftPerms._roleKey !== rk) {
+        state.pmDraftPerms = { _roleKey: rk, perms: JSON.parse(JSON.stringify(getRolePermissionMap(rk))) };
+      }
+      const mod = cb.getAttribute('data-module');
+      const act = cb.getAttribute('data-action');
+      if (!mod || !act) return;
+      if (!state.pmDraftPerms.perms[mod]) state.pmDraftPerms.perms[mod] = { view: 0, create: 0, edit: 0, delete: 0 };
+      state.pmDraftPerms.perms[mod][act] = cb.checked ? 1 : 0;
+      if (cb.checked && act !== 'view') {
+        state.pmDraftPerms.perms[mod].view = 1;
+      }
+      renderPermissionMatrixTableOnly();
+    });
+    document.getElementById('pm-reset-btn')?.addEventListener('click', () => {
+      state.pmDraftPerms = null;
+      renderPermissionMatrixTableOnly();
+      showToast('Reverted unsaved permission changes.');
+    });
+    document.getElementById('pm-save-btn')?.addEventListener('click', () => savePermissionMatrixChanges());
+    document.getElementById('pm-jump-role-builder-btn')?.addEventListener('click', () => switchUsersView('roles'));
+    document.getElementById('pm-open-audit-log-btn')?.addEventListener('click', () => openPermissionAuditModal());
+    ['close-pm-audit-modal-x', 'close-pm-audit-modal-btn'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', () => {
+        document.getElementById('permission-audit-modal')?.classList.remove('open');
+      });
+    });
+    document.getElementById('pm-staff-search-input')?.addEventListener('input', (e) => {
+      state.pmStaffSearch = e.target.value;
+      renderBatchesAndMatrixScreen();
+    });
+
+    // Global click listener for Role Inspect Card, Edit Role, Delete Role, and Filter Crew by Role
+    document.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('js-open-role-inspect')) {
+        e.preventDefault();
+        const rid = Number(e.target.getAttribute('data-role-id'));
+        const r = (state.roles || []).find((x) => Number(x.id) === rid);
+        if (r) openRoleInspectModal(r);
+      }
+    });
     document.addEventListener('click', async (e) => {
+      // 0. Quick Inspect Role Card
+      const inspectCard = e.target.closest('.js-open-role-inspect');
+      if (inspectCard && !e.target.closest('button:not(.js-open-role-inspect)')) {
+        const rid = Number(inspectCard.getAttribute('data-role-id'));
+        const r = (state.roles || []).find((x) => Number(x.id) === rid);
+        if (r) openRoleInspectModal(r);
+        return;
+      }
+
       // 1. Edit Role
       const editRoleBtn = e.target.closest('.js-edit-role');
       if (editRoleBtn) {
         const rid = Number(editRoleBtn.getAttribute('data-role-id'));
         const r = (state.roles || []).find((x) => Number(x.id) === rid);
-        if (r) openRoleModal(r);
+        if (r) openRoleBuilderEditor(r);
         return;
       }
 
@@ -32748,42 +34028,7 @@
         const rid = Number(delRoleBtn.getAttribute('data-role-id'));
         const title = delRoleBtn.getAttribute('data-role-title') || 'this role';
         const assigned = Number(delRoleBtn.getAttribute('data-assigned') || 0);
-
-        if (assigned > 0) {
-          showToast(`Cannot delete "${title}": ${assigned} staff members are assigned to this role. Please reassign them first.`);
-          return;
-        }
-
-        const { confirmed: confirmDelete } = await showConfirmModal({
-          title: 'Delete Technical Role',
-          message: `Are you sure you want to permanently delete technical role "${title}"?`,
-          confirmText: 'Delete Role',
-          tone: 'danger',
-        });
-        if (!confirmDelete) return;
-
-        try {
-          const res = await fetch('api.php?action=delete_role', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: rid }),
-          });
-          const data = await res.json();
-          if (data && data.ok) {
-            if (Array.isArray(data.roles)) state.roles = data.roles;
-            else state.roles = state.roles.filter((x) => Number(x.id) !== rid);
-            renderRolesScreen();
-            populateRoleDropdowns();
-            showToast(data.message || `Role "${title}" deleted successfully.`);
-          } else {
-            showToast(data.error || 'Failed to delete role.');
-          }
-        } catch (err) {
-          state.roles = state.roles.filter((x) => Number(x.id) !== rid);
-          renderRolesScreen();
-          populateRoleDropdowns();
-          showToast(`Role "${title}" deleted (Offline mode).`);
-        }
+        await deleteRoleById(rid, title, assigned);
         return;
       }
 
@@ -34841,6 +36086,7 @@
               if (Array.isArray(data.clearanceMatrix)) state.clearanceMatrix = data.clearanceMatrix;
               renderClearanceMatrixCards();
               await fetchBootstrap(false);
+              renderPermissionMatrixScreen();
             } else if (type === 'user') {
               await fetchBootstrap(false);
               renderUsersScreen();
