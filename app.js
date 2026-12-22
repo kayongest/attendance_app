@@ -2215,7 +2215,7 @@
       if (hub === 'events-dispatch') {
         if (canDispatch) { tabsHtml += buildBtn('dispatch-flow', 'Dispatch Flow', { parentHub: 'events-dispatch' }); tabCount++; }
         if (canPortals && !isTech) {
-          tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'events-dispatch' });
+          tabsHtml += buildBtn('standalone-portals', 'Gates', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'events-dispatch' });
           tabCount++;
         }
         if (canEvents) { tabsHtml += buildBtn('events', isEventScopedHubRole ? 'My Event Venues' : 'Events & Venues', { parentHub: 'events-dispatch' }); tabCount++; }
@@ -2227,18 +2227,18 @@
       } else if (hub === 'gates-terminals') {
         if (isStockMgrOnly) {
           if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
-          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
           if (canEvents) { tabsHtml += buildBtn('events', 'Facility Gates & Warehouses', { parentHub: 'gates-terminals' }); tabCount++; }
           if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief Approvals', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn', parentHub: 'gates-terminals' }); tabCount++; }
           if (canCalltime) { actionsHtml += buildBtn('calltime', 'Call Time', { isQuick: true, icon: 'metric-clock-3', badge: activeCallTime, parentHub: 'gates-terminals' }); tabCount++; }
         } else if (isStockCtrl) {
           if (canTerminals) { tabsHtml += buildBtn('terminals', 'Live Gate Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
-          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
+          if (canPortals) { tabsHtml += buildBtn('standalone-portals', 'Gates', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' }); tabCount++; }
           if (canRelief) { tabsHtml += buildBtn('shift-relief', 'Shift Relief', { badge: srCount > 0 ? String(srCount) : '', badgeTone: 'warn', parentHub: 'gates-terminals' }); tabCount++; }
         } else {
           if (canTerminals) { tabsHtml += buildBtn('terminals', isTech ? 'My Workspace' : 'Live Scanner', { parentHub: 'gates-terminals' }); tabCount++; }
           if (canPortals && !isTech) {
-            tabsHtml += buildBtn('standalone-portals', 'Gates & Venues Portals', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' });
+            tabsHtml += buildBtn('standalone-portals', 'Gates', { badge: portalCount > 0 ? String(portalCount) : '', parentHub: 'gates-terminals' });
             tabCount++;
           }
           if (canRelief && !isTech) {
@@ -6220,7 +6220,7 @@
       switchEventsHubTab(state.eventsHubTab || 'directory');
     }
     if (state.activeScreen === 'users') {
-      switchUsersView(state.usersViewMode || 'personnel');
+      switchUsersView(state.usersViewMode || 'personnel', { preserveRoleEditor: true });
     }
     if (state.activeScreen === 'settings' && state.settingsTab === 'dispatch') {
       renderSettingsDispatchSection();
@@ -12098,7 +12098,7 @@
     renderBatchesAndMatrixScreen();
   }
 
-  function switchUsersView(mode) {
+  function switchUsersView(mode, opts = {}) {
     const isAdmin = isCurrentUserAdmin();
     const canViewRolesMatrix = isAdmin || hasRoleModulePermission('roles_clearance', 'view') === true;
     let safeMode = mode;
@@ -12179,8 +12179,10 @@
     if (mode === 'matrix') {
       renderUsersMatrixScreen();
     } else if (mode === 'roles') {
-      closeRoleBuilderEditor(false);
-      renderRolesScreen();
+      if (!opts.preserveRoleEditor || !state.roleEditorOpen) {
+        closeRoleBuilderEditor(false);
+        renderRolesScreen();
+      }
     } else if (mode === 'departments') {
       renderDepartmentsScreen();
     } else if (mode === 'navigation') {
@@ -14632,16 +14634,16 @@
       return state.roleModules;
     }
     return [
-      { key: 'dashboard', label: 'Dashboard', description: 'Gate Operations Dashboard, Live Activity Timeline, Traffic & Analytics', actions: ['view', 'edit'] },
+      { key: 'dashboard', label: 'Dashboard', description: 'Gate Operations Dashboard, Live Activity Timeline, Traffic & Analytics', actions: ['view', 'create', 'edit', 'delete'] },
       { key: 'events_dispatch', label: 'Events & Dispatch', description: 'Event creation, 4-Tier Dispatch Flow, timers & crew scheduling', actions: ['view', 'create', 'edit', 'delete'] },
-      { key: 'gates_terminals', label: 'Gates & Terminals', description: 'Gate scanner terminals (#pane-kiosk), check-in/out & Shift Relief', actions: ['view', 'create', 'edit'] },
+      { key: 'gates_terminals', label: 'Gates & Terminals', description: 'Gate scanner terminals (#pane-kiosk), check-in/out & Shift Relief', actions: ['view', 'create', 'edit', 'delete'] },
       { key: 'crew_badges', label: 'Crew & Badges', description: 'Personnel directory, staff provisioning, RFID badges & bulk tools', actions: ['view', 'create', 'edit', 'delete'] },
       { key: 'leave_requests', label: 'Leave Requests', description: 'Leave applications, 4-step approvals, timers & employee balances', actions: ['view', 'create', 'edit', 'delete'] },
-      { key: 'rollcall_calltime', label: 'Roll-Call & Call Time', description: 'Premise roll-calls, random checks & checkpoint call-time scheduling', actions: ['view', 'create', 'edit'] },
-      { key: 'wrapup_reports', label: 'Wrap-Up Reports', description: 'Event wrap-up timesheets, attendance exports & workforce analytics', actions: ['view', 'edit'] },
+      { key: 'rollcall_calltime', label: 'Roll-Call & Call Time', description: 'Premise roll-calls, random checks & checkpoint call-time scheduling', actions: ['view', 'create', 'edit', 'delete'] },
+      { key: 'wrapup_reports', label: 'Wrap-Up Reports', description: 'Event wrap-up timesheets, attendance exports & workforce analytics', actions: ['view', 'create', 'edit', 'delete'] },
       { key: 'portals_venues', label: 'Portals & Venues', description: 'Warehouses, event venues, standalone gate terminals & Gate PINs', actions: ['view', 'create', 'edit', 'delete'] },
       { key: 'roles_clearance', label: 'Roles & Clearance', description: 'Role Builder, Permission Matrix, Clearance Tiers (L1–L8) & Departments', actions: ['view', 'create', 'edit', 'delete'] },
-      { key: 'system_settings', label: 'System Settings', description: 'Branding, Hero Banner layout, Navigation, Widgets & System Controls', actions: ['view', 'edit'] },
+      { key: 'system_settings', label: 'System Settings', description: 'Branding, Hero Banner layout, Navigation, Widgets & System Controls', actions: ['view', 'create', 'edit', 'delete'] },
     ];
   }
 
@@ -15124,8 +15126,8 @@
         if (checked) enabledCount++;
         const lbl = act.charAt(0).toUpperCase() + act.slice(1);
         return `
-          <label class="rb-perm-check-label">
-            <input type="checkbox" class="js-rb-editor-perm-cb" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
+          <label class="rb-perm-check-label${locked ? ' is-locked-full' : ''}">
+            <input type="checkbox" class="js-rb-editor-perm-cb${locked ? ' is-locked-full' : ''}" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
             <span>${escapeHtml(lbl)}</span>
           </label>
         `;
@@ -15487,7 +15489,7 @@
         const disabledAttr = (locked || !canSaveMatrix) ? 'disabled' : '';
         return `
           <td class="is-center">
-            <input type="checkbox" class="pm-matrix-cb js-pm-matrix-cb" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${disabledAttr} aria-label="${escapeHtml(m.label)} ${escapeHtml(act)}" />
+            <input type="checkbox" class="pm-matrix-cb js-pm-matrix-cb${locked ? ' is-locked-full' : ''}" data-module="${escapeHtml(m.key)}" data-action="${escapeHtml(act)}" ${checked ? 'checked' : ''} ${disabledAttr} aria-label="${escapeHtml(m.label)} ${escapeHtml(act)}" />
           </td>
         `;
       }).join('');
