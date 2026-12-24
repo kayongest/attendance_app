@@ -481,14 +481,13 @@ function ensureRolesTable(PDO $pdo): void
         } else {
             // Backfill required workflow & operational hierarchy roles on already-populated DBs
             $requiredRoles = [
-                ['cto', 'CTO (Executive View)', 'CTO (Executive View)', 'L4_ALL_ACCESS', 'Executive', 'Company-wide read-only executive oversight across live attendance reports, full 5-tier Dispatch Flow, and Wrap-Up reports.', 1],
-                ['stock_manager', 'Stock Logistics Manager', 'Stock Logistics Manager', 'L4_ALL_ACCESS', 'Warehouse', 'Oversees warehouse hubs, inventory movement, and logistics personnel onboarding.', 1],
-                ['project_manager', 'Project Manager', 'Project Manager', 'L4_ALL_ACCESS', 'Executive', 'End-to-end event orchestration, client liaison, call times, and department dispatch approvals.', 1],
-                ['event_coordinator', 'Event Coordinator', 'Event Coordinator', 'L4_ALL_ACCESS', 'Production', 'Coordinates event schedules, Technical Lead assignments, and cross-department crew readiness.', 1],
-                ['electrical_tech', 'Electrical Technician', 'Electrical Technician', 'L2_TECH_STAGE', 'Electrical', 'Manages 3-phase distros, generator sync, power load balancing, and stage electrical safety.', 0],
-                ['interpretation_tech', 'Interpretation Technician', 'Interpretation Technician', 'L2_TECH_STAGE', 'Interpretation', 'Sets up Bosch/IR interpretation booths, delegate receivers, and multilingual audio routing.', 0],
-                ['security_manager', 'Security Manager', 'Security Manager', 'L4_ALL_ACCESS', 'Security', 'Reviews initial event support requests, approves Support Staff deployments, and confirms which Security/Support crew to deploy.', 1],
-                ['support_staff', 'Support Staff', 'Support Staff', 'L1_VENUE_BASIC', 'Support Staff', 'Site runners, hospitality loaders, cable assistants, and rapid venue turnaround support.', 0],
+                ['cto', 'CTO (Executive View)', 'CTO (Executive View)', 'L4_ALL_ACCESS', 'Executive & HR', 'Company-wide executive oversight across live attendance reports, full 5-tier Dispatch Flow, Wrap-Up reports & Step 3 leave approvals.', 1],
+                ['hr', 'Human Resources (HR)', 'Human Resources (HR)', 'L4_ALL_ACCESS', 'Executive & HR', 'Workforce monitoring, leave balances/policies & Step 4 final leave approvals.', 1],
+                ['stock_manager', 'Stock Manager', 'Stock Manager', 'L4_ALL_ACCESS', 'Warehouse', 'Oversees warehouse hubs, Shift Relief approvals & Gate Controller leave approvals.', 1],
+                ['project_manager', 'Project Manager', 'Project Manager', 'L6_SPECIALIZED_OPS', 'Operations', 'End-to-end event orchestration, client liaison, call times, and department dispatch approvals.', 1],
+                ['event_coordinator', 'Event Coordinator', 'Event Coordinator', 'L4_ALL_ACCESS', 'Operations', 'Coordinates event schedules, Technical Lead assignments, and cross-department crew readiness.', 1],
+                ['security_manager', 'Security Manager', 'Security Manager', 'L7_LEVEL_7_SECURITY', 'Security', 'Reviews initial event support requests, approves Support Staff deployments, and confirms which Security/Support crew to deploy.', 1],
+                ['support_staff', 'Support Staff', 'Support Staff', 'L1_VENUE_BASIC', 'Support Staff', 'Site runners, hospitality loaders, decorators, and rapid venue turnaround support.', 1],
             ];
             $chkStmt = $pdo->prepare("SELECT COUNT(*) FROM `roles` WHERE `role_key` = ?");
             $insStmt = $pdo->prepare("INSERT INTO `roles` (`role_key`, `role_name`, `title`, `clearance_level`, `department`, `description`, `is_system`, `is_active`) VALUES (?, ?, ?, ?, ?, ?, ?, 1)");
@@ -1125,11 +1124,59 @@ function checkRoleMatrixPermission(?PDO $pdo, ?array $caller, string $moduleKey,
     ];
 }
 
+function resolveCanonicalDepartment(PDO $pdo, string $rawDept): string
+{
+    $clean = trim($rawDept);
+    if ($clean === '') {
+        return 'Audio';
+    }
+    ensureDepartmentsTable($pdo);
+    $low = strtolower($clean);
+    $aliases = [
+        'sound' => 'audio',
+        'snd' => 'audio',
+        'logistics' => 'transport',
+        'log' => 'transport',
+        'production' => 'operations',
+        'scurt' => 'decoration & furniture',
+        'decoration' => 'decoration & furniture',
+        'decor' => 'decoration & furniture',
+        'furniture' => 'decoration & furniture',
+        'fur' => 'decoration & furniture',
+        'executive' => 'executive & hr',
+        'management' => 'executive & hr',
+        'administration' => 'executive & hr',
+        'hr' => 'executive & hr',
+        'support_staff' => 'support staff',
+    ];
+    $lookupLow = $aliases[$low] ?? $low;
+    try {
+        $rows = $pdo->query("SELECT `code`, `name`, `is_active` FROM `departments` ORDER BY `is_active` DESC, `id` ASC")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            if ((int) ($r['is_active'] ?? 1) !== 1) continue;
+            $rn = strtolower(trim((string) ($r['name'] ?? '')));
+            $rc = strtolower(trim((string) ($r['code'] ?? '')));
+            if ($lookupLow === $rn || $lookupLow === $rc || $low === $rn || $low === $rc) {
+                return trim((string) $r['name']);
+            }
+        }
+        // Fallback match including inactive departments if exact name was explicitly sent
+        foreach ($rows as $r) {
+            $rn = strtolower(trim((string) ($r['name'] ?? '')));
+            $rc = strtolower(trim((string) ($r['code'] ?? '')));
+            if ($low === $rn || $low === $rc) {
+                return trim((string) $r['name']);
+            }
+        }
+    } catch (Throwable $e) {}
+    return $clean;
+}
+
 function getDepartmentsList(PDO $pdo, array $crew = []): array
 {
     ensureDepartmentsTable($pdo);
     try {
-        $stmt = $pdo->query("SELECT * FROM `departments` ORDER BY `name` ASC, `id` ASC");
+        $stmt = $pdo->query("SELECT * FROM `departments` ORDER BY `is_active` DESC, FIELD(`dept_cluster`, 'technical_branch', 'field_ops', 'command_corporate'), `name` ASC, `id` ASC");
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if (!empty($rows)) {
             $deptCounts = [];
@@ -1148,13 +1195,21 @@ function getDepartmentsList(PDO $pdo, array $crew = []): array
 
                 $rolesCount = 0;
                 try {
-                    $rStmt = $pdo->prepare("SELECT COUNT(*) FROM `roles` WHERE LOWER(`department`) = ? OR LOWER(`department`) = ?");
+                    $rStmt = $pdo->prepare("SELECT COUNT(*) FROM `roles` WHERE `is_active` = 1 AND (LOWER(`department`) = ? OR LOWER(`department`) = ?)");
                     $rStmt->execute([$nameLower, $codeLower]);
                     $rolesCount = (int) $rStmt->fetchColumn();
                 } catch (Throwable $e) {}
 
                 $rawPrefix = sanitizeBadgePrefix((string) ($r['badge_prefix'] ?? ''));
                 $effectivePrefix = $rawPrefix !== '' ? $rawPrefix : defaultBadgePrefixForDepartment((string) $r['name'], (string) $r['code']);
+                $cluster = trim((string) ($r['dept_cluster'] ?? 'field_ops'));
+                if (!in_array($cluster, ['technical_branch', 'field_ops', 'command_corporate'], true)) {
+                    $cluster = 'field_ops';
+                }
+                $approverRole = strtolower(trim((string) ($r['approver_role'] ?? 'tech_lead')));
+                if ($approverRole === '') {
+                    $approverRole = 'tech_lead';
+                }
 
                 $list[] = [
                     'id' => (int) $r['id'],
@@ -1162,6 +1217,8 @@ function getDepartmentsList(PDO $pdo, array $crew = []): array
                     'badge_prefix' => $effectivePrefix,
                     'name' => trim((string)$r['name']),
                     'description' => trim((string)($r['description'] ?? '')),
+                    'dept_cluster' => $cluster,
+                    'approver_role' => $approverRole,
                     'is_active' => (int) ($r['is_active'] ?? 1),
                     'staff_count' => $staffCount,
                     'roles_count' => $rolesCount,
@@ -7838,7 +7895,8 @@ try {
 
         if ($userId > 0) {
             $tier = normalizeClearanceTier($newLevel);
-            $stockMode = ($tier['code'] === 'L1') ? 'none' : 'all';
+            $stockRuleLow = strtolower(trim((string) ($tier['stock_rule'] ?? ($tier['code'] === 'L1' ? 'no' : 'all'))));
+            $stockMode = in_array($stockRuleLow, ['no', 'none'], true) ? 'none' : 'all';
             $upd = $pdo->prepare("
                 UPDATE `user_badges`
                 SET `clearance_level` = ?, `stock_access_mode` = ?, `badge_status` = ?
@@ -10053,7 +10111,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $email = trim((string) ($_POST['email'] ?? $jsonBody['email'] ?? ''));
         $phone = trim((string) ($_POST['phone'] ?? $jsonBody['phone'] ?? ''));
         $role = trim((string) ($_POST['role'] ?? $jsonBody['role'] ?? 'technician'));
-        $department = trim((string) ($_POST['department'] ?? $jsonBody['department'] ?? 'Audio'));
+        $department = resolveCanonicalDepartment($pdo, trim((string) ($_POST['department'] ?? $jsonBody['department'] ?? 'Audio')));
         $clearanceLevel = trim((string) ($_POST['clearance_level'] ?? $jsonBody['clearance_level'] ?? 'L2_TECH_STAGE'));
         $stockAccessMode = trim((string) ($_POST['stock_access_mode'] ?? $jsonBody['stock_access_mode'] ?? 'assigned_only'));
         $venueAccessMode = trim((string) ($_POST['venue_access_mode'] ?? $jsonBody['venue_access_mode'] ?? 'all'));
@@ -10320,9 +10378,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'stockcontroller' => 'stock_controller',
             'sitemanager' => 'stock_manager',
             'stockmanager' => 'stock_manager',
-            'administrator' => 'admin',
+            'administrator' => 'administrator',
+            'superadministrator' => 'administrator',
+            'superadmin' => 'administrator',
             'systemadministrator' => 'admin',
             'sysadmin' => 'admin',
+            'transport' => 'driver',
+            'decorator' => 'support_staff',
             'technicallead' => 'tech_lead',
             'techlead' => 'tech_lead',
             'projectmanager' => 'project_manager',
@@ -10982,7 +11044,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     continue;
                 }
 
-                $newDept = ($item['department'] !== null && $item['department'] !== '') ? mb_substr($item['department'], 0, 50) : $curDept;
+                $newDept = ($item['department'] !== null && $item['department'] !== '') ? mb_substr(resolveCanonicalDepartment($pdo, $item['department']), 0, 50) : $curDept;
                 $newRoleKey = $curRole;
                 $newAccessModes = null;
                 $roleChanged = false;
@@ -11473,6 +11535,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $code = strtoupper(trim((string) ($_POST['code'] ?? $jsonBody['code'] ?? '')));
         $badgePrefix = sanitizeBadgePrefix((string) ($_POST['badge_prefix'] ?? $jsonBody['badge_prefix'] ?? ''));
         $description = trim((string) ($_POST['description'] ?? $jsonBody['description'] ?? ''));
+        $deptCluster = strtolower(trim((string) ($_POST['dept_cluster'] ?? $jsonBody['dept_cluster'] ?? 'field_ops')));
+        if (!in_array($deptCluster, ['technical_branch', 'field_ops', 'command_corporate'], true)) {
+            $deptCluster = 'field_ops';
+        }
+        $approverRole = strtolower(trim((string) ($_POST['approver_role'] ?? $jsonBody['approver_role'] ?? 'tech_lead')));
+        if (!in_array($approverRole, ['tech_lead', 'stock_manager', 'security_manager', 'cto', 'admin'], true)) {
+            $approverRole = 'tech_lead';
+        }
         $isActive = isset($_POST['is_active']) ? (int) $_POST['is_active'] : (int) ($jsonBody['is_active'] ?? 1);
 
         if ($name === '') {
@@ -11495,8 +11565,20 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 echo json_encode(['ok' => false, 'error' => "Department code '{$code}' is already in use by another department."]);
                 exit;
             }
-            $stmt = $pdo->prepare("UPDATE `departments` SET `name` = ?, `code` = ?, `badge_prefix` = ?, `description` = ?, `is_active` = ? WHERE `id` = ?");
-            $stmt->execute([$name, $code, $badgePrefix, $description, $isActive, $id]);
+            $prevStmt = $pdo->prepare("SELECT `name` FROM `departments` WHERE `id` = ? LIMIT 1");
+            $prevStmt->execute([$id]);
+            $prevName = trim((string) ($prevStmt->fetchColumn() ?: ''));
+
+            $stmt = $pdo->prepare("UPDATE `departments` SET `name` = ?, `code` = ?, `badge_prefix` = ?, `description` = ?, `dept_cluster` = ?, `approver_role` = ?, `is_active` = ? WHERE `id` = ?");
+            $stmt->execute([$name, $code, $badgePrefix, $description, $deptCluster, $approverRole, $isActive, $id]);
+
+            // Cascade department rename to users & roles so no staff become orphaned
+            if ($prevName !== '' && strcasecmp($prevName, $name) !== 0) {
+                try {
+                    $pdo->prepare("UPDATE `users` SET `department` = ? WHERE LOWER(TRIM(`department`)) = LOWER(?)")->execute([$name, $prevName]);
+                    $pdo->prepare("UPDATE `roles` SET `department` = ? WHERE LOWER(TRIM(`department`)) = LOWER(?)")->execute([$name, $prevName]);
+                } catch (Throwable $e) {}
+            }
             $msg = "Department '{$name}' updated successfully (Badge Prefix: {$badgePrefix}).";
         } else {
             $chk = $pdo->prepare("SELECT `id` FROM `departments` WHERE `code` = ?");
@@ -11505,8 +11587,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 echo json_encode(['ok' => false, 'error' => "Department code '{$code}' already exists."]);
                 exit;
             }
-            $stmt = $pdo->prepare("INSERT INTO `departments` (`name`, `code`, `badge_prefix`, `description`, `is_active`) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$name, $code, $badgePrefix, $description, $isActive]);
+            $stmt = $pdo->prepare("INSERT INTO `departments` (`name`, `code`, `badge_prefix`, `description`, `dept_cluster`, `approver_role`, `is_active`) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $code, $badgePrefix, $description, $deptCluster, $approverRole, $isActive]);
             $id = (int) $pdo->lastInsertId();
             $msg = "Department '{$name}' created successfully (Badge Prefix: {$badgePrefix}).";
         }

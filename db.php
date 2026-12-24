@@ -1645,11 +1645,17 @@ function ensureDepartmentsTable(PDO $pdo): void
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         ");
 
-        // Ensure `badge_prefix` column exists on pre-existing databases
+        // Ensure `badge_prefix`, `dept_cluster`, and `approver_role` columns exist on pre-existing databases
         try {
-            $colChk = $pdo->query("SHOW COLUMNS FROM `departments` LIKE 'badge_prefix'");
-            if ($colChk && !$colChk->fetch()) {
+            $deptCols = $pdo->query("SHOW COLUMNS FROM `departments`")->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('badge_prefix', $deptCols, true)) {
                 $pdo->exec("ALTER TABLE `departments` ADD COLUMN `badge_prefix` VARCHAR(20) DEFAULT NULL AFTER `code`");
+            }
+            if (!in_array('dept_cluster', $deptCols, true)) {
+                $pdo->exec("ALTER TABLE `departments` ADD COLUMN `dept_cluster` VARCHAR(32) NOT NULL DEFAULT 'field_ops' AFTER `description`");
+            }
+            if (!in_array('approver_role', $deptCols, true)) {
+                $pdo->exec("ALTER TABLE `departments` ADD COLUMN `approver_role` VARCHAR(64) NOT NULL DEFAULT 'tech_lead' AFTER `dept_cluster`");
             }
         } catch (Throwable $e) {}
 
@@ -1665,20 +1671,22 @@ function ensureDepartmentsTable(PDO $pdo): void
             $existingCount = (int) $pdo->query("SELECT COUNT(*) FROM `departments`")->fetchColumn();
             if ($existingCount === 0) {
                 $seedDepts = [
-                    ['VID', 'REAV', 'Video', 'LED walls, SDI/fiber switching, cameras, and projection technicians.'],
-                    ['SND', 'REAV', 'Sound', 'FOH audio arrays, monitor consoles, wireless RF, and sound engineering.'],
-                    ['LGT', 'REAV', 'Lighting', 'DMX universes, moving fixtures, dimmers, and stage lighting control.'],
-                    ['ELC', 'REAV', 'Electrical', 'Three-phase power distribution, generators, UPS, and stage power safety.'],
-                    ['RIG', 'REAV', 'Rigging', 'Truss motors, overhead rigging, bridle loads, and fall-arrest safety.'],
-                    ['INT', 'REAV', 'Interpretation', 'Simultaneous interpretation booths, Bosch/IR receivers, and language channels.'],
-                    ['SUP', 'RESUP', 'Support Staff', 'Stagehands, loaders, runners, and general event operations crew.'],
-                    ['OPS', 'REPDCT', 'Operations', 'Project Managers, Event Coordinators, and Technical Leads.'],
-                    ['WHS', 'REWH', 'Warehouse', 'Facility gate controllers, staging vaults, and logistics dispatch.'],
-                    ['SEC', 'RESEC', 'Security', 'Perimeter control, badge verification, and venue access enforcement.'],
-                    ['EXC', 'REMGT', 'Executive', 'Directors and executive all-access oversight.'],
-                    ['LOG', 'RELOG', 'Logistics', 'Fleet drivers and cross-site crew transport coordination.'],
+                    ['AUD',  'REAV',   'Audio',                  'FOH audio arrays, mixers, wireless RF, monitors & sound engineering.',               'technical_branch',  'tech_lead'],
+                    ['VID',  'REAV',   'Video',                  'LED video walls, cameras, projectors, switchers & SDI/fiber routing.',               'technical_branch',  'tech_lead'],
+                    ['LGT',  'REAV',   'Lighting',               'DMX universes, moving fixtures, dimmers & stage lighting design.',                   'technical_branch',  'tech_lead'],
+                    ['ELC',  'REAV',   'Electrical',             'Three-phase power distribution, generators, UPS & stage electrical safety.',         'technical_branch',  'tech_lead'],
+                    ['RIG',  'REAV',   'Rigging',                'Trusses, motors, load calculations, rigging bridles & overhead safety.',             'technical_branch',  'tech_lead'],
+                    ['SIS',  'REAV',   'Interpretation',         'Simultaneous interpretation booths, Bosch/IR headsets & language channels.',         'technical_branch',  'tech_lead'],
+                    ['WRH',  'REWH',   'Warehouse',              'Facility gates (Ndera, KCC, BK Arena), stock custody & gate controller operations.', 'field_ops',         'stock_manager'],
+                    ['TRSP', 'RELOG',  'Transport',              'Fleet drivers, equipment loading & cross-site crew transport logistics.',            'field_ops',         'stock_manager'],
+                    ['SEC',  'RESEC',  'Security',               'Perimeter control, badge verification & event venue access enforcement.',            'field_ops',         'security_manager'],
+                    ['SUP',  'RESUP',  'Support Staff',          'Stagehands, loaders, runners & general event support operations crew.',              'field_ops',         'security_manager'],
+                    ['DEC',  'REPDCT', 'Decoration & Furniture', 'Event decoration, venue drapes, staging furniture & scenic fixtures.',               'field_ops',         'security_manager'],
+                    ['OPS',  'REPDCT', 'Operations',             'Project Managers, Event Coordinators & cross-branch event orchestration.',           'command_corporate', 'cto'],
+                    ['MGT',  'REMGT',  'Executive & HR',         'Executive leadership (CTO), Human Resources & company-wide governance.',             'command_corporate', 'cto'],
+                    ['IT',   'REIT',   'IT',                     'Systems administration, network infrastructure, devices & software operations.',     'command_corporate', 'admin'],
                 ];
-                $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `badge_prefix`, `name`, `description`, `is_active`) VALUES (?, ?, ?, ?, 1)");
+                $ins = $pdo->prepare("INSERT IGNORE INTO `departments` (`code`, `badge_prefix`, `name`, `description`, `dept_cluster`, `approver_role`, `is_active`) VALUES (?, ?, ?, ?, ?, ?, 1)");
                 foreach ($seedDepts as $d) {
                     $ins->execute($d);
                 }

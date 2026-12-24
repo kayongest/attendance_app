@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222_v114" />
+  <link rel="stylesheet" href="styles.css?v=20261224_v117" />
 </head>
 
 <body>
@@ -2634,9 +2634,9 @@
                 </select>
 
                 <select id="roles-filter-status" class="scan-mode-select" aria-label="Filter Role Status">
+                  <option value="active" selected>Active Only</option>
                   <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="draft">Draft</option>
+                  <option value="draft">Archived / Draft</option>
                   <option value="system">System</option>
                   <option value="custom">Custom</option>
                 </select>
@@ -2965,6 +2965,11 @@
               </div>
 
               <div id="matrix-config-rows"></div>
+
+              <div class="table-footer" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 4px 6px; border-top: 1px solid var(--border-color); margin-top: 10px; flex-wrap: wrap; gap: 10px;">
+                <span class="results-count" id="pm-staff-results-footer">Showing 0 of 0 staff</span>
+                <div class="page-controls" id="pm-staff-page-controls" style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap;"></div>
+              </div>
             </section>
           </div>
         </div><!-- End #matrix-view-container -->
@@ -3031,11 +3036,18 @@
               </label>
 
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <select id="depts-filter-status" class="scan-mode-select" style="min-width: 150px;"
+                <select id="depts-filter-cluster" class="scan-mode-select" style="min-width: 170px;"
+                  aria-label="Filter Department Cluster">
+                  <option value="all">All Clusters</option>
+                  <option value="technical_branch">Technical Branches</option>
+                  <option value="field_ops">Field &amp; Gate Ops</option>
+                  <option value="command_corporate">Command &amp; Corporate</option>
+                </select>
+                <select id="depts-filter-status" class="scan-mode-select" style="min-width: 140px;"
                   aria-label="Filter Department Status">
+                  <option value="active" selected>Active Only</option>
                   <option value="all">All Statuses</option>
-                  <option value="active">Active Only</option>
-                  <option value="inactive">Inactive Only</option>
+                  <option value="inactive">Archived / Inactive</option>
                 </select>
                 <button type="button" class="btn btn-secondary-38 js-open-dept-badges-btn"
                   style="border-color: rgba(79, 70, 229, 0.4); color: #4f46e5;"
@@ -3053,15 +3065,16 @@
 
             <!-- Departments Table Container -->
             <div class="users-table-wrap" style="overflow-x: auto; width: 100%; margin-top: 14px;">
-              <div style="min-width: 1020px;">
+              <div style="min-width: 1160px;">
                 <div class="data-table-header">
-                  <div style="width: 100px;"><span class="th-label">Code</span></div>
-                  <div style="width: 120px;"><span class="th-label">Badge Prefix</span></div>
-                  <div style="width: 210px;"><span class="th-label">Department Name</span></div>
-                  <div style="flex: 1 0 220px; min-width: 0;"><span class="th-label">Description / Scope</span></div>
-                  <div style="width: 110px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
-                  <div style="width: 110px; text-align: center;"><span class="th-label">Roles Count</span></div>
-                  <div style="width: 90px;"><span class="th-label">Status</span></div>
+                  <div style="width: 90px;"><span class="th-label">Code</span></div>
+                  <div style="width: 115px;"><span class="th-label">Badge Prefix</span></div>
+                  <div style="width: 195px;"><span class="th-label">Department Name</span></div>
+                  <div style="width: 185px;"><span class="th-label">Cluster &amp; Approver</span></div>
+                  <div style="flex: 1 0 200px; min-width: 0;"><span class="th-label">Description / Scope</span></div>
+                  <div style="width: 105px; text-align: center;"><span class="th-label">Assigned Staff</span></div>
+                  <div style="width: 100px; text-align: center;"><span class="th-label">Roles</span></div>
+                  <div style="width: 82px;"><span class="th-label">Status</span></div>
                   <div style="width: 120px; text-align: right;"><span class="th-label">Actions</span></div>
                 </div>
 
@@ -7856,6 +7869,26 @@
         <div style="font-size: 11px; color: var(--text-muted); margin-top: -6px; margin-bottom: 12px;">
           New badges in this department will format as <strong id="dept-crud-prefix-preview" style="font-family: monospace; color: var(--text-primary);">REAV-01</strong> (auto-incremented).
         </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+          <div class="form-field" style="margin: 0;">
+            <label class="form-label" for="dept-crud-cluster">Operational Cluster *</label>
+            <select id="dept-crud-cluster" class="form-input">
+              <option value="technical_branch">Technical Branch (Dispatch 6-Branch)</option>
+              <option value="field_ops">Field, Gate &amp; Logistics Ops</option>
+              <option value="command_corporate">Command &amp; Corporate</option>
+            </select>
+          </div>
+          <div class="form-field" style="margin: 0;">
+            <label class="form-label" for="dept-crud-approver">Leave Step-1 Approver</label>
+            <select id="dept-crud-approver" class="form-input">
+              <option value="tech_lead">Technical Lead</option>
+              <option value="stock_manager">Stock Manager</option>
+              <option value="security_manager">Security Manager</option>
+              <option value="cto">CTO (Executive)</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+        </div>
         <div class="form-field" style="margin-bottom: 12px;">
           <label class="form-label" for="dept-crud-desc">Description &amp; Operational Scope</label>
           <textarea id="dept-crud-desc" class="form-input" rows="3"
@@ -8027,25 +8060,7 @@
               <span>All Roles</span>
             </label>
           </label>
-          <div class="nav-crud-roles-grid" id="nav-crud-roles-list">
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb"
-                value="admin,administrator" /> Administrator</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb"
-                value="manager,project_manager" /> Manager / PM</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="event_coordinator" />
-              Event Coordinator</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb"
-                value="tech_lead,technical_lead" /> Technical Lead</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="security_manager" />
-              Security Manager</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="stock_manager" /> Site
-              Manager</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb" value="stock_controller" />
-              Gate Controller</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-nav-role-cb"
-                value="technician,sound_engineer,lighting_tech,video_director,stage_manager,rigging_lead,electrical_tech,interpretation_tech,support_staff,user,security,driver" />
-              Crew, Tech &amp; Support</label>
-          </div>
+          <div class="nav-crud-roles-grid" id="nav-crud-roles-list"></div>
         </div>
 
         <div class="form-field" style="margin-bottom: 16px;">
@@ -8104,25 +8119,7 @@
               <span>All Roles</span>
             </label>
           </label>
-          <div class="nav-crud-roles-grid" id="ow-crud-roles-list">
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="admin,administrator" />
-              Administrator</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb"
-                value="manager,project_manager" /> Manager / PM</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="event_coordinator" />
-              Event Coordinator</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb"
-                value="tech_lead,technical_lead" /> Technical Lead</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="security_manager" />
-              Security Manager</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="stock_manager" /> Site
-              Manager</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb" value="stock_controller" />
-              Gate Controller</label>
-            <label class="nav-crud-role-opt"><input type="checkbox" class="js-ow-role-cb"
-                value="technician,sound_engineer,lighting_tech,video_director,stage_manager,rigging_lead,electrical_tech,interpretation_tech,support_staff,user,security,driver" />
-              Crew, Tech &amp; Support</label>
-          </div>
+          <div class="nav-crud-roles-grid" id="ow-crud-roles-list"></div>
         </div>
 
         <div class="form-field" style="margin-bottom: 16px;">
@@ -9701,7 +9698,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261222_v114"></script>
+  <script src="app.js?v=20261224_v117"></script>
 </body>
 
 </html>
