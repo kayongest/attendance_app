@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224_v117" />
+  <link rel="stylesheet" href="styles.css?v=20261228_v118" />
 </head>
 
 <body>
@@ -5625,36 +5625,35 @@
       <main class="screen-view" id="screen-dispatch-flow">
         <div class="overview-top-block">
           <div class="js-hub-subnav-mount" data-hub="events-dispatch"></div>
-          <div class="page-intro">
-            <div class="page-intro-heading">
-              <div class="page-title-with-badge">
-                <!-- <h1 class="page-title">Dispatch Flow</h1> -->
-                <span class="status-badge status-badge-purple-sm" id="dispatch-page-status-badge">5-Tier Pipeline</span>
-              </div>
-              <p class="page-subtitle">
-                Interactive command pipeline from Event Command &amp; Tech Lead Selection through 6 Technical
-                Departments, Support Fulfilment &amp; Readiness Audit.
-              </p>
+          <div class="df-compact-toolbar" id="dispatch-compact-toolbar">
+            <div class="df-compact-toolbar-left">
+              <select id="dispatch-page-event-select" class="form-input df-event-select" aria-label="Select Event"></select>
+              <span class="status-badge status-badge-purple-sm" id="dispatch-page-status-badge">Dispatch Flow</span>
             </div>
-            <div class="page-actions">
-              <div class="df-view-mode-toggle" id="dispatch-admin-view-toggle" role="tablist" aria-label="Dispatch display mode" style="display: none;">
-                <button type="button" class="df-view-mode-btn is-active" data-view-mode="cards" role="tab" aria-selected="true">Card View</button>
-                <button type="button" class="df-view-mode-btn" data-view-mode="pipeline" role="tab" aria-selected="false">5-Tier Pipeline</button>
-              </div>
-              <select id="dispatch-page-event-select" class="form-input" style="min-width: 175px; max-width: 220px;"></select>
-              <button type="button" class="btn btn-secondary-38" id="dispatch-page-reset-events-btn" style="display: none; color: #dc2626; border-color: rgba(220, 38, 38, 0.35);" title="Open System Reset Center for Events">
-                <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
-                <span>Reset Events</span>
-              </button>
-              <button type="button" class="btn btn-secondary-38" id="dispatch-page-create-event-btn">
-                <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" />
+            <div class="df-compact-toolbar-right">
+              <button type="button" class="btn btn-primary-38" id="dispatch-page-create-event-btn">
+                <img src="assets/plus-white.svg" alt="" class="svg-icon" />
                 <span>Create Event</span>
               </button>
-              <button type="button" class="btn btn-primary-38" id="dispatch-page-open-roster-btn">
-                <img src="assets/nav-team-members.svg" alt="" class="svg-icon"
-                  style="filter: brightness(0) invert(1);" />
-                <span>Assign Event Roster →</span>
-              </button>
+              <div class="df-more-menu-wrap" id="dispatch-more-menu-wrap" style="display: none;">
+                <button type="button" class="btn btn-secondary-38" id="dispatch-more-menu-btn" aria-expanded="false" aria-haspopup="menu">
+                  <span>More</span>
+                  <img src="assets/chevron-down-13.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
+                </button>
+                <div class="df-more-dropdown" id="dispatch-more-dropdown" role="menu" style="display: none;">
+                  <div class="df-more-dropdown-section" id="dispatch-admin-view-toggle" role="tablist" aria-label="Dispatch display mode" style="display: none;">
+                    <span class="df-more-section-label">Layout Mode</span>
+                    <div class="df-view-mode-toggle" style="width: 100%;">
+                      <button type="button" class="df-view-mode-btn is-active" data-view-mode="cards" role="tab" aria-selected="true" style="flex: 1;">Card Tabs</button>
+                      <button type="button" class="df-view-mode-btn" data-view-mode="pipeline" role="tab" aria-selected="false" style="flex: 1;">5-Tier Pipeline</button>
+                    </div>
+                  </div>
+                  <button type="button" class="df-more-dropdown-item is-danger" id="dispatch-page-reset-events-btn" role="menuitem" style="display: none;">
+                    <img src="assets/refresh-cw.svg" alt="" class="svg-icon" style="width: 14px; height: 14px;" />
+                    <span>Reset Events Center</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -9698,7 +9697,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261224_v117"></script>
+  <script src="app.js?v=20261228_v118"></script>
 </body>
 
 </html>

@@ -1,8 +1,8 @@
 /* aBility Manager — Service Worker (Offline Shell + Static Asset Cache) */
-const CACHE_NAME = 'ability-pwa-v20261224-117';
+const CACHE_NAME = 'ability-pwa-v20261228-118';
 const CORE_ASSETS = [
-  './styles.css?v=20261224_v117',
-  './app.js?v=20261224_v117',
+  './styles.css?v=20261228_v118',
+  './app.js?v=20261228_v118',
   './assets/vendor/qrcode.js',
   './assets/vendor/driver/driver.css',
   './assets/vendor/driver/driver.js.iife.js',

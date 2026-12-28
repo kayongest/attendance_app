@@ -19520,6 +19520,411 @@ button, input, select, option, optgroup, textarea,
   color: #93c5fd;
 }
 
+/* ========================================================================= */
+/* SIMPLIFIED DISPATCH FLOW TOOLBAR, 4-STEP PROGRESS STRIP & INNER TABS      */
+/* ========================================================================= */
+.df-compact-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.df-compact-toolbar-left,
+.df-compact-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.df-event-select {
+  min-width: 210px;
+  max-width: 280px;
+  height: 38px;
+  font-weight: 700;
+}
+
+.df-more-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.df-more-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 230px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-more-dropdown-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.df-more-section-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #64748b);
+  padding: 0 2px;
+}
+
+.df-more-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.df-more-dropdown-item:hover {
+  background: var(--bg-subtle, #f1f5f9);
+}
+
+.df-more-dropdown-item.is-danger {
+  color: #dc2626;
+}
+
+.df-more-dropdown-item.is-danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* Hero Smart Next-Action Banner */
+.df-exec-blocker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.df-exec-blocker-bar.is-warn {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #92400e;
+}
+
+.df-exec-blocker-bar.is-danger {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.25);
+  color: #b91c1c;
+}
+
+.df-exec-blocker-bar.is-ok {
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(16, 185, 129, 0.26);
+  color: #065f46;
+}
+
+.df-exec-blocker-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.df-exec-blocker-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Clickable 4-Step Horizontal Progress Strip Inside Hero Card */
+.df-exec-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.df-exec-step-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
+}
+
+.df-exec-step-btn:hover {
+  border-color: rgba(37, 99, 235, 0.4);
+  background: var(--bg-card, #ffffff);
+}
+
+.df-exec-step-btn.is-active {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--brand-primary, #2563eb);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+.df-exec-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--text-secondary, #475569);
+}
+
+.df-exec-step-btn.is-ok .df-exec-step-num {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+
+.df-exec-step-btn.is-warn .df-exec-step-num {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.df-exec-step-btn.is-info .df-exec-step-num {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.df-exec-step-btn.is-danger .df-exec-step-num {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.df-exec-step-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.df-exec-step-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-exec-step-sub {
+  font-size: 11px;
+  color: var(--text-secondary, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inner Tabs Bar Below Hero */
+.df-exec-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e6ebf1);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+.df-exec-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary, #475569);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.df-exec-tab-btn:hover {
+  background: var(--bg-subtle, #f1f5f9);
+  color: var(--text-primary, #0f172a);
+}
+
+.df-exec-tab-btn.is-active {
+  background: var(--brand-primary, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
+}
+
+.df-exec-tab-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-secondary, #475569);
+}
+
+.df-exec-tab-btn.is-active .df-exec-tab-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.df-exec-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.df-exec-tab-dot.is-ok { background: #10b981; }
+.df-exec-tab-dot.is-warn { background: #f59e0b; }
+.df-exec-tab-dot.is-danger { background: #ef4444; }
+.df-exec-tab-dot.is-info { background: #3b82f6; }
+
+/* Crew Status Filter Pills (All | Pending | Confirmed) */
+.df-crew-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.df-crew-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-subtle, #f1f5f9);
+  border: 1px solid var(--border-color, #e2e8f0);
+}
+
+.df-crew-filter-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #475569);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.df-crew-filter-pill:hover {
+  color: var(--text-primary, #0f172a);
+}
+
+.df-crew-filter-pill.is-active {
+  background: var(--bg-card, #ffffff);
+  color: var(--brand-primary, #2563eb);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.df-exec-audit-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color, #e6ebf1);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+@media (max-width: 900px) {
+  .df-exec-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .df-exec-stepper {
+    grid-template-columns: 1fr;
+  }
+}
+
+[data-theme="dark"] .df-more-dropdown {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+[data-theme="dark"] .df-exec-step-btn {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="dark"] .df-exec-step-btn.is-active {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: #60a5fa;
+}
+
+[data-theme="dark"] .df-exec-tabs-bar {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="dark"] .df-crew-filter-pills {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="dark"] .df-crew-filter-pill.is-active {
+  background: rgba(30, 41, 59, 0.95);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .df-exec-blocker-bar.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .df-exec-blocker-bar.is-danger {
+  background: rgba(220, 38, 38, 0.15);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .df-exec-blocker-bar.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
 /* Dashboard Reports Table Search Toolbar & 5/Page Pagination */
 .ov-reports-table-toolbar {
   display: flex;
