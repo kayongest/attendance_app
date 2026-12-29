@@ -19925,6 +19925,257 @@ button, input, select, option, optgroup, textarea,
   color: #6ee7b7;
 }
 
+/* ========================================================================= */
+/* FULL-APP VISUAL CONSISTENCY LAYER (v119) & BOOT SKELETON SHIMMERS         */
+/* ========================================================================= */
+@keyframes uiSkeletonShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.app-shell.is-boot-loading .metric-value-30,
+.app-shell.is-boot-loading .pm-kpi-val,
+.app-shell.is-boot-loading #topbar-db-text {
+  position: relative;
+  color: transparent !important;
+  border-radius: 7px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.16) 25%, rgba(148, 163, 184, 0.32) 50%, rgba(148, 163, 184, 0.16) 75%);
+  background-size: 200% 100%;
+  animation: uiSkeletonShimmer 1.3s ease-in-out infinite;
+  min-width: 56px;
+  min-height: 1.15em;
+  display: inline-block;
+  user-select: none;
+}
+
+.app-shell.is-boot-loading #events-table-rows:empty,
+.app-shell.is-boot-loading #page-rollcall-list:empty,
+.app-shell.is-boot-loading #page-calltime-schedule-rows:empty,
+.app-shell.is-boot-loading #overview-timeline-list:empty {
+  min-height: 132px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.10) 25%, rgba(148, 163, 184, 0.22) 50%, rgba(148, 163, 184, 0.10) 75%);
+  background-size: 200% 100%;
+  animation: uiSkeletonShimmer 1.35s ease-in-out infinite;
+}
+
+.app-shell.app-boot-ready .screen-view.active {
+  animation: uiBootFadeIn 0.18s ease-out;
+}
+
+@keyframes uiBootFadeIn {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+/* Unified Card Radius, Shadows & Typography on Older Screens */
+.ui-consistent-screen .directory-card,
+.ui-consistent-screen .metric-card {
+  border-radius: 14px;
+  border-color: var(--border-color, #e6ebf1);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+}
+
+.ui-consistent-screen .page-intro {
+  margin-bottom: 14px;
+}
+
+.ui-consistent-screen .page-title {
+  letter-spacing: -0.015em;
+}
+
+.ui-consistent-screen .directory-header {
+  padding-bottom: 14px;
+}
+
+/* Unified Segmented Tab Strip (Events Hub & Settings) */
+.ui-seg-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-color, #e6ebf1);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+.ui-seg-tabs .btn {
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: none !important;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ui-seg-tabs .btn-secondary-32 {
+  background: transparent;
+  color: var(--text-secondary, #475569);
+}
+
+.ui-seg-tabs .btn-secondary-32:hover {
+  background: var(--bg-subtle, #f1f5f9);
+  color: var(--text-primary, #0f172a);
+}
+
+.ui-seg-tabs .btn-primary-32,
+.ui-seg-tabs .active-subtab {
+  background: #059669 !important;
+  border-color: #059669 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24) !important;
+}
+
+.ui-seg-tabs .btn-primary-32 .svg-icon,
+.ui-seg-tabs .active-subtab .svg-icon {
+  filter: brightness(0) invert(1);
+}
+
+/* Settings Unified Nav Bar: Hide Duplicate Desktop Breadcrumb Select */
+.ui-settings-nav-bar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin-top: 8px;
+}
+
+.ui-settings-nav-bar .settings-pill-strip {
+  margin-top: 0;
+  margin-bottom: 0;
+  width: 100%;
+}
+
+@media (min-width: 769px) {
+  .ui-settings-nav-bar .settings-breadcrumb-chain {
+    display: none !important;
+  }
+}
+
+/* Call Time Studio Polish */
+.ct-chip-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 7px;
+}
+
+.ct-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ct-preset-chip {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.ct-preset-chip:hover {
+  border-color: #059669 !important;
+  color: #047857 !important;
+  background: rgba(5, 150, 105, 0.08) !important;
+}
+
+.ct-reset-btn {
+  color: #b45309 !important;
+  border-color: rgba(217, 119, 6, 0.35) !important;
+  background: rgba(245, 158, 11, 0.10) !important;
+}
+
+.ct-reset-btn:hover {
+  background: rgba(245, 158, 11, 0.18) !important;
+}
+
+/* Roll-Call Controls Toolbar & Unified Empty State Card */
+.rc-controls-panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border-color, #e6ebf1);
+}
+
+.ui-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 7px;
+  padding: 26px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-color, #d5d7df);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.ui-empty-state-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 150, 105, 0.11);
+  color: #059669;
+}
+
+.ui-empty-state-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ui-empty-state-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 380px;
+  line-height: 1.45;
+}
+
+/* Dark Mode Parity for v119 Visual Consistency Layer */
+[data-theme="dark"] .ui-seg-tabs {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="dark"] .ui-seg-tabs .btn-secondary-32:hover {
+  background: rgba(30, 41, 59, 0.85);
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .rc-controls-panel,
+[data-theme="dark"] .ui-empty-state {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="dark"] .ct-reset-btn {
+  color: #fcd34d !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+}
+
+[data-theme="dark"] .ct-preset-chip:hover {
+  color: #6ee7b7 !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+}
+
 /* Dashboard Reports Table Search Toolbar & 5/Page Pagination */
 .ov-reports-table-toolbar {
   display: flex;

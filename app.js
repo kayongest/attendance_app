@@ -872,8 +872,16 @@
     setTimeout(dismiss, duration);
   }
 
+  function markAppBootReady() {
+    const shell = document.querySelector('.app-shell');
+    if (!shell || !shell.classList.contains('is-boot-loading')) return;
+    shell.classList.remove('is-boot-loading');
+    shell.classList.add('app-boot-ready');
+  }
+
   function applyBootstrapPayload(data, preserveCurrentVerification = false) {
     if (!data || !data.ok) return;
+    markAppBootReady();
     if (data.csrfToken) {
       applySessionCsrfToken(data.csrfToken);
     }
@@ -17333,7 +17341,13 @@
 
   function buildRollCallListHtml(list, emptyText = 'No crew members are currently checked in on-site.') {
     if (!Array.isArray(list) || list.length === 0) {
-      return `<div style="padding: 24px; text-align: center; font-size: 12px; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 8px;">${escapeHtml(emptyText)}</div>`;
+      return `
+        <div class="ui-empty-state">
+          <span class="ui-empty-state-icon" aria-hidden="true">${svgIconHtml('metric-users', 'width:18px;height:18px;')}</span>
+          <div class="ui-empty-state-title">No On-Site Crew Listed</div>
+          <div class="ui-empty-state-sub">${escapeHtml(emptyText)}</div>
+        </div>
+      `;
     }
     const rawRole = String(state.currentUser?.role || '').toLowerCase();
     const canManageCheckout = isCurrentUserAdmin() || isCurrentUserStockManager() || rawRole === 'manager' || rawRole === 'project_manager';
@@ -19697,7 +19711,13 @@
     if (!wrapEl) return;
     const sessions = state.rollCallSessions || [];
     if (!sessions.length) {
-      wrapEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">No Random Roll-Call sessions launched yet. Click <strong>${uiIcon('shuffle', 12, 'margin-right:4px;')}Trigger Random Roll-Call</strong> to randomly sample checked-in staff.</div>`;
+      wrapEl.innerHTML = `
+        <div class="ui-empty-state">
+          <span class="ui-empty-state-icon" aria-hidden="true">${uiIcon('shuffle', 18)}</span>
+          <div class="ui-empty-state-title">No Random Roll-Call Sessions Yet</div>
+          <div class="ui-empty-state-sub">Click <strong>Trigger Random Roll-Call</strong> above to randomly sample checked-in staff and verify on-premise presence.</div>
+        </div>
+      `;
       return;
     }
 
@@ -30375,6 +30395,7 @@
         if (data && data.ok) {
           showToast(data.message || 'Device binding reset.');
           await fetchBootstrap(false);
+    markAppBootReady();
           renderMyProfileScreen();
           renderCrewDigitalPassCard();
         } else {
@@ -30577,6 +30598,7 @@
           const data = await res.json();
           if (data && data.ok) {
             await fetchBootstrap(false);
+    markAppBootReady();
             renderTopbarAndKpis();
             showToast(data.message || 'Account registered & digital badge issued!');
             closeAuthModal();
@@ -30928,6 +30950,7 @@
         state.checkpointType = actCpBtn.getAttribute('data-cp-type');
         state.checkpointId = Number(actCpBtn.getAttribute('data-cp-id'));
         await fetchBootstrap(false);
+    markAppBootReady();
         switchScreen('terminals', 'pane-kiosk');
         showToast(`Switched Active Gate Terminal to ${state.activeCheckpoint.name}`);
         return;
@@ -32332,6 +32355,7 @@
     if (pageRcRefreshBtn) {
       pageRcRefreshBtn.addEventListener('click', async () => {
         await fetchBootstrap(false);
+    markAppBootReady();
         renderRollCallPage();
         showToast('On-Site Roll-Call refreshed.');
       });
@@ -34040,6 +34064,7 @@
             renderClearanceMatrixCards();
             showToast(data.message || `Clearance Tier ${code} saved successfully.`);
             await fetchBootstrap(false);
+    markAppBootReady();
             renderPermissionMatrixScreen();
           } else {
             showToast(data.error || 'Failed to save clearance tier.');
@@ -36456,6 +36481,7 @@
         if (data && data.ok) {
           showToast(data.message || 'Device binding reset.');
           await fetchBootstrap(false);
+    markAppBootReady();
           renderUserViewModal(uid);
         } else {
           showToast(data?.error || 'Could not unbind device.', 'error');
@@ -36577,6 +36603,7 @@
             showToast(data.message || 'Personnel profile & permissions saved');
             document.getElementById('user-crud-modal')?.classList.remove('open');
             await fetchBootstrap(false);
+    markAppBootReady();
             renderUsersScreen();
             if (state.activeScreen === 'profile') {
               renderMyProfileScreen();
@@ -36632,6 +36659,7 @@
             document.getElementById('warehouse-crud-modal')?.classList.remove('open');
             await loadStockManagerData();
             await fetchBootstrap(false);
+    markAppBootReady();
           } else {
             showToast(data.error || 'Failed to save warehouse');
           }
@@ -36672,9 +36700,11 @@
               if (Array.isArray(data.clearanceMatrix)) state.clearanceMatrix = data.clearanceMatrix;
               renderClearanceMatrixCards();
               await fetchBootstrap(false);
+    markAppBootReady();
               renderPermissionMatrixScreen();
             } else if (type === 'user') {
               await fetchBootstrap(false);
+    markAppBootReady();
               renderUsersScreen();
             } else {
               await loadStockManagerData();
@@ -39748,6 +39778,7 @@
 
   // Initialize
   document.addEventListener('DOMContentLoaded', async () => {
+    setTimeout(markAppBootReady, 3500);
     initTheme();
     if (typeof window !== 'undefined' && (window.__ABILITY_BRANDING__ || window.__ABILITY_FONTS__)) {
       applyBrandingConfigClient(window.__ABILITY_BRANDING__ || {}, window.__ABILITY_FONTS__ || null);
@@ -39807,6 +39838,7 @@
       switchScreen('settings');
     }
     await fetchBootstrap(false);
+    markAppBootReady();
     if (state.currentUser && Number(state.currentUser.must_change_password) === 1 && isScreenPermittedForCurrentUser('settings')) {
       showToast('Security Notice: Update your temporary password under Settings > Accounts & Offline.');
     }

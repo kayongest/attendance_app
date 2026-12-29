@@ -26,11 +26,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228_v118" />
+  <link rel="stylesheet" href="styles.css?v=20261229_v119" />
 </head>
 
 <body>
-  <div class="app-shell" data-node-id="2:3269">
+  <div class="app-shell is-boot-loading" data-node-id="2:3269">
     <!-- Left Sidebar (240px expanded / 72px collapsed) -->
     <aside class="sidebar" data-node-id="2:3270">
       <div class="sidebar-brand-row">
@@ -173,7 +173,7 @@
           <button type="button" class="db-sync-pill" id="topbar-db-pill"
             title="Connected MySQL Database · Click to Force Sync / Health Check">
             <img src="assets/status-dot-green-5.svg" alt="" class="svg-icon" id="topbar-db-dot" />
-            <span id="topbar-db-text">Connected: ability_db (Live)</span>
+            <span id="topbar-db-text">Connected: attendance_app (Live)</span>
           </button>
 
           <!-- Quick Search & Instant Dropdown -->
@@ -1341,7 +1341,7 @@
       <!-- ================================================================== -->
       <!-- SCREEN 2: VENUES & STOCK GATES DIRECTORY (Node 2:8029)             -->
       <!-- ================================================================== -->
-      <main class="screen-view" id="screen-events" data-node-id="2:8115">
+      <main class="screen-view ui-consistent-screen" id="screen-events" data-node-id="2:8115">
         <div class="overview-top-block" data-node-id="2:8116">
           <div class="js-hub-subnav-mount" data-hub="events-dispatch"></div>
           <!-- Page Introduction -->
@@ -1354,19 +1354,18 @@
               </p>
             </div>
             <div class="page-actions">
-              <button type="button" class="btn btn-primary-38" id="open-add-warehouse-btn" style="display: none;">
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="open-add-warehouse-btn" style="display: none;">
                 <img src="assets/map-pin-12.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
                 <span>+ New Facility Gate</span>
               </button>
-              <button type="button" class="btn btn-primary-38" id="vs-add-venue-btn"
-                style="display: none; background: #4f46e5; border-color: #4f46e5; color: #fff;">
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="vs-add-venue-btn" style="display: none;">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
                 <span>Add Event Venue</span>
               </button>
               <button type="button" class="btn btn-secondary-38 js-station-lock-btn">
                 <span class="js-station-lock-label">Lock / Unlock Station</span>
               </button>
-              <button type="button" class="btn btn-primary-38" data-action="go-kiosk" data-node-id="2:8121">
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald" data-action="go-kiosk" data-node-id="2:8121">
                 <img src="assets/scan-line-13.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
                 <span>Launch Gate Terminal</span>
               </button>
@@ -1380,7 +1379,7 @@
                 <span class="metric-label-reg" data-node-id="2:8127">Active Checkpoints</span>
                 <img src="assets/metric-calendar.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" id="events-total-kpi" data-node-id="2:8130">07</span>
+              <span class="metric-value-30" id="events-total-kpi" data-node-id="2:8130">—</span>
               <span class="metric-context" data-node-id="2:8131">Facility Gates · Event Venues</span>
             </div>
 
@@ -1389,7 +1388,7 @@
                 <span class="metric-label-reg" data-node-id="2:8134">Facility Gates</span>
                 <img src="assets/metric-calendar-clock.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" id="events-stock-kpi" data-node-id="2:8136">03</span>
+              <span class="metric-value-30" id="events-stock-kpi" data-node-id="2:8136">—</span>
               <span class="metric-context" data-node-id="2:8137">Ndera · BK Arena · KCC Sites</span>
             </div>
 
@@ -1398,7 +1397,7 @@
                 <span class="metric-label-reg" data-node-id="2:8140">Event Venue Gates</span>
                 <img src="assets/metric-radio.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" id="events-venue-kpi" data-node-id="2:8142">04</span>
+              <span class="metric-value-30" id="events-venue-kpi" data-node-id="2:8142">—</span>
               <span class="metric-context" data-node-id="2:8143">KCC · BK Arena · Intare · Marriott</span>
             </div>
 
@@ -1413,23 +1412,22 @@
           </div>
 
           <!-- Checkpoints & Venues Hub Mode Switcher -->
-          <div class="user-subnav-pills" id="events-hub-tabs"
-            style="display: flex; gap: 10px; margin-top: 14px; margin-bottom: 4px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-primary-32 js-events-hub-tab" id="cp-hub-tab-directory"
+          <div class="user-subnav-pills ui-seg-tabs" id="events-hub-tabs">
+            <button type="button" class="btn btn-primary-32 js-events-hub-tab active-subtab" id="cp-hub-tab-directory"
               data-cp-hub-tab="directory">
               <img src="assets/nav-events-inactive.svg" alt="" class="svg-icon"
                 style="filter: brightness(0) invert(1);" />
-              <span>All Checkpoints Directory (<span id="cp-hub-count-all">07</span>)</span>
+              <span>All Checkpoints Directory (<span id="cp-hub-count-all">0</span>)</span>
             </button>
             <button type="button" class="btn btn-secondary-32 js-events-hub-tab" id="cp-hub-tab-warehouses"
               data-cp-hub-tab="warehouses">
               <img src="assets/warehouse-13.svg" alt="" class="svg-icon" />
-              <span>Facility Gates CRUD (<span id="cp-hub-count-wh">03</span>)</span>
+              <span>Facility Gates CRUD (<span id="cp-hub-count-wh">0</span>)</span>
             </button>
             <button type="button" class="btn btn-secondary-32 js-events-hub-tab" id="cp-hub-tab-venues"
               data-cp-hub-tab="venues">
               <img src="assets/nav-campaigns.svg" alt="" class="svg-icon" />
-              <span>Event Venues CRUD (<span id="cp-hub-count-venues">04</span>)</span>
+              <span>Event Venues CRUD (<span id="cp-hub-count-venues">0</span>)</span>
             </button>
           </div>
         </div>
@@ -1497,8 +1495,7 @@
             <!-- Footer -->
             <div class="table-footer" data-node-id="2:8461"
               style="display: flex; align-items: center; justify-content: space-between; padding: 14px 4px 6px; border-top: 1px solid var(--border-color); margin-top: 10px; flex-wrap: wrap; gap: 10px;">
-              <span class="results-count" id="events-results-count" data-node-id="2:8462">Showing 1–5 of 15
-                checkpoints</span>
+              <span class="results-count" id="events-results-count" data-node-id="2:8462">Loading checkpoints…</span>
               <div class="page-controls" id="events-page-controls"
                 style="display: flex; gap: 4px; align-items: center;"></div>
               <div class="timezone-footer" data-node-id="2:8463"
@@ -1533,7 +1530,7 @@
                 <input type="text" id="sm-wh-search-input" class="table-search-input"
                   placeholder="Search facility gates by name, code, or location..." autocomplete="off" />
               </label>
-              <button type="button" class="btn btn-primary-32 js-trigger-add-wh" id="hub-add-wh-inline-btn">
+              <button type="button" class="btn btn-primary-32 lr-btn-emerald js-trigger-add-wh" id="hub-add-wh-inline-btn">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
                 <span>Add Facility Gate</span>
               </button>
@@ -1607,8 +1604,7 @@
                 <input type="text" id="vs-search-input" class="table-search-input"
                   placeholder="Search Event Venues by title, location, Tech Lead, PM, or date..." />
               </label>
-              <button type="button" class="btn btn-primary-32 js-trigger-add-ev" id="hub-add-venue-inline-btn"
-                style="background: #4f46e5; border-color: #4f46e5; color: #fff;">
+              <button type="button" class="btn btn-primary-32 lr-btn-emerald js-trigger-add-ev" id="hub-add-venue-inline-btn">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
                 <span>Add Event Venue</span>
               </button>
@@ -3575,7 +3571,7 @@
       <!-- ================================================================== -->
       <!-- SCREEN 10: SET CALL TIME (DEDICATED PAGE)                          -->
       <!-- ================================================================== -->
-      <main class="screen-view" id="screen-calltime">
+      <main class="screen-view ui-consistent-screen" id="screen-calltime">
         <div class="overview-top-block">
           <div class="js-hub-subnav-mount" data-hub="gates-terminals"></div>
           <div class="page-intro">
@@ -3659,51 +3655,50 @@
               </div>
 
               <div style="margin-bottom: 14px;">
-                <span
-                  style="font-size: 11px; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 6px;">
-                  <img src="assets/zap.svg" alt="" class="svg-icon" /> Shift Extensions (Production Delays):
+                <span class="ct-chip-group-label">
+                  <img src="assets/zap.svg" alt="" class="svg-icon" style="width: 12px; height: 12px;" />
+                  <span>Shift Extensions (Production Delays)</span>
                 </span>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                  <button type="button" class="btn btn-secondary-32-sm js-page-extend-calltime"
+                <div class="ct-chip-row">
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-extend-calltime"
                     data-mins="15">+15m</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-extend-calltime"
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-extend-calltime"
                     data-mins="30">+30m</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-extend-calltime"
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-extend-calltime"
                     data-mins="45">+45m</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-extend-calltime" data-mins="60">+1
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-extend-calltime" data-mins="60">+1
                     Hour</button>
                 </div>
               </div>
 
               <div style="margin-bottom: 18px;">
-                <span
-                  style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 6px;">Quick
-                  Presets:</span>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="06:30">06:30
+                <span class="ct-chip-group-label">
+                  <span>Quick Presets</span>
+                </span>
+                <div class="ct-chip-row">
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="06:30">06:30
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="07:00">07:00
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="07:00">07:00
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="07:30">07:30
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="07:30">07:30
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="08:00">08:00
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="08:00">08:00
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="08:30">08:30
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="08:30">08:30
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="09:00">09:00
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="09:00">09:00
                     AM</button>
-                  <button type="button" class="btn btn-secondary-32-sm js-page-calltime-preset" data-time="14:00">02:00
+                  <button type="button" class="btn btn-secondary-32-sm ct-preset-chip js-page-calltime-preset" data-time="14:00">02:00
                     PM</button>
                 </div>
               </div>
 
               <div
                 style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                <button type="button" class="btn btn-secondary-38" id="page-ct-reset-default-btn"
-                  style="color: #b45309; border-color: #fde68a; background-color: #fffbeb;">
+                <button type="button" class="btn btn-secondary-38 ct-reset-btn" id="page-ct-reset-default-btn">
                   ↺ Reset to 08:00 AM
                 </button>
-                <button type="submit" class="btn btn-primary-38" id="page-ct-save-btn">Save Call Time</button>
+                <button type="submit" class="btn btn-primary-38 lr-btn-emerald" id="page-ct-save-btn">Save Call Time</button>
               </div>
             </form>
           </section>
@@ -3727,7 +3722,7 @@
       <!-- ================================================================== -->
       <!-- SCREEN 11: ON-SITE ROLL-CALL (DEDICATED PAGE)                      -->
       <!-- ================================================================== -->
-      <main class="screen-view" id="screen-rollcall">
+      <main class="screen-view ui-consistent-screen" id="screen-rollcall">
         <div class="overview-top-block">
           <div class="page-intro">
             <div class="page-intro-heading">
@@ -3746,7 +3741,7 @@
                 <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
                 <span>Refresh Roll-Call</span>
               </button>
-              <button type="button" class="btn btn-primary-38" id="page-rc-open-kiosk-btn" data-action="go-kiosk">
+              <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="page-rc-open-kiosk-btn" data-action="go-kiosk">
                 <img src="assets/scan-line-13.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
                 <span>Open Gate Kiosk</span>
               </button>
@@ -3804,7 +3799,7 @@
                   check-out (or flag unaccounted) to prevent buddy punching.
                 </p>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;" id="rc-controls-bar">
+              <div class="rc-controls-panel" id="rc-controls-bar">
                 <select id="rc-scope-select" class="form-input" style="height:34px;font-size:12px;min-width:170px;">
                   <option value="all|all">All Checkpoints</option>
                 </select>
@@ -3825,7 +3820,7 @@
                   <input type="checkbox" id="rc-auto-checkout-chk" checked />
                   <span>Auto Check-Out Misses</span>
                 </label>
-                <button type="button" class="btn btn-primary-32" id="rc-trigger-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Trigger Random Roll-Call</span></button>
+                <button type="button" class="btn btn-primary-32 lr-btn-emerald" id="rc-trigger-random-btn"><img src="assets/shuffle.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" /><span>Trigger Random Roll-Call</span></button>
               </div>
             </div>
             <div id="random-rollcall-sessions-wrap" style="display:flex;flex-direction:column;gap:10px;"></div>
@@ -4361,35 +4356,23 @@
       <!-- ================================================================== -->
       <!-- SCREEN 15: SYSTEM SETTINGS & INTERACTIVE FLOW EXPLORER             -->
       <!-- ================================================================== -->
-      <main class="screen-view" id="screen-settings">
+      <main class="screen-view ui-consistent-screen" id="screen-settings">
         <div class="overview-top-block">
           <div class="page-intro">
             <div class="page-intro-heading">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span class="status-badge status-badge-purple-sm">aBility Manager</span>
-                <span class="status-badge status-badge-green-sm" id="settings-runtime-db-badge">Attendance-Only
-                  Deployment</span>
+                <span class="status-badge status-badge-purple-sm">RE_LOCATE</span>
+                <span class="status-badge status-badge-green-sm" id="settings-runtime-db-badge">Attendance-Only · attendance_app</span>
               </div>
               <h1 class="page-title" style="margin-top: 6px;">System Settings &amp; Flow Explorer</h1>
               <p class="page-subtitle">
-                Interactive System Flow Explorer visualizing live portals, gate scan decision engine, daily state
-                machine, terminal locks, and role governance alongside system settings.
+                Configure navigation, branding, hero layout, security governance, and offline PWA settings from one unified workspace.
               </p>
             </div>
-            <!-- <div class="page-actions">
-              <button type="button" class="btn btn-secondary-38" id="settings-sync-now-btn">
-                <img src="assets/refresh-cw.svg" alt="" class="svg-icon" />
-                <span>Sync Live Telemetry</span>
-              </button>
-              <button type="button" class="btn btn-primary-38" data-action="go-kiosk">
-                <img src="assets/scan-line-13.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
-                <span>Open Terminal</span>
-              </button>
-            </div> -->
           </div>
 
-          <!-- Settings > Flow > ... Dropdown Header & Quick Switcher -->
-          <div class="settings-dropdown-bar">
+          <!-- Settings Unified Segmented Tab Bar (Mobile Dropdown Fallback) -->
+          <div class="settings-dropdown-bar ui-settings-nav-bar">
             <div class="settings-breadcrumb-chain">
               <span class="settings-crumb-root">Settings</span>
               <span class="settings-crumb-sep">&rsaquo;</span>
@@ -4407,8 +4390,8 @@
               <select id="settings-flow-subselect" class="form-input settings-breadcrumb-select settings-flow-subselect"
                 aria-label="System Flow Category"></select>
             </div>
-            <div class="user-subnav-pills settings-pill-strip" style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" class="btn btn-primary-32 js-settings-tab-btn" id="settings-tab-controls"
+            <div class="user-subnav-pills settings-pill-strip ui-seg-tabs">
+              <button type="button" class="btn btn-primary-32 js-settings-tab-btn active-subtab" id="settings-tab-controls"
                 data-settings-tab="controls">
                 <span>Navigation &amp; Widgets</span>
               </button>
@@ -4446,8 +4429,8 @@
                 <span class="metric-label-reg">Active Database</span>
                 <img src="assets/status-dot-green-5.svg" alt="" class="svg-icon" />
               </div>
-              <span class="metric-value-30" style="font-size: 20px;" id="settings-kpi-db">ability_db</span>
-              <span class="metric-context">PDO MySQL Dual-Bridge</span>
+              <span class="metric-value-30" style="font-size: 20px;" id="settings-kpi-db">attendance_app</span>
+              <span class="metric-context">Standalone MySQL Database</span>
             </div>
             <div class="metric-card">
               <div class="metric-heading">
@@ -4528,7 +4511,7 @@
                     <button type="button" class="btn btn-secondary-32-sm" id="settings-flow-jump-btn"
                       style="display: none;">Open Screen →</button>
                     <button type="button" class="btn btn-secondary-32-sm" id="settings-flow-prev-btn">← Prev</button>
-                    <button type="button" class="btn btn-primary-32" id="settings-flow-next-btn">Next →</button>
+                    <button type="button" class="btn btn-primary-32 lr-btn-emerald" id="settings-flow-next-btn">Next →</button>
                   </div>
                 </div>
               </div>
@@ -6809,8 +6792,7 @@
 
         <div class="modal-actions"
           style="display: flex; justify-content: space-between; align-items: center; width: 100%; flex-wrap: wrap; gap: 8px;">
-          <button type="button" class="btn btn-secondary-38 js-modal-reset-calltime" id="call-time-reset-default-btn"
-            style="color: #b45309; border-color: #fde68a; background-color: #fffbeb;">
+          <button type="button" class="btn btn-secondary-38 ct-reset-btn js-modal-reset-calltime" id="call-time-reset-default-btn">
             ↺ Reset to Default (08:00 AM)
           </button>
           <div style="display: flex; gap: 8px; margin-left: auto;">
@@ -9697,7 +9679,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261228_v118"></script>
+  <script src="app.js?v=20261229_v119"></script>
 </body>
 
 </html>
