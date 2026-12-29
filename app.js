@@ -9128,7 +9128,7 @@
           : `Here's your ${escapeHtml(kicker.toLowerCase())} — you're <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Present the live QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`)
       : `Official staff digital ID badge for <strong>${escapeHtml(roleLabel)}</strong> (${escapeHtml(dept)}) — currently <strong>${escapeHtml(statusLabel)}</strong> with <strong>${escapeHtml(clearance)}</strong> clearance. Scan the badge QR at <strong>${escapeHtml(cpName)}</strong> or any authorized gate.`;
 
-    const chipsHtml = cfg.show_chips
+    const chipsHtml = (cfg.show_chips && !isCurrentUserTechnician())
       ? `
         <div class="crew-hero-chips">
           ${isSelfView
@@ -9367,6 +9367,7 @@
     const credDescEl = document.getElementById('profile-credentials-desc');
     const actDescEl = document.getElementById('profile-activity-desc');
     const switchSelfBtn = document.getElementById('profile-switch-self-btn');
+    const printBadgeBtn = document.getElementById('profile-print-badge-btn');
     const leavesBtn = document.getElementById('profile-open-leaves-btn');
     const backLblEl = document.getElementById('profile-back-btn-label');
     const bc = document.getElementById('breadcrumb-page');
@@ -9391,6 +9392,9 @@
     }
     if (switchSelfBtn) {
       switchSelfBtn.style.display = isSelf ? 'none' : 'inline-flex';
+    }
+    if (printBadgeBtn) {
+      printBadgeBtn.style.display = isCurrentUserTechnician() ? 'none' : 'inline-flex';
     }
     if (leavesBtn) {
       leavesBtn.style.display = isScreenPermittedForCurrentUser('leave-requests') ? 'inline-flex' : 'none';
@@ -12652,7 +12656,7 @@
       const withdrawSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>';
       const actionsHtml = isConfirmed
         ? `
-          ${shift.showPassQr ? `<button type="button" class="btn btn-primary-32 tech-asg-qr-btn js-show-my-pass-qr" data-event-id="${escapeHtml(a.event_id)}">${qrBtnSvg}<span>Show My Pass QR</span></button>` : ''}
+          ${(shift.showPassQr && !isCurrentUserTechnician()) ? `<button type="button" class="btn btn-primary-32 tech-asg-qr-btn js-show-my-pass-qr" data-event-id="${escapeHtml(a.event_id)}">${qrBtnSvg}<span>Show My Pass QR</span></button>` : ''}
           ${shift.canWithdraw ? `<button type="button" class="btn btn-secondary-32-sm js-decline-my-assignment tech-asg-withdraw-btn" data-event-id="${escapeHtml(a.event_id)}" data-is-withdraw="1">${withdrawSvg}<span>Withdraw</span></button>` : ''}
           ${canJumpDispatch ? `<button type="button" class="btn btn-secondary-32-sm js-open-assignment-dispatch" data-event-id="${escapeHtml(a.event_id)}" data-tier-key="${escapeHtml(targetTier)}">Dispatch Flow →</button>` : ''}
         `
@@ -30327,6 +30331,7 @@
       if (state.currentUser) openUserProfilePage(state.currentUser.id);
     });
     document.getElementById('profile-print-badge-btn')?.addEventListener('click', () => {
+      if (isCurrentUserTechnician()) return;
       const { target } = resolveProfileTargetUser();
       if (target) printStaffIdBadgeCard(target);
     });
