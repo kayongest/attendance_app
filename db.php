@@ -1230,19 +1230,30 @@ function isStandaloneEventGateAuthorized(PDO $pdo, array $evRow): bool
     return hash_equals(sha1($expectedPin), (string) $map[$eid]);
 }
 
-function detectServerLanIpv4(): string
+function detectServerLanIpv4List(): array
 {
+    $out = [];
     $candidates = @gethostbynamel((string) @gethostname()) ?: [];
     foreach ($candidates as $ip) {
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($ip, '127.') !== 0 && strpos($ip, '169.254.') !== 0) {
-            return $ip;
+            if (!in_array($ip, $out, true)) {
+                $out[] = $ip;
+            }
         }
     }
     $serverAddr = trim((string) ($_SERVER['SERVER_ADDR'] ?? ''));
-    if (filter_var($serverAddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($serverAddr, '127.') !== 0) {
-        return $serverAddr;
+    if (filter_var($serverAddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($serverAddr, '127.') !== 0 && strpos($serverAddr, '169.254.') !== 0) {
+        if (!in_array($serverAddr, $out, true)) {
+            $out[] = $serverAddr;
+        }
     }
-    return '127.0.0.1';
+    return $out;
+}
+
+function detectServerLanIpv4(): string
+{
+    $list = detectServerLanIpv4List();
+    return $list[0] ?? '127.0.0.1';
 }
 
 function detectAppBasePath(): string
@@ -1280,6 +1291,8 @@ function getDefaultNetworkLinksConfig(): array
 function getNetworkLinksConfig(PDO $pdo): array
 {
     $defaults = getDefaultNetworkLinksConfig();
+    $activeLanIps = detectServerLanIpv4List();
+    $detectedLan = $defaults['detected_lan_ip'];
     try {
         $st = $pdo->prepare("SELECT `setting_value` FROM `app_settings` WHERE `setting_key` = 'network_links_config' LIMIT 1");
         $st->execute();
@@ -1302,14 +1315,47 @@ function getNetworkLinksConfig(PDO $pdo): array
                 if ($hostedUrl !== '' && !preg_match('#^https?://[^\s<>"\']+$#i', $hostedUrl)) {
                     $hostedUrl = '';
                 }
+
+                // Auto-sync stale private RFC1918 LAN IP when the host switches Wi-Fi/hotspot DHCP lease
+                $autoSynced = false;
+                if (
+                    $detectedLan !== '127.0.0.1'
+                    && preg_match('/^(\d{1,3}(?:\.\d{1,3}){3})(:\d+)?$/', $lanHost, $hm)
+                ) {
+                    $savedIp = $hm[1];
+                    $savedPort = $hm[2] ?? '';
+                    $isPrivateSavedIp = (bool) preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $savedIp);
+                    if ($isPrivateSavedIp && !in_array($savedIp, $activeLanIps, true)) {
+                        $lanHost = $detectedLan . $savedPort;
+                        $autoSynced = true;
+                        try {
+                            $updatedPayload = [
+                                'active_mode' => $mode,
+                                'lan_scheme' => $lanScheme,
+                                'lan_host' => $lanHost,
+                                'lan_base_path' => $lanPath,
+                                'hosted_base_url' => $hostedUrl,
+                            ];
+                            $upd = $pdo->prepare("
+                                UPDATE `app_settings`
+                                SET `setting_value` = :val
+                                WHERE `setting_key` = 'network_links_config'
+                            ");
+                            $upd->execute([':val' => json_encode($updatedPayload, JSON_UNESCAPED_SLASHES)]);
+                        } catch (Throwable $e) {
+                        }
+                    }
+                }
+
                 return [
                     'active_mode' => $mode,
                     'lan_scheme' => $lanScheme,
                     'lan_host' => $lanHost,
                     'lan_base_path' => $lanPath,
                     'hosted_base_url' => $hostedUrl,
-                    'detected_lan_ip' => $defaults['detected_lan_ip'],
+                    'detected_lan_ip' => $detectedLan,
                     'lan_base_url' => $lanScheme . '://' . $lanHost . $lanPath,
+                    'lan_ip_auto_synced' => $autoSynced,
                 ];
             }
         }
