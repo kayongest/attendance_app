@@ -7186,8 +7186,11 @@
       }
     }
 
-    if (isCurrentUserExecutiveViewer() || isCurrentUserHr()) {
-      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests', 'profile'].includes(normalizedKey);
+    if (isCurrentUserExecutiveViewer()) {
+      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests', 'rollcall', 'profile'].includes(normalizedKey);
+    }
+    if (isCurrentUserHr()) {
+      return ['overview', 'users', 'wrapup-reports', 'leave-requests', 'rollcall', 'profile'].includes(normalizedKey);
     }
     if (normalizedKey === 'leave-requests') {
       return true;
@@ -16168,23 +16171,23 @@
   function isNavItemPermittedForCurrentUser(item) {
     if (!item || Number(item.is_enabled) !== 1) return false;
     const navTarget = String(item.nav_target || '').trim();
-    if (isCurrentUserExecutiveViewer() || isCurrentUserHr()) {
-      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests'].includes(navTarget);
+    if (isCurrentUserExecutiveViewer()) {
+      return ['overview', 'dispatch-flow', 'wrapup-reports', 'leave-requests', 'rollcall'].includes(navTarget);
     }
-    if (isCurrentUserTechLeadOnly() && navTarget === 'terminals') {
-      return false; // Tech Lead has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
+    if (isCurrentUserHr()) {
+      return ['overview', 'users', 'wrapup-reports', 'leave-requests', 'rollcall'].includes(navTarget);
     }
-    if (isCurrentUserSecurityManagerOnly() && navTarget === 'terminals') {
-      return false; // Security Manager has a clean 4-item sidebar; Venue Portals & Call Time live inside Events & Dispatch
+    if (isCurrentUserSecurityManagerOnly() && (navTarget === 'terminals' || navTarget === 'calltime')) {
+      return false; // Security Manager focuses on Dashboard, Events & Dispatch, Crew, Leave & Roll-Call
     }
-    if (isCurrentUserPmCommandOnly() && (navTarget === 'terminals' || navTarget === 'users')) {
-      return false; // PM / Event Coordinator has a clean 3-item Event Command sidebar: Dashboard, Events & Dispatch, Roll-Call
+    if (isCurrentUserPmCommandOnly() && navTarget === 'terminals') {
+      return false; // PM / Event Coordinator uses Dashboard, Events & Dispatch, Crew Roster, Leave, Roll-Call & Call Time
     }
-    if (isCurrentUserTechnician() && (navTarget === 'rollcall' || navTarget === 'dispatch-flow')) {
-      return false; // Field Crew / Technicians have a clean 2-item mobile sidebar: My Workspace + My ID Badge
+    if (isCurrentUserTechnician() && (navTarget === 'rollcall' || navTarget === 'dispatch-flow' || navTarget === 'calltime' || navTarget === 'users')) {
+      return false; // Technicians keep a clean mobile sidebar: My Workspace + Leave Requests (+ Profile via avatar)
     }
     if (isCurrentUserStockController() && (navTarget === 'dispatch-flow' || navTarget === 'users')) {
-      return false; // Gate Controller has a clean 2-item kiosk sidebar: Gate Scanner + Roll-Call
+      return false; // Gate Controller has a clean kiosk sidebar: Gate Scanner + Roll-Call
     }
     if (isCurrentUserStockManagerOnly() && navTarget === 'dispatch-flow') {
       return false; // Site Manager focuses on Dashboard, Facility Gates, Facility Crew & Badges, and Roll-Call
@@ -19638,7 +19641,7 @@
     if (shareBtn) shareBtn.style.display = canSharePortal ? 'inline-flex' : 'none';
 
     const kioskBtn = document.getElementById('page-rc-open-kiosk-btn');
-    if (kioskBtn) kioskBtn.style.display = isCurrentUserTechnician() ? 'none' : 'inline-flex';
+    if (kioskBtn) kioskBtn.style.display = (!isCurrentUserTechnician() && isScreenPermittedForCurrentUser('terminals')) ? 'inline-flex' : 'none';
 
     // Update role category filter counts
     const roleCounts = { all: rcList.length, supervisor: 0, controller: 0, technician: 0, crew: 0 };
@@ -21938,12 +21941,10 @@
     const gateSyncLabel = ts.site_ops?.unlocked ? 'Gate Ready' : 'Awaiting Tracks';
     const gateStepSub = `${onSiteForEv} on-site · ${evLogs.length} logs`;
 
-    // Determine active inner tab (smart default on first open, pinned once user clicks)
-    const validTabs = ['technical', 'support', 'leadership', 'gate_audit'];
+    // Determine active inner tab (matches 1 -> 2 -> 3 -> 4 stepper order: leadership -> technical -> support -> gate_audit)
+    const validTabs = ['leadership', 'technical', 'support', 'gate_audit'];
     if (!validTabs.includes(state.execDispatchTab)) {
-      if (!ctx.hasTechLead || !ctx.isApproved) state.execDispatchTab = 'leadership';
-      else if (m.hasAnySupportScope && !ts.tier4_support?.approved && techShortfalls.length === 0 && pendingTechMembers.length === 0) state.execDispatchTab = 'support';
-      else state.execDispatchTab = 'technical';
+      state.execDispatchTab = 'leadership';
     }
     const activeTab = state.execDispatchTab;
 
@@ -22208,8 +22209,13 @@
           </div>
         </div>
 
-        <!-- Inner Tab Bar (Zero Downward Scrolling) -->
+        <!-- Inner Tab Bar (1:1 Aligned with 1. Command -> 2. Technical -> 3. Support -> 4. Gate Ready) -->
         <div class="df-exec-tabs-bar" role="tablist" aria-label="Dispatch Flow sections">
+          <button type="button" class="df-exec-tab-btn js-df-exec-switch-tab ${activeTab === 'leadership' ? 'is-active' : ''}" data-tab="leadership" role="tab" aria-selected="${activeTab === 'leadership' ? 'true' : 'false'}">
+            <span class="df-exec-tab-dot is-${escapeHtml(cmdTrackTone)}" aria-hidden="true"></span>
+            <span>Leadership &amp; Targets</span>
+            <span class="df-exec-tab-badge">${leadersList.length}</span>
+          </button>
           <button type="button" class="df-exec-tab-btn js-df-exec-switch-tab ${activeTab === 'technical' ? 'is-active' : ''}" data-tab="technical" role="tab" aria-selected="${activeTab === 'technical' ? 'true' : 'false'}">
             <span class="df-exec-tab-dot is-${escapeHtml(techTrackTone)}" aria-hidden="true"></span>
             <span>Technical</span>
@@ -22219,11 +22225,6 @@
             <span class="df-exec-tab-dot is-${escapeHtml(supTrackTone)}" aria-hidden="true"></span>
             <span>Support &amp; Security</span>
             <span class="df-exec-tab-badge">${supConf}/${supNeed || supAssignedCount}</span>
-          </button>
-          <button type="button" class="df-exec-tab-btn js-df-exec-switch-tab ${activeTab === 'leadership' ? 'is-active' : ''}" data-tab="leadership" role="tab" aria-selected="${activeTab === 'leadership' ? 'true' : 'false'}">
-            <span class="df-exec-tab-dot is-${escapeHtml(cmdTrackTone)}" aria-hidden="true"></span>
-            <span>Leadership &amp; Targets</span>
-            <span class="df-exec-tab-badge">${leadersList.length}</span>
           </button>
           <button type="button" class="df-exec-tab-btn js-df-exec-switch-tab ${activeTab === 'gate_audit' ? 'is-active' : ''}" data-tab="gate_audit" role="tab" aria-selected="${activeTab === 'gate_audit' ? 'true' : 'false'}">
             <span class="df-exec-tab-dot is-${escapeHtml(gateSyncTone)}" aria-hidden="true"></span>

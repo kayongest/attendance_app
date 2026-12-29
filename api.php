@@ -694,18 +694,18 @@ function getDefaultModulePermissionsForRole(string $roleKey): array
             'dashboard' => ['view' => 1, 'edit' => 0],
             'events_dispatch' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'gates_terminals' => ['view' => 0, 'create' => 0, 'edit' => 0],
-            'crew_badges' => ['view' => 0, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'crew_badges' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
             'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 0, 'delete' => 0],
             'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
             'wrapup_reports' => ['view' => 1, 'edit' => 0],
-            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 1, 'delete' => 0],
         ]);
     }
     if (in_array($r, ['tech_lead', 'technical_lead'], true)) {
         return $make([
             'dashboard' => ['view' => 1, 'edit' => 0],
             'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 1, 'delete' => 0],
-            'gates_terminals' => ['view' => 0, 'create' => 0, 'edit' => 0],
+            'gates_terminals' => ['view' => 1, 'create' => 1, 'edit' => 0],
             'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
@@ -717,10 +717,11 @@ function getDefaultModulePermissionsForRole(string $roleKey): array
         return $make([
             'dashboard' => ['view' => 1, 'edit' => 0],
             'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 1, 'delete' => 0],
+            'gates_terminals' => ['view' => 0, 'create' => 0, 'edit' => 0],
             'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'rollcall_calltime' => ['view' => 1, 'create' => 1, 'edit' => 1],
-            'wrapup_reports' => ['view' => 1, 'edit' => 0],
+            'wrapup_reports' => ['view' => 0, 'edit' => 0],
             'portals_venues' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
         ]);
     }
@@ -750,22 +751,26 @@ function getDefaultModulePermissionsForRole(string $roleKey): array
             'dashboard' => ['view' => 1, 'edit' => 0],
             'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
             'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+            'rollcall_calltime' => ['view' => 1, 'create' => 0, 'edit' => 0],
             'wrapup_reports' => ['view' => 1, 'edit' => 0],
         ]);
     }
     if (in_array($r, ['hr', 'hr_manager', 'human_resources'], true)) {
         return $make([
             'dashboard' => ['view' => 1, 'edit' => 0],
-            'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
+            'crew_badges' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
             'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 1],
+            'rollcall_calltime' => ['view' => 1, 'create' => 0, 'edit' => 0],
             'wrapup_reports' => ['view' => 1, 'edit' => 0],
         ]);
     }
 
     // Standard technicians / field crew / support staff / custom roles default to self-service workspace + leave requests
     return $make([
+        'events_dispatch' => ['view' => 1, 'create' => 0, 'edit' => 0, 'delete' => 0],
         'gates_terminals' => ['view' => 1, 'create' => 0, 'edit' => 0],
-        'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 0, 'delete' => 0],
+        'leave_requests' => ['view' => 1, 'create' => 1, 'edit' => 1, 'delete' => 0],
+        'rollcall_calltime' => ['view' => 1, 'create' => 0, 'edit' => 0],
     ]);
 }
 
