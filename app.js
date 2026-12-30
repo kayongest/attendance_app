@@ -1389,6 +1389,11 @@
     renderAll();
     if (nextUser) {
       await fetchBootstrap(false, { force: true });
+      try {
+        if (typeof loadLeaveRequests === 'function') {
+          await loadLeaveRequests({ silent: true });
+        }
+      } catch (_) { }
     }
   }
 
@@ -7840,7 +7845,7 @@
     grid.innerHTML = list.map((m) => {
       const isCur = Number(m.id) === currentId;
       return `
-        <div class="switch-user-item ${isCur ? 'active-user' : ''} js-switch-to-user" data-user-id="${m.id}" data-badge="${escapeHtml(m.badge_code)}" data-email="${escapeHtml(m.email || '')}" data-username="${escapeHtml(m.username || '')}" data-role="${escapeHtml(m.role || '')}" style="cursor: pointer;">
+        <div class="switch-user-item ${isCur ? 'active-user' : ''} js-switch-to-user" data-user-id="${m.id}" data-badge="${escapeHtml(m.badge_code)}" data-email="${escapeHtml(m.email || '')}" data-username="${escapeHtml(m.username || '')}" data-role="${escapeHtml(m.role || '')}" data-fullname="${escapeHtml(m.full_name || '')}" data-role-display="${escapeHtml(m.role_display || m.role || '')}" data-dept="${escapeHtml(m.department || '')}" data-initials="${escapeHtml(m.initials || 'CR')}" style="cursor: pointer;">
           <div style="display: flex; align-items: center; gap: 10px;">
             <div class="avatar-circle avatar-jl" style="width: 32px; height: 32px; font-size: 12px;">${escapeHtml(m.initials || 'CR')}</div>
             <div>
@@ -30638,6 +30643,105 @@
       });
     }
 
+    let _sulTimerHandle = null;
+    function startSwitchUserLoader(meta) {
+      const overlay = document.getElementById('switch-user-loader-overlay');
+      if (!overlay) return { setStage() {}, finish: async () => {} };
+      if (_sulTimerHandle) { clearInterval(_sulTimerHandle); _sulTimerHandle = null; }
+
+      const avEl = document.getElementById('sul-avatar');
+      const titleEl = document.getElementById('sul-title');
+      const nameEl = document.getElementById('sul-target-name');
+      const metaEl = document.getElementById('sul-target-meta');
+      const timerEl = document.getElementById('sul-timer-text');
+      const fillEl = document.getElementById('sul-progress-fill');
+      const ringEl = document.getElementById('sul-ring-prog');
+      const stageEl = document.getElementById('sul-stage-text');
+
+      const ringCirc = 226.19;
+      let estimatedMs = 6000;
+      try {
+        const savedAvg = Number(localStorage.getItem('ability_switch_user_avg_ms') || 0);
+        if (savedAvg >= 1500 && savedAvg <= 25000) estimatedMs = savedAvg;
+      } catch (_) {}
+      const startedAt = Date.now();
+      let currentPct = 8;
+      let isFinished = false;
+
+      if (avEl) avEl.textContent = (meta.initials || 'OP').slice(0, 2).toUpperCase();
+      if (titleEl) titleEl.textContent = 'Switching Active Operator';
+      if (nameEl) nameEl.textContent = meta.fullName || meta.username || 'Operator';
+      if (metaEl) metaEl.textContent = [meta.roleDisplay || meta.role, meta.dept].filter(Boolean).join(' · ') || 'Loading workspace';
+      if (stageEl) stageEl.textContent = 'Authenticating operator session…';
+      if (timerEl) timerEl.textContent = `Est. ${(estimatedMs / 1000).toFixed(1)}s remaining`;
+
+      const applyPct = (p) => {
+        currentPct = Math.max(currentPct, Math.min(100, p));
+        if (fillEl) fillEl.style.width = `${currentPct}%`;
+        if (ringEl) ringEl.setAttribute('stroke-dashoffset', String((ringCirc * (1 - currentPct / 100)).toFixed(2)));
+      };
+      applyPct(8);
+
+      overlay.classList.remove('is-done');
+      overlay.style.display = 'flex';
+      overlay.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('is-switching-user');
+      requestAnimationFrame(() => overlay.classList.add('is-visible'));
+
+      _sulTimerHandle = setInterval(() => {
+        if (isFinished) return;
+        const elapsed = Date.now() - startedAt;
+        const remMs = Math.max(0, estimatedMs - elapsed);
+        if (timerEl) {
+          if (remMs > 0) {
+            timerEl.textContent = `Est. ${(remMs / 1000).toFixed(1)}s remaining`;
+          } else {
+            timerEl.textContent = `Finalizing… (${(elapsed / 1000).toFixed(1)}s)`;
+          }
+        }
+        const timePct = Math.min(93, Math.round((elapsed / estimatedMs) * 86) + 8);
+        applyPct(timePct);
+      }, 100);
+
+      return {
+        setStage(text, pct) {
+          if (stageEl && text) stageEl.textContent = text;
+          if (typeof pct === 'number') applyPct(pct);
+        },
+        async finish(ok, finalLabel) {
+          const actualMs = Date.now() - startedAt;
+          if (ok && actualMs >= 400) {
+            try {
+              const nextAvg = Math.max(1500, Math.min(25000, Math.round(estimatedMs * 0.35 + actualMs * 0.65)));
+              localStorage.setItem('ability_switch_user_avg_ms', String(nextAvg));
+            } catch (_) {}
+          }
+          const minShowMs = ok ? 900 : 250;
+          if (actualMs < minShowMs) {
+            await new Promise((r) => setTimeout(r, minShowMs - actualMs));
+          }
+          isFinished = true;
+          if (_sulTimerHandle) { clearInterval(_sulTimerHandle); _sulTimerHandle = null; }
+          const totalSecs = ((Date.now() - startedAt) / 1000).toFixed(1);
+          applyPct(100);
+          if (ok) {
+            overlay.classList.add('is-done');
+            if (titleEl) titleEl.textContent = 'Operator Switched';
+            if (timerEl) timerEl.textContent = `Ready in ${totalSecs}s ✓`;
+            if (stageEl) stageEl.textContent = finalLabel || 'Workspace synced successfully.';
+            await new Promise((r) => setTimeout(r, 340));
+          }
+          overlay.classList.remove('is-visible');
+          document.body.classList.remove('is-switching-user');
+          setTimeout(() => {
+            overlay.style.display = 'none';
+            overlay.classList.remove('is-done');
+            overlay.setAttribute('aria-hidden', 'true');
+          }, 210);
+        },
+      };
+    }
+
     document.addEventListener('click', async (e) => {
       const switchRow = e.target.closest('.js-switch-to-user');
       if (switchRow) {
@@ -30646,9 +30750,17 @@
         const email = switchRow.getAttribute('data-email') || '';
         const username = switchRow.getAttribute('data-username') || '';
         const role = switchRow.getAttribute('data-role') || '';
+        const fullName = switchRow.getAttribute('data-fullname') || username || 'Operator';
+        const roleDisplay = switchRow.getAttribute('data-role-display') || role;
+        const dept = switchRow.getAttribute('data-dept') || '';
+        const initials = switchRow.getAttribute('data-initials') || fullName.slice(0, 2);
+
         closeSwitchUserModal();
         closeAllTopbarDropdowns();
+
+        const loader = startSwitchUserLoader({ fullName, username, role, roleDisplay, dept, initials });
         try {
+          loader.setStage('Authenticating operator session…', 25);
           const res = await fetch('api.php?action=switch_user', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -30663,15 +30775,20 @@
           const data = await res.json().catch(() => null);
           if (res.ok && data && data.ok) {
             const nextUser = data.user || data.currentUser || null;
+            loader.setStage('Syncing role permissions & approvals…', 65);
             await commitSessionUserTransition(nextUser, data);
+            loader.setStage('Preparing workspace view…', 95);
             if (isCurrentUserStockController() || isCurrentUserTechnician()) {
               switchScreen('terminals', 'pane-kiosk');
             }
+            await loader.finish(true, `Now operating as ${nextUser?.full_name || fullName}`);
             showToast(data.message || `Switched active operator to ${nextUser?.full_name || 'Operator'}`, 'success');
           } else {
+            await loader.finish(false);
             showToast((data && data.error) || 'Unable to switch user account. Please verify permissions.', 'error');
           }
         } catch (err) {
+          await loader.finish(false);
           showToast('Unable to switch user account due to a network error.', 'error');
         }
       }
@@ -39532,19 +39649,32 @@
       </div>
     `).join('');
 
-    const balancesHtml = (Array.isArray(req.balances) ? req.balances : []).map((b) => {
-      const pct = b.total > 0 ? Math.min(100, Math.round((b.remaining / b.total) * 100)) : 0;
-      const adjTxt = b.adjustment ? ` <span style="font-size:10.5px;color:${b.adjustment > 0 ? '#15803d' : '#b91c1c'};">(${b.adjustment > 0 ? '+' : ''}${formatLeaveDays(b.adjustment)} adj)</span>` : '';
-      return `
-        <div class="lr-balance-row">
-          <div class="lr-balance-row-top">
-            <span class="lr-balance-row-type">${getLeaveTypeIconSvg(b.icon_key || b.leave_type)}<span>${escapeHtml(b.leave_type)}</span></span>
-            <span class="lr-balance-row-val">${escapeHtml(formatLeaveDays(b.remaining))} / ${escapeHtml(formatLeaveDays(b.total))}d${adjTxt}</span>
-          </div>
-          <div class="lr-balance-bar"><div class="lr-balance-fill" style="width:${pct}%;"></div></div>
+    const reqTypeLow = String(req.leave_type || '').trim().toLowerCase();
+    const matchedBal = (Array.isArray(req.balances) ? req.balances : []).find(
+      (b) => String(b.leave_type || '').trim().toLowerCase() === reqTypeLow
+    );
+    const balTotal = matchedBal ? Number(matchedBal.total || 0) : Number(req.allowance_total || 0);
+    const balUsed = matchedBal ? Number(matchedBal.used || 0) : Number(req.used_days || 0);
+    const balRem = isApproved
+      ? (matchedBal ? Number(matchedBal.remaining || 0) : Number(req.balance_remaining || 0))
+      : Number(req.balance_after_approval ?? req.balance_remaining ?? 0);
+    const balAdj = matchedBal ? Number(matchedBal.adjustment || 0) : 0;
+    const balPct = balTotal > 0 ? Math.min(100, Math.max(0, Math.round((balRem / balTotal) * 100))) : 0;
+    const balAdjTxt = balAdj ? ` <span style="font-size:10.5px;color:${balAdj > 0 ? '#15803d' : '#b91c1c'};">(${balAdj > 0 ? '+' : ''}${formatLeaveDays(balAdj)} adj)</span>` : '';
+    const balancesHtml = `
+      <div class="lr-balance-row">
+        <div class="lr-balance-row-top" style="margin-bottom:8px;">
+          ${renderLeaveTypeBadge(req.leave_type, matchedBal || req, true)}
+          <span class="lr-balance-row-val" style="font-size:13.5px;"><strong>${escapeHtml(formatLeaveDays(balRem))}</strong> / ${escapeHtml(formatLeaveDays(balTotal))}d${balAdjTxt}</span>
         </div>
-      `;
-    }).join('');
+        <div class="lr-balance-bar"><div class="lr-balance-fill" style="width:${balPct}%;"></div></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--text-secondary);">
+          <span>Entitled: <strong>${escapeHtml(formatLeaveDays(balTotal))}d</strong></span>
+          <span>Used YTD: <strong>${escapeHtml(formatLeaveDays(balUsed))}d</strong></span>
+          <span>${isApproved ? 'Remaining' : 'After approval'}: <strong style="color:${balRem <= 0 ? '#dc2626' : '#059669'};">${escapeHtml(formatLeaveDays(balRem))}d</strong></span>
+        </div>
+      </div>
+    `;
 
     const heroTone = isApproved ? 'is-approved' : (isRejected ? 'is-rejected' : 'is-pending');
 
@@ -39584,11 +39714,14 @@
               <button type="button" class="btn btn-primary-38 lr-btn-emerald js-lr-decision-modal-btn" data-lr-id="${req.id}" data-lr-decision="approved">
                 <span>✓ ${escapeHtml(req.next_step_label || 'Approve')}</span>
               </button>
+            ` : (isApproved ? `
+              <span class="lr-status-pill is-approved" style="height:38px;padding:0 14px;font-size:12.5px;"><span class="dot"></span><span>✓ Final Approved</span></span>
+              ${req.can_reopen ? `<button type="button" class="btn btn-secondary-38 js-lr-decision-btn" data-lr-id="${req.id}" data-lr-decision="reopen" style="color:#b45309;border-color:#fde68a;" title="Reset approval flow back to Step 2"><span>↺ Reopen</span></button>` : ''}
             ` : (req.can_reopen ? `
-              <button type="button" class="btn btn-secondary-38 js-lr-decision-btn" data-lr-id="${req.id}" data-lr-decision="pending">
-                <span>Reopen Flow</span>
+              <button type="button" class="btn btn-secondary-38 js-lr-decision-btn" data-lr-id="${req.id}" data-lr-decision="reopen" title="Reopen rejected request at Step 2">
+                <span>↺ Reopen Flow</span>
               </button>
-            ` : '')}
+            ` : ''))}
           </div>
         </div>
 
@@ -39679,6 +39812,15 @@
 
       <div class="lr-detail-grid">
         <div class="lr-detail-col">
+          <!-- 1st: 4-Step Approval Trail -->
+          <section class="lr-panel-card">
+            <div class="lr-panel-head">
+              <h3 class="lr-panel-title">4-Step Approval Trail</h3>
+            </div>
+            <div class="lr-trail">${trailHtml}</div>
+          </section>
+
+          <!-- 2nd: Request Details (with Reason included) -->
           <section class="lr-panel-card">
             <div class="lr-panel-head">
               <h3 class="lr-panel-title">Request Details</h3>
@@ -39721,24 +39863,15 @@
                 <span class="lr-detail-field-val">${escapeHtml(req.employee_badge_code)}</span>
               </div>
             </div>
-          </section>
-
-          <section class="lr-panel-card">
-            <div class="lr-panel-head">
-              <h3 class="lr-panel-title">Reason</h3>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color);">
+              <span class="lr-detail-field-label" style="display:block;margin-bottom:4px;">Reason</span>
+              <p class="lr-reason-text" style="margin:0;">${escapeHtml(req.reason || 'No reason provided.')}</p>
             </div>
-            <p class="lr-reason-text">${escapeHtml(req.reason || 'No reason provided.')}</p>
-          </section>
-
-          <section class="lr-panel-card">
-            <div class="lr-panel-head">
-              <h3 class="lr-panel-title">4-Step Approval Trail</h3>
-            </div>
-            <div class="lr-trail">${trailHtml}</div>
           </section>
         </div>
 
         <div class="lr-detail-col">
+          <!-- 3rd: Employee -->
           <section class="lr-panel-card">
             <div class="lr-panel-head">
               <h3 class="lr-panel-title">Employee</h3>
@@ -39779,6 +39912,7 @@
             </div>
           </section>
 
+          <!-- 4th: Leave Balance (Only this request's leave type & remaining days) -->
           <section class="lr-panel-card">
             <div class="lr-panel-head">
               <h3 class="lr-panel-title">Leave Balance</h3>
@@ -40067,10 +40201,32 @@
   }
 
   async function handleLeaveDecision(requestId, decision, note = '', timerStartAt = '') {
-    if (!requestId || !decision) return;
+    if (!requestId || !decision || state._lrDecisionInFlight) return;
+
+    const isReopen = (decision === 'reopen' || decision === 'pending');
+    if (isReopen) {
+      const okReopen = typeof showAppConfirm === 'function'
+        ? await showAppConfirm({
+            title: 'Reopen Leave Approval Flow?',
+            message: 'This will clear Tech Lead, CTO, and HR confirmations and return this request to Step 2 (Awaiting Tech Lead). Continue?',
+            confirmText: 'Yes, Reopen Flow',
+            tone: 'warning',
+          })
+        : window.confirm('Reopen this leave request? This will clear all confirmations and return it to Step 2 (Tech Lead).');
+      if (!okReopen) return;
+    }
+
+    state._lrDecisionInFlight = true;
+    const decBtn = document.getElementById('lr-dec-submit-btn');
+    const decSpan = decBtn?.querySelector('span');
+    const prevLbl = decSpan?.textContent || 'Confirm';
+    if (decBtn) decBtn.disabled = true;
+    if (decSpan) decSpan.textContent = 'Saving…';
+
     const fd = new FormData();
     fd.append('request_id', String(requestId));
-    fd.append('decision', String(decision));
+    fd.append('decision', isReopen ? 'reopen' : String(decision));
+    if (isReopen) fd.append('confirm_reopen', '1');
     if (note) fd.append('review_note', note);
     if (timerStartAt) fd.append('timer_start_at', timerStartAt);
     try {
@@ -40079,6 +40235,11 @@
       if (res.ok && data && data.ok) {
         applyLeavePayload(data);
         closeLeaveDecisionModal();
+        if (data.final_approved || data.new_status === 'approved') {
+          if (!state.selectedLeaveRequestId) {
+            state.leaveStatusTab = 'approved';
+          }
+        }
         renderLeaveRequestsScreen();
         showToast(data.message || `Leave request ${decision}.`, decision === 'rejected' ? 'warning' : 'success');
       } else {
@@ -40086,6 +40247,10 @@
       }
     } catch (_) {
       showToast('Network error updating leave request.', 'error');
+    } finally {
+      state._lrDecisionInFlight = false;
+      if (decBtn) decBtn.disabled = false;
+      if (decSpan) decSpan.textContent = prevLbl;
     }
   }
 

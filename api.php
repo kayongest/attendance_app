@@ -19422,11 +19422,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $decision = strtolower(trim((string) ($_POST['decision'] ?? $jsonBody['decision'] ?? '')));
         if ($decision === 'approve') $decision = 'approved';
         if ($decision === 'reject') $decision = 'rejected';
-        if ($decision === 'reopen') $decision = 'pending';
+        if ($decision === 'pending') $decision = 'reopen';
         $note = trim((string) ($_POST['review_note'] ?? $jsonBody['review_note'] ?? ''));
         $noteVal = $note !== '' ? substr($note, 0, 255) : null;
 
-        if ($requestId <= 0 || !in_array($decision, ['approved', 'rejected', 'pending'], true)) {
+        if ($requestId <= 0 || !in_array($decision, ['approved', 'rejected', 'reopen'], true)) {
             echo json_encode(['ok' => false, 'error' => 'Valid request_id and decision are required.']);
             exit;
         }
@@ -19463,10 +19463,13 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             return false;
         };
 
+        $newStatus = $curStatus;
+        $finalApprovedFlag = false;
+
         if ($decision === 'approved') {
             if (!in_array($curStatus, ['pending_tech_lead', 'pending_cto', 'pending_hr'], true)) {
                 http_response_code(400);
-                echo json_encode(['ok' => false, 'error' => 'This request is not currently awaiting approval.']);
+                echo json_encode(['ok' => false, 'error' => 'This request is already finalized (' . $curStatus . ') and not awaiting approval.']);
                 exit;
             }
             if (!$canActStage($curStatus)) {
@@ -19478,12 +19481,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             if ($curStatus === 'pending_tech_lead') {
                 $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_cto', `tech_lead_approved_by` = ?, `tech_lead_approved_at` = NOW(), `tech_lead_note` = ?, `manager_approved_by` = ?, `manager_approved_at` = NOW() WHERE `id` = ?")
                     ->execute([$callerId, $noteVal, $callerId, $requestId]);
+                $newStatus = 'pending_cto';
                 $msg = "Step 2 confirmed by {$step2Label}. Forwarded to CTO for Step 3 confirmation.";
             } elseif ($curStatus === 'pending_cto') {
                 $pdo->prepare("UPDATE `leave_requests` SET `status` = 'pending_hr', `cto_approved_by` = ?, `cto_approved_at` = NOW(), `cto_note` = ? WHERE `id` = ?")
                     ->execute([$callerId, $noteVal, $requestId]);
+                $newStatus = 'pending_hr';
                 $msg = 'Step 3 confirmed by CTO. Forwarded to HR for final approval.';
-            } else {
+            } elseif ($curStatus === 'pending_hr') {
                 $defaultStartSql = ((string) $lrRow['start_date']) . ' 00:00:00';
                 $isHalfDayRow = (int) ($lrRow['is_half_day'] ?? 0) === 1;
                 $rawApproveTimerStart = trim((string) ($_POST['timer_start_at'] ?? $jsonBody['timer_start_at'] ?? ''));
@@ -19517,6 +19522,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                         `timer_start_at` = ?, `timer_end_at` = ?, `timer_custom_start` = ?
                     WHERE `id` = ?
                 ")->execute([$callerId, $noteVal, $callerId, $noteVal, $finalTimerStartSql, $finalTimerEndSql, $finalCustomFlag, $requestId]);
+                $newStatus = 'approved';
+                $finalApprovedFlag = true;
                 $msg = 'Step 4 final approval confirmed by HR. Leave is now Approved and timer armed for ' . date('M j, Y H:i', $fStartEpoch) . '!';
             }
         } elseif ($decision === 'rejected') {
@@ -19533,11 +19540,18 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $rejStage = $curStatus === 'pending_tech_lead' ? 'tech_lead' : ($curStatus === 'pending_cto' ? 'cto' : 'hr');
             $pdo->prepare("UPDATE `leave_requests` SET `status` = 'rejected', `rejected_stage` = ?, `reviewed_by` = ?, `reviewed_at` = NOW(), `review_note` = ? WHERE `id` = ?")
                 ->execute([$rejStage, $callerId, $noteVal, $requestId]);
+            $newStatus = 'rejected';
             $msg = 'Leave request rejected.';
-        } else {
+        } elseif ($decision === 'reopen') {
             if (!$flags['is_admin'] && !$flags['is_hr']) {
                 http_response_code(403);
                 echo json_encode(['ok' => false, 'error' => 'Permission denied: Only Administrators or HR can reopen leave requests.']);
+                exit;
+            }
+            $confirmReopen = !empty($_POST['confirm_reopen']) || !empty($jsonBody['confirm_reopen']);
+            if (!$confirmReopen) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Explicit confirmation is required before reopening an approval flow.']);
                 exit;
             }
             $pdo->prepare("
@@ -19550,13 +19564,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                     `rejected_stage` = NULL, `reviewed_by` = NULL, `reviewed_at` = NULL, `review_note` = NULL
                 WHERE `id` = ?
             ")->execute([$requestId]);
+            $newStatus = 'pending_tech_lead';
             $msg = 'Leave request reopened at Step 2 (Awaiting Tech Lead).';
         }
 
         // Immediately sync 365-day workforce analytics rollups for affected dates
         try {
-            $lrFrom = (string) ($row['start_date'] ?? '');
-            $lrTo = (string) ($row['end_date'] ?? '');
+            $lrFrom = (string) ($lrRow['start_date'] ?? '');
+            $lrTo = (string) ($lrRow['end_date'] ?? '');
             if ($lrFrom !== '' && $lrTo !== '' && function_exists('refreshDailyAttendanceRollups')) {
                 $min365 = date('Y-m-d', strtotime('-365 days'));
                 $max365 = date('Y-m-d', strtotime('+365 days'));
@@ -19570,7 +19585,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
 
         echo json_encode(array_merge(
             $buildLeaveRequestsPayload($pdo, $caller),
-            ['message' => $msg]
+            [
+                'message' => $msg,
+                'new_status' => $newStatus,
+                'final_approved' => $finalApprovedFlag,
+            ]
         ));
         exit;
     }

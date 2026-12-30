@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230_v126" />
+  <link rel="stylesheet" href="styles.css?v=20261230_v128" />
 </head>
 
 <body>
@@ -9850,7 +9850,35 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261230_v126"></script>
+  <!-- Full-Page Blurred Switch-User Transition Loader with Countdown Timer -->
+  <div id="switch-user-loader-overlay" class="switch-user-loader-overlay" role="status" aria-live="polite" aria-hidden="true" style="display: none;">
+    <div class="sul-card">
+      <div class="sul-ring-wrap">
+        <svg class="sul-ring-svg" width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
+          <circle class="sul-ring-track" cx="42" cy="42" r="36" fill="none" stroke-width="4.5" />
+          <circle class="sul-ring-prog" id="sul-ring-prog" cx="42" cy="42" r="36" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="226.19" stroke-dashoffset="226.19" transform="rotate(-90 42 42)" />
+        </svg>
+        <div class="sul-spinner-arc" aria-hidden="true"></div>
+        <div class="sul-avatar" id="sul-avatar">--</div>
+      </div>
+
+      <h3 class="sul-title" id="sul-title">Switching Active Operator</h3>
+      <div class="sul-target-name" id="sul-target-name">Loading operator…</div>
+      <div class="sul-target-meta" id="sul-target-meta">Updating role &amp; permissions</div>
+
+      <div class="sul-timer-pill" id="sul-timer-pill">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span id="sul-timer-text">Est. 1.8s remaining</span>
+      </div>
+
+      <div class="sul-progress-track">
+        <div class="sul-progress-fill" id="sul-progress-fill" style="width: 8%;"></div>
+      </div>
+      <div class="sul-stage-text" id="sul-stage-text">Authenticating operator session…</div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261230_v129"></script>
 </body>
 
 </html>
