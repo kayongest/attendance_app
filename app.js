@@ -38063,19 +38063,104 @@
 
   function getLeaveTypeIconSvg(typeOrKey) {
     const t = String(typeOrKey || '').toLowerCase();
+    if (t.includes('annual') || t.includes('vacation')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+    }
     if (t.includes('sick')) {
       return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>';
     }
-    if (t.includes('vacation')) {
-      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 12a11.05 11.05 0 0 0-22 0zm-5 7a3 3 0 0 1-6 0v-7"/></svg>';
-    }
-    if (t.includes('medical')) {
+    if (t.includes('medical') || t.includes('hospital')) {
       return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>';
     }
-    if (t.includes('parental')) {
+    if (t.includes('parental') || t.includes('maternity') || t.includes('paternity')) {
       return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
     }
+    if (t.includes('compassionate') || t.includes('bereavement')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-4.35-9-8.5C.5 9 2.5 4 7 4c2.1 0 3.7 1.1 5 2.7C13.3 5.1 14.9 4 17 4c4.5 0 6.5 5 4 8.5-3 4.15-9 8.5-9 8.5z"/></svg>';
+    }
+    if (t.includes('study') || t.includes('exam')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>';
+    }
+    if (t.includes('official') || t.includes('circumstantial')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>';
+    }
+    if (t.includes('unpaid')) {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>';
+    }
     return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  }
+
+  function getLeaveTypeVisualMeta(leaveTypeName, fallbackObj = null) {
+    const types = Array.isArray(state.leaveTypes) ? state.leaveTypes : [];
+    const found = types.find((lt) => String(lt.name || '').toLowerCase() === String(leaveTypeName || '').toLowerCase());
+    const color = found?.color_hex || fallbackObj?.leave_type_color || fallbackObj?.color_hex || '#2563eb';
+    const icon = found?.icon_key || fallbackObj?.leave_type_icon || fallbackObj?.icon_key || leaveTypeName || 'calendar';
+    const category = String(found?.category || fallbackObj?.leave_type_category || fallbackObj?.category || 'paid').toLowerCase();
+    const description = found?.description || fallbackObj?.description || '';
+    const catLabels = { paid: 'Paid', medical: 'Medical', statutory: 'Statutory', unpaid: 'Unpaid' };
+    return {
+      color,
+      icon,
+      category,
+      categoryLabel: catLabels[category] || 'Paid',
+      description,
+    };
+  }
+
+  function renderLeaveTypeBadge(leaveTypeName, fallbackObj = null, includeCatTag = true) {
+    const meta = getLeaveTypeVisualMeta(leaveTypeName, fallbackObj);
+    return `
+      <span class="lr-type-badge" style="color:${escapeHtml(meta.color)};background:${escapeHtml(meta.color)}18;border-color:${escapeHtml(meta.color)}33;">
+        ${getLeaveTypeIconSvg(meta.icon)}
+        <span>${escapeHtml(leaveTypeName || 'Annual Paid Leave')}</span>
+        ${includeCatTag ? `<span class="lr-cat-tag cat-${escapeHtml(meta.category)}">${escapeHtml(meta.categoryLabel)}</span>` : ''}
+      </span>
+    `;
+  }
+
+  function computeReturnToWorkSummary(req) {
+    const endStr = String(req.end_date || req.start_date || '').slice(0, 10);
+    const startStr = String(req.start_date || '').slice(0, 10);
+    const retDate = req.return_to_work_date || (() => {
+      if (!endStr) return '';
+      if (req.is_half_day) return startStr || endStr;
+      const d = new Date(endStr + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() + 1);
+      return d.toISOString().slice(0, 10);
+    })();
+    const retShort = retDate ? formatLeaveShortDate(retDate, false) : '—';
+    const phase = req.leave_phase || (req.status === 'approved' ? 'active' : (req.status === 'rejected' ? 'rejected' : 'pending'));
+    const daysLeft = Number(req.days_until_return ?? 0);
+    const daysToStart = Number(req.days_until_start ?? 0);
+
+    if (req.status === 'rejected') {
+      return { value: 'N/A', sub: 'Request rejected', tone: '', returnDate: retDate };
+    }
+    if (req.status !== 'approved') {
+      return {
+        value: retShort,
+        sub: `Return date (${formatLeaveDays(req.days_count)}d away if approved)`,
+        tone: 'is-blue',
+        returnDate: retDate,
+      };
+    }
+    if (phase === 'completed' || daysLeft <= 0) {
+      return { value: 'Returned', sub: `Back since ${retShort}`, tone: 'is-ok', returnDate: retDate };
+    }
+    if (phase === 'scheduled' && daysToStart > 0) {
+      return {
+        value: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`,
+        sub: `Starts in ${daysToStart}d · Back ${retShort}`,
+        tone: 'is-blue',
+        returnDate: retDate,
+      };
+    }
+    return {
+      value: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`,
+      sub: `Back to work ${retShort}`,
+      tone: daysLeft <= 1 ? 'is-warn' : 'is-ok',
+      returnDate: retDate,
+    };
   }
 
   function formatLeaveShortDate(iso, includeYear = true) {
@@ -38308,6 +38393,15 @@
     }
     state.leaveRequests = Array.isArray(data.requests) ? data.requests : [];
     state.leaveCounts = data.counts || { pending: 0, pending_tech_lead: 0, pending_cto: 0, pending_hr: 0, approved: 0, rejected: 0, all: state.leaveRequests.length };
+    state.leaveStats = data.stats || null;
+    if (!state.leaveViewMode) {
+      try {
+        const savedView = localStorage.getItem('ability_leave_view_mode');
+        state.leaveViewMode = (savedView === 'table' || savedView === 'cards') ? savedView : 'cards';
+      } catch (_) {
+        state.leaveViewMode = 'cards';
+      }
+    }
     state.leaveCanApprove = Boolean(data.can_approve);
     state.leavePermissions = data.permissions || state.leavePermissions;
     if (Array.isArray(data.leave_types)) state.leaveTypes = data.leave_types;
@@ -38473,11 +38567,22 @@
     }
     const pCntEl = document.getElementById('lr-tab-count-pending');
     if (pCntEl) pCntEl.textContent = String(pendingCount);
+    const aCntEl = document.getElementById('lr-tab-count-approved');
+    if (aCntEl) aCntEl.textContent = String(Number(c.approved || 0));
+    const rCntEl = document.getElementById('lr-tab-count-rejected');
+    if (rCntEl) rCntEl.textContent = String(Number(c.rejected || 0));
+    const allCntEl = document.getElementById('lr-tab-count-all');
+    if (allCntEl) allCntEl.textContent = String(Number(c.all || state.leaveRequests.length || 0));
 
     document.querySelectorAll('#lr-status-tabs .lr-tab-pill').forEach((btn) => {
       const active = btn.getAttribute('data-lr-tab') === (state.leaveStatusTab || 'pending');
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    const viewMode = state.leaveViewMode || 'cards';
+    document.querySelectorAll('#lr-view-toggle .lr-view-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-lr-view') === viewMode);
     });
 
     const deptSel = document.getElementById('lr-dept-filter');
@@ -38499,12 +38604,259 @@
       fPill.style.display = activeFilters > 0 ? 'inline-flex' : 'none';
     }
 
+    renderLeaveStatsStrip();
     renderLeaveRequestsTable();
+  }
+
+  function renderLeaveStatsStrip() {
+    const stripEl = document.getElementById('lr-stats-strip');
+    const mixEl = document.getElementById('lr-type-mix-bar');
+    if (!stripEl) return;
+
+    const c = state.leaveCounts || {};
+    const st = state.leaveStats || {};
+    const activeToday = Number(st.active_on_leave_today || 0);
+    const scheduled = Number(st.scheduled_upcoming || 0);
+    const pendingTotal = Number(st.pending_total ?? c.pending ?? 0);
+    const approvedDaysYtd = Number(st.approved_days_ytd || 0);
+    const approvalRate = Number(st.approval_rate_pct ?? 100);
+    const myAnnualEntitled = Number(st.my_annual_entitled ?? st.my_entitled_total ?? 18);
+    const myAnnualRemaining = Number(st.my_annual_remaining ?? st.my_remaining_total ?? 18);
+    const myAnnualUsed = Number(st.my_annual_used ?? st.my_used_total ?? 0);
+    const myAnnualType = st.my_annual_type || 'Annual Paid Leave';
+    const catCnt = Number(st.active_categories_count || (state.leaveMyBalances || []).length || 0);
+    const myRemPct = myAnnualEntitled > 0 ? Math.min(100, Math.round((myAnnualRemaining / myAnnualEntitled) * 100)) : 100;
+    const yr = st.year || new Date().getFullYear();
+
+    const stageParts = [];
+    if (Number(c.pending_tech_lead || 0) > 0) stageParts.push(`${c.pending_tech_lead} Step 2`);
+    if (Number(c.pending_cto || 0) > 0) stageParts.push(`${c.pending_cto} CTO`);
+    if (Number(c.pending_hr || 0) > 0) stageParts.push(`${c.pending_hr} HR`);
+
+    stripEl.innerHTML = `
+      <div class="lr-stat-card is-clickable js-lr-stat-filter" data-lr-stat-tab="approved" title="View approved and active leaves">
+        <div class="lr-stat-top">
+          <span class="lr-stat-label">Active On Leave Today</span>
+          <span class="lr-stat-icon tone-emerald">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          </span>
+        </div>
+        <div class="lr-stat-value-row">
+          <span class="lr-stat-value">${activeToday}</span>
+          <span class="lr-stat-unit">staff away</span>
+        </div>
+        <div class="lr-stat-sub">${scheduled} upcoming scheduled · ${Number(c.approved || 0)} approved</div>
+      </div>
+
+      <div class="lr-stat-card is-clickable js-lr-stat-filter" data-lr-stat-tab="pending" title="Filter pending approvals">
+        <div class="lr-stat-top">
+          <span class="lr-stat-label">Pending Approvals</span>
+          <span class="lr-stat-icon tone-amber">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
+          </span>
+        </div>
+        <div class="lr-stat-value-row">
+          <span class="lr-stat-value">${pendingTotal}</span>
+          <span class="lr-stat-unit">in review</span>
+        </div>
+        <div class="lr-stat-sub">${stageParts.length ? stageParts.join(' · ') : 'All stages clear'}</div>
+      </div>
+
+      <div class="lr-stat-card is-clickable js-lr-stat-filter" data-lr-stat-tab="all" title="View all ${yr} leave records">
+        <div class="lr-stat-top">
+          <span class="lr-stat-label">Approved Days (${yr} YTD)</span>
+          <span class="lr-stat-icon tone-blue">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+          </span>
+        </div>
+        <div class="lr-stat-value-row">
+          <span class="lr-stat-value">${escapeHtml(formatLeaveDays(approvedDaysYtd))}</span>
+          <span class="lr-stat-unit">days</span>
+        </div>
+        <div class="lr-stat-sub">${approvalRate}% approval rate · Synced to 365-day rollups</div>
+      </div>
+
+      <div class="lr-stat-card is-clickable js-lr-open-balance-modal" title="Open your detailed Leave Balance breakdown">
+        <div class="lr-stat-top">
+          <span class="lr-stat-label">My Annual Leave</span>
+          <span class="lr-stat-icon tone-purple">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          </span>
+        </div>
+        <div class="lr-stat-value-row">
+          <span class="lr-stat-value">${escapeHtml(formatLeaveDays(myAnnualRemaining))}</span>
+          <span class="lr-stat-unit">/ ${escapeHtml(formatLeaveDays(myAnnualEntitled))} days left</span>
+        </div>
+        <div class="lr-stat-bar"><span style="width:${myRemPct}%;"></span></div>
+        <div class="lr-stat-sub">${escapeHtml(myAnnualType)} · ${escapeHtml(formatLeaveDays(myAnnualUsed))}d used · ${catCnt} categories</div>
+      </div>
+    `;
+
+    if (mixEl) {
+      const breakdown = Array.isArray(st.type_breakdown) ? st.type_breakdown : [];
+      if (breakdown.length === 0) {
+        mixEl.style.display = 'none';
+      } else {
+        mixEl.style.display = 'flex';
+        const curFilt = state.leaveTypeFilter || 'all';
+        mixEl.innerHTML = `
+          <span class="lr-mix-label">By Leave Type:</span>
+          ${breakdown.slice(0, 6).map((b) => `
+            <button type="button" class="lr-mix-chip js-lr-mix-filter ${curFilt === b.leave_type ? 'is-active' : ''}" data-lr-mix-type="${escapeHtml(b.leave_type)}">
+              <span class="lr-mix-dot" style="background:${escapeHtml(b.color_hex || '#2563eb')};"></span>
+              <span>${escapeHtml(b.leave_type)}</span>
+              <strong>${escapeHtml(formatLeaveDays(b.total_days))}d</strong>
+            </button>
+          `).join('')}
+          ${curFilt !== 'all' ? `<button type="button" class="lr-mix-chip js-lr-mix-filter" data-lr-mix-type="all">Clear Filter</button>` : ''}
+          <span class="lr-mix-sync-pill" title="HR-approved leaves automatically sync into 365-day daily_attendance_rollups for Workforce Analytics">● 365-Day Analytics Synced</span>
+        `;
+      }
+    }
+  }
+
+  function renderLeaveRequestCards(filtered) {
+    const gridEl = document.getElementById('lr-cards-grid');
+    if (!gridEl) return;
+    const tab = state.leaveStatusTab || 'pending';
+    if (filtered.length === 0) {
+      gridEl.innerHTML = `<div class="lr-cards-empty">No ${tab === 'all' ? '' : tab + ' '}leave requests found. Click <strong>+ Apply for Leave</strong> to submit one.</div>`;
+      return;
+    }
+
+    gridEl.innerHTML = filtered.map((r) => {
+      const avHtml = r.employee_image_url
+        ? `<img src="${escapeHtml(r.employee_image_url)}" alt="${escapeHtml(r.employee_name)}" onerror="this.remove();" />`
+        : escapeHtml(r.employee_initials || 'ST');
+      const statusLabel = r.stage_label || (r.status === 'approved' ? 'Approved' : (r.status === 'rejected' ? 'Rejected' : 'Pending'));
+      const meta = getLeaveTypeVisualMeta(r.leave_type, r);
+      const rtw = computeReturnToWorkSummary(r);
+
+      const daysReq = Number(r.days_count || 0);
+      const entitled = Number(r.allowance_total || 0);
+      const remainder = Number(r.status === 'approved' ? r.balance_remaining : r.balance_after_approval);
+      const remPct = entitled > 0 ? Math.min(100, Math.max(0, Math.round((remainder / entitled) * 100))) : 0;
+      const remTone = remainder <= 0 ? 'is-danger' : (remPct <= 25 ? 'is-warn' : 'is-ok');
+
+      // Mini 4-step approval dots
+      const tlDone = Boolean(r.tech_lead_approved_at) || ['pending_cto', 'pending_hr', 'approved'].includes(r.status);
+      const ctoDone = Boolean(r.cto_approved_at) || ['pending_hr', 'approved'].includes(r.status);
+      const hrDone = Boolean(r.hr_approved_at) || r.status === 'approved';
+      const rejStg = r.rejected_stage || '';
+      const dotCls = (done, isCur, isRej) => done ? 'is-done' : (isRej ? 'is-rejected' : (isCur ? 'is-current' : ''));
+
+      let timerHtml = '';
+      if (r.status === 'approved') {
+        const ts = computeApprovedLeaveTimerState(r);
+        timerHtml = `
+          <div class="lr-row-timer-chip ${ts.tone}" data-lr-timer-row-id="${r.id}" title="${escapeHtml(ts.metaText)}" style="margin-top:0;width:100%;">
+            <div class="lr-row-timer-top">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+              <span class="js-lr-row-timer-txt">${escapeHtml(ts.compactText)}</span>
+            </div>
+            <div class="lr-row-timer-bar"><span class="js-lr-row-timer-fill" style="width:${ts.pct}%;"></span></div>
+          </div>
+        `;
+      }
+
+      return `
+        <article class="lr-req-card js-lr-row" data-lr-id="${r.id}" style="--lr-card-accent:${escapeHtml(meta.color)};">
+          <div class="lr-card-head">
+            <div class="lr-emp-cell" style="min-width:0;">
+              <div class="lr-row-avatar">${avHtml}</div>
+              <div style="min-width:0;">
+                <div class="lr-row-emp-name">${escapeHtml(r.employee_name)}</div>
+                <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.employee_department)}${r.assigned_tech_lead_name ? ` · ${r.step2_role_title === 'Stock Manager' ? 'Mgr' : 'TL'}: ${escapeHtml(r.assigned_tech_lead_name)}` : ''}</div>
+              </div>
+            </div>
+            <span class="lr-status-pill is-${escapeHtml(r.status)}"><span class="dot"></span><span>${escapeHtml(statusLabel)}</span></span>
+          </div>
+
+          <div class="lr-card-type-row">
+            ${renderLeaveTypeBadge(r.leave_type, r, true)}
+            <span class="lr-card-dates">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</span>
+            </span>
+          </div>
+
+          <!-- 4 Core Leave Metrics Grid -->
+          <div class="lr-card-metrics-4">
+            <div class="lr-card-metric-tile">
+              <span class="lr-card-metric-lbl">Days Requested</span>
+              <span class="lr-card-metric-val">${escapeHtml(formatLeaveDays(daysReq))} ${daysReq === 1 ? 'day' : 'days'}</span>
+              <span class="lr-card-metric-sub">${r.is_half_day ? 'Half-day request' : 'Full-day schedule'}</span>
+            </div>
+
+            <div class="lr-card-metric-tile">
+              <span class="lr-card-metric-lbl">Entitled Allowance</span>
+              <span class="lr-card-metric-val">${escapeHtml(formatLeaveDays(entitled))} days</span>
+              <span class="lr-card-metric-sub">${escapeHtml(formatLeaveDays(r.used_days || 0))}d used YTD</span>
+            </div>
+
+            <div class="lr-card-metric-tile">
+              <span class="lr-card-metric-lbl">Return to Work</span>
+              <span class="lr-card-metric-val ${rtw.tone}">${escapeHtml(rtw.value)}</span>
+              <span class="lr-card-metric-sub">${escapeHtml(rtw.sub)}</span>
+            </div>
+
+            <div class="lr-card-metric-tile">
+              <span class="lr-card-metric-lbl">Leave Remainder</span>
+              <span class="lr-card-metric-val ${remTone}">${escapeHtml(formatLeaveDays(remainder))} days</span>
+              <div class="lr-card-mini-bar ${remTone}"><span style="width:${remPct}%;"></span></div>
+              <span class="lr-card-metric-sub">${r.status === 'approved' ? 'Remaining balance' : 'Left after approval'}</span>
+            </div>
+          </div>
+
+          ${timerHtml}
+          ${r.reason ? `<p class="lr-card-reason">${escapeHtml(r.reason)}</p>` : ''}
+
+          <div class="lr-card-footer">
+            <div class="lr-mini-steps" title="Approval Flow: Requested -> Step 2 -> CTO -> HR">
+              <span class="lr-mini-step-dot is-done" title="Requested"></span>
+              <span class="lr-mini-step-dot ${dotCls(tlDone, r.status === 'pending_tech_lead', rejStg === 'tech_lead')}" title="${escapeHtml(r.step2_role_title || 'Tech Lead')}"></span>
+              <span class="lr-mini-step-dot ${dotCls(ctoDone, r.status === 'pending_cto', rejStg === 'cto')}" title="CTO"></span>
+              <span class="lr-mini-step-dot ${dotCls(hrDone, r.status === 'pending_hr', rejStg === 'hr')}" title="HR Final"></span>
+              <span style="margin-left:3px;">${r.team_coverage === 'Tight' ? '⚠ Tight coverage' : 'Coverage OK'}</span>
+            </div>
+            <div class="lr-row-actions">
+              ${r.can_approve_now ? `
+                <button type="button" class="lr-act-btn is-approve js-lr-decision-modal-btn" data-lr-id="${r.id}" data-lr-decision="approved" title="${escapeHtml(r.next_step_label || 'Confirm')}" aria-label="Confirm">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <button type="button" class="lr-act-btn is-reject js-lr-decision-modal-btn" data-lr-id="${r.id}" data-lr-decision="rejected" title="Reject request" aria-label="Reject">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              ` : ''}
+              ${r.status === 'approved' && r.can_manage_timer ? `
+                <button type="button" class="lr-act-btn is-timer js-lr-timer-btn" data-lr-id="${r.id}" title="Set Leave Timer Start Time" aria-label="Set Leave Timer">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                </button>
+              ` : ''}
+              ${r.can_edit ? `
+                <button type="button" class="lr-act-btn is-edit js-lr-edit-btn" data-lr-id="${r.id}" title="Edit leave request" aria-label="Edit">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              ` : ''}
+              ${r.can_delete ? `
+                <button type="button" class="lr-act-btn is-delete js-lr-delete-btn" data-lr-id="${r.id}" title="Delete / withdraw request" aria-label="Delete">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                </button>
+              ` : ''}
+              <button type="button" class="lr-act-btn is-view js-lr-open-detail-btn" data-lr-id="${r.id}" title="View full details" aria-label="View details">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
   }
 
   function renderLeaveRequestsTable() {
     const bodyEl = document.getElementById('lr-table-body');
-    if (!bodyEl) return;
+    const cardsGrid = document.getElementById('lr-cards-grid');
+    const tableCard = document.getElementById('lr-table-card');
     const tab = state.leaveStatusTab || 'pending';
     const q = String(state.leaveSearch || '').trim().toLowerCase();
     const tFilt = state.leaveTypeFilter || 'all';
@@ -38524,6 +38876,13 @@
       return true;
     });
 
+    const isCards = (state.leaveViewMode || 'cards') === 'cards';
+    if (cardsGrid) cardsGrid.style.display = isCards ? 'grid' : 'none';
+    if (tableCard) tableCard.style.display = isCards ? 'none' : 'block';
+
+    renderLeaveRequestCards(filtered);
+
+    if (!bodyEl) return;
     if (filtered.length === 0) {
       bodyEl.innerHTML = `<tr><td colspan="6" class="lr-table-empty">No ${tab === 'all' ? '' : tab + ' '}leave requests found. Click <strong>+ Apply for Leave</strong> to submit one.</td></tr>`;
       return;
@@ -38534,6 +38893,8 @@
         ? `<img src="${escapeHtml(r.employee_image_url)}" alt="${escapeHtml(r.employee_name)}" onerror="this.remove();" />`
         : escapeHtml(r.employee_initials || 'ST');
       const statusLabel = r.stage_label || (r.status === 'approved' ? 'Approved' : (r.status === 'rejected' ? 'Rejected' : 'Pending'));
+      const rtw = computeReturnToWorkSummary(r);
+      const rem = Number(r.status === 'approved' ? r.balance_remaining : r.balance_after_approval);
       let timerRowHtml = '';
       if (r.status === 'approved') {
         const ts = computeApprovedLeaveTimerState(r);
@@ -38561,10 +38922,16 @@
             </div>
           </td>
           <td>
-            <span class="lr-type-cell">${getLeaveTypeIconSvg(r.leave_type)}<span>${escapeHtml(r.leave_type)}</span></span>
+            ${renderLeaveTypeBadge(r.leave_type, r, true)}
           </td>
-          <td>${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</td>
-          <td>${escapeHtml(formatLeaveDays(r.days_count))}</td>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</div>
+            <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(rtw.value)} · ${escapeHtml(rtw.sub)}</div>
+          </td>
+          <td>
+            <div style="font-weight:700;">${escapeHtml(formatLeaveDays(r.days_count))}d req · ${escapeHtml(formatLeaveDays(r.allowance_total))}d ent.</div>
+            <div style="font-size:11px;color:${rem <= 0 ? '#dc2626' : '#059669'};font-weight:600;">${escapeHtml(formatLeaveDays(rem))}d remaining</div>
+          </td>
           <td>
             <div class="lr-status-stack">
               <span class="lr-status-pill is-${escapeHtml(r.status)}"><span class="dot"></span><span>${escapeHtml(statusLabel)}</span></span>
@@ -38806,20 +39173,23 @@
 
         <div class="lr-metrics-strip">
           <div class="lr-metric-cell">
-            <span class="lr-metric-label">Leave Type</span>
-            <span class="lr-metric-value">${escapeHtml(req.leave_type)}</span>
-          </div>
-          <div class="lr-metric-cell">
             <span class="lr-metric-label">Days Requested</span>
-            <span class="lr-metric-value">${daysNum}</span>
+            <span class="lr-metric-value">${daysNum} <span class="lr-metric-unit">${daysWord}</span></span>
           </div>
           <div class="lr-metric-cell">
-            <span class="lr-metric-label">Balance Remaining</span>
+            <span class="lr-metric-label">Entitled Allowance</span>
+            <span class="lr-metric-value">${escapeHtml(formatLeaveDays(req.allowance_total))} <span class="lr-metric-unit">days/yr</span></span>
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Return to Work</span>
+            ${(() => {
+              const rtwDet = computeReturnToWorkSummary(req);
+              return `<span class="lr-metric-value ${rtwDet.tone}">${escapeHtml(rtwDet.value)}</span><span style="font-size:11px;color:var(--text-muted);margin-top:2px;">${escapeHtml(rtwDet.sub)}</span>`;
+            })()}
+          </div>
+          <div class="lr-metric-cell">
+            <span class="lr-metric-label">Leave Remainder</span>
             <span class="lr-metric-value is-ok">${escapeHtml(formatLeaveDays(req.balance_after_approval))} <span class="lr-metric-unit">days</span></span>
-          </div>
-          <div class="lr-metric-cell">
-            <span class="lr-metric-label">Submitted</span>
-            <span class="lr-metric-value">${escapeHtml(submittedShort)}</span>
           </div>
           <div class="lr-metric-cell">
             <span class="lr-metric-label">Team Coverage</span>
@@ -38962,6 +39332,7 @@
     const pillEl = document.getElementById('lr-apply-days-pill');
     const typeEl = document.getElementById('lr-apply-type');
     const hintEl = document.getElementById('lr-apply-balance-hint');
+    const policyCard = document.getElementById('lr-apply-policy-card');
     if (!startEl || !endEl || !pillEl) return;
 
     const s = startEl.value;
@@ -38988,13 +39359,52 @@
     }
     pillEl.textContent = `${formatLeaveDays(days)} ${days === 1 ? 'day' : 'days'}`;
 
-    if (hintEl && typeEl) {
+    const retDateIso = (() => {
+      if (!e) return '';
+      if (halfEl && halfEl.checked && isSingle) return s;
+      const rd = new Date(e + 'T12:00:00Z');
+      rd.setUTCDate(rd.getUTCDate() + 1);
+      return rd.toISOString().slice(0, 10);
+    })();
+
+    if (typeEl) {
       const selType = typeEl.value;
       const bal = state.leaveMyBalances.find((b) => b.leave_type === selType);
-      const allowance = Number(state.leaveAllowances?.[selType] ?? 10);
-      hintEl.textContent = bal
-        ? `Your remaining ${selType} balance: ${formatLeaveDays(bal.remaining)} of ${formatLeaveDays(bal.total)} days.`
-        : `Annual allowance: ${formatLeaveDays(allowance)} days.`;
+      const entitled = bal ? Number(bal.total) : Number(state.leaveAllowances?.[selType] ?? 10);
+      const curRem = bal ? Number(bal.remaining) : entitled;
+      const remAfter = Math.round((curRem - days) * 10) / 10;
+      const meta = getLeaveTypeVisualMeta(selType);
+      if (hintEl) {
+        hintEl.textContent = `Remaining ${selType} balance: ${formatLeaveDays(curRem)} of ${formatLeaveDays(entitled)} days.`;
+      }
+      if (policyCard) {
+        policyCard.innerHTML = `
+          <div class="lr-apply-policy-top">
+            ${renderLeaveTypeBadge(selType, meta, true)}
+            <span style="font-size:11px;color:var(--text-muted);">Annual Policy</span>
+          </div>
+          ${meta.description ? `<div class="lr-apply-policy-desc">${escapeHtml(meta.description)}</div>` : ''}
+          <div class="lr-apply-policy-grid">
+            <div class="lr-apply-policy-stat">
+              <span>Requested</span>
+              <strong>${escapeHtml(formatLeaveDays(days))}d</strong>
+            </div>
+            <div class="lr-apply-policy-stat">
+              <span>Entitled</span>
+              <strong>${escapeHtml(formatLeaveDays(entitled))}d/yr</strong>
+            </div>
+            <div class="lr-apply-policy-stat">
+              <span>Remainder</span>
+              <strong style="color:${remAfter < 0 ? '#dc2626' : '#059669'};">${escapeHtml(formatLeaveDays(Math.max(0, remAfter)))}d</strong>
+            </div>
+            <div class="lr-apply-policy-stat">
+              <span>Return Date</span>
+              <strong>${retDateIso ? escapeHtml(formatLeaveShortDate(retDateIso, false)) : '—'}</strong>
+            </div>
+          </div>
+          ${remAfter < 0 ? `<div class="lr-apply-policy-warn">Requested ${formatLeaveDays(days)}d exceeds your remaining ${formatLeaveDays(curRem)}d balance by ${formatLeaveDays(Math.abs(remAfter))}d. HR may require Unpaid Personal Leave or an adjustment.</div>` : ''}
+        `;
+      }
     }
   }
 
@@ -39236,14 +39646,26 @@
     const types = Array.isArray(state.leaveTypes) ? state.leaveTypes : [];
     const editId = Number(state.editingLeaveTypeId || 0);
     const editObj = editId ? types.find((t) => Number(t.id) === editId) : null;
+    const iconChoices = ['annual', 'sick', 'medical', 'parental', 'compassionate', 'official', 'study', 'unpaid', 'calendar'];
+    const catChoices = [
+      { k: 'paid', lbl: 'Paid' },
+      { k: 'medical', lbl: 'Medical' },
+      { k: 'statutory', lbl: 'Statutory' },
+      { k: 'unpaid', lbl: 'Unpaid' },
+    ];
     bodyEl.innerHTML = `
-      <form id="lr-type-crud-form" class="lr-crud-form">
+      <form id="lr-type-crud-form" class="lr-crud-form" style="flex-wrap:wrap;">
         <input type="hidden" id="lr-lt-id" value="${editObj ? editObj.id : 0}" />
-        <input type="text" id="lr-lt-name" class="form-input" placeholder="Leave Type Name (e.g. Compassionate)" value="${editObj ? escapeHtml(editObj.name) : ''}" required />
-        <input type="number" step="0.5" min="0" max="365" id="lr-lt-days" class="form-input" placeholder="Annual Days" value="${editObj ? editObj.annual_days : 10}" required style="width:110px;" />
-        <select id="lr-lt-icon" class="form-input" style="width:125px;">
-          ${['sick', 'vacation', 'medical', 'parental', 'calendar'].map((ic) => `<option value="${ic}" ${editObj?.icon_key === ic ? 'selected' : ''}>${ic[0].toUpperCase() + ic.slice(1)}</option>`).join('')}
+        <input type="text" id="lr-lt-name" class="form-input" placeholder="Leave Type Name (e.g. Annual Paid Leave)" value="${editObj ? escapeHtml(editObj.name) : ''}" required style="flex:1 1 200px;" />
+        <input type="number" step="0.5" min="0" max="365" id="lr-lt-days" class="form-input" placeholder="Days/Yr" value="${editObj ? editObj.annual_days : 10}" required style="width:96px;" />
+        <select id="lr-lt-category" class="form-input" style="width:118px;">
+          ${catChoices.map((c) => `<option value="${c.k}" ${(editObj?.category || 'paid') === c.k ? 'selected' : ''}>${c.lbl}</option>`).join('')}
         </select>
+        <select id="lr-lt-icon" class="form-input" style="width:128px;">
+          ${iconChoices.map((ic) => `<option value="${ic}" ${editObj?.icon_key === ic ? 'selected' : ''}>${ic[0].toUpperCase() + ic.slice(1)}</option>`).join('')}
+        </select>
+        <input type="color" id="lr-lt-color" class="form-input" value="${editObj?.color_hex || '#2563eb'}" title="Badge Accent Color" style="width:48px;padding:3px;height:36px;" />
+        <input type="text" id="lr-lt-desc" class="form-input" placeholder="Policy description (shown to staff when applying)..." value="${editObj ? escapeHtml(editObj.description || '') : ''}" style="flex:1 1 260px;" />
         <label class="lr-checkbox-label" style="white-space:nowrap;">
           <input type="checkbox" id="lr-lt-active" ${!editObj || editObj.is_active ? 'checked' : ''} />
           <span>Active</span>
@@ -39252,13 +39674,16 @@
         ${editObj ? `<button type="button" class="btn btn-secondary-32 js-lr-lt-cancel">Cancel</button>` : ''}
       </form>
       <div class="lr-table-wrap" style="border:1px solid var(--border-color);border-radius:10px;margin-top:8px;">
-        <table class="lr-table" style="min-width:520px;">
-          <thead><tr><th>TYPE</th><th>ANNUAL DAYS</th><th>STATUS</th><th style="width:110px;text-align:right;">ACTIONS</th></tr></thead>
+        <table class="lr-table" style="min-width:560px;">
+          <thead><tr><th>TYPE &amp; POLICY</th><th>ANNUAL DAYS</th><th>STATUS</th><th style="width:110px;text-align:right;">ACTIONS</th></tr></thead>
           <tbody>
             ${types.map((t) => `
               <tr style="cursor:default;">
-                <td><span class="lr-type-cell">${getLeaveTypeIconSvg(t.icon_key || t.name)}<strong>${escapeHtml(t.name)}</strong></span></td>
-                <td>${formatLeaveDays(t.annual_days)} days</td>
+                <td>
+                  <div>${renderLeaveTypeBadge(t.name, t, true)}</div>
+                  ${t.description ? `<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${escapeHtml(t.description)}</div>` : ''}
+                </td>
+                <td><strong>${formatLeaveDays(t.annual_days)}</strong> days/yr</td>
                 <td><span class="lr-status-pill ${t.is_active ? 'is-approved' : 'is-rejected'}"><span class="dot"></span><span>${t.is_active ? 'Active' : 'Inactive'}</span></span></td>
                 <td style="text-align:right;">
                   <div class="lr-row-actions">
@@ -39272,6 +39697,43 @@
         </table>
       </div>
     `;
+  }
+
+  function exportLeaveRequestsCsv() {
+    const rows = Array.isArray(state.leaveRequests) ? state.leaveRequests : [];
+    if (rows.length === 0) {
+      showToast('No leave requests to export yet.', 'info');
+      return;
+    }
+    const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Request ID', 'Employee', 'Badge', 'Department', 'Role',
+      'Leave Type', 'Category', 'Start Date', 'End Date', 'Return to Work Date',
+      'Days Requested', 'Entitled Days (Yr)', 'Used YTD', 'Remainder Days',
+      'Days Until Return', 'Status / Stage', 'Step 2 Approver', 'CTO Approver', 'HR Approver', 'Reason',
+    ];
+    const lines = [headers.map(csvEsc).join(',')];
+    rows.forEach((r) => {
+      const rem = r.status === 'approved' ? r.balance_remaining : r.balance_after_approval;
+      lines.push([
+        r.id, r.employee_name, r.employee_badge_code, r.employee_department, r.employee_role_display,
+        r.leave_type, (r.leave_type_category || 'paid').toUpperCase(), r.start_date, r.end_date, r.return_to_work_date || '',
+        r.days_count, r.allowance_total, r.used_days, rem,
+        r.days_until_return ?? 0, r.stage_label || r.status,
+        r.tech_lead_approver_name || r.assigned_tech_lead_name || '',
+        r.cto_approver_name || '', r.hr_approver_name || '', r.reason || '',
+      ].map(csvEsc).join(','));
+    });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `RE_LOCATE_Leave_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${rows.length} leave records to CSV.`, 'success');
   }
 
   function renderLeaveBalanceCrudBody(bodyEl) {
@@ -39450,10 +39912,19 @@
 
   function initLeaveRequestsModule() {
     document.getElementById('lr-open-apply-btn')?.addEventListener('click', () => openApplyLeaveModal(null));
+    document.getElementById('lr-export-csv-btn')?.addEventListener('click', exportLeaveRequestsCsv);
     document.getElementById('lr-open-types-btn')?.addEventListener('click', () => { state.editingLeaveTypeId = 0; openLeaveUtilityModal('types'); });
     document.getElementById('lr-open-calendar-btn')?.addEventListener('click', () => openLeaveUtilityModal('calendar'));
     document.getElementById('lr-open-balance-btn')?.addEventListener('click', () => { state.editingLeaveAdjId = 0; openLeaveUtilityModal('balance'); });
     document.getElementById('leave-apply-form')?.addEventListener('submit', submitApplyLeaveForm);
+
+    document.getElementById('lr-view-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.lr-view-btn[data-lr-view]');
+      if (!btn) return;
+      state.leaveViewMode = btn.getAttribute('data-lr-view') || 'cards';
+      try { localStorage.setItem('ability_leave_view_mode', state.leaveViewMode); } catch (_) {}
+      renderLeaveRequestsScreen();
+    });
 
     document.getElementById('lr-apply-user')?.addEventListener('change', (e) => {
       const uid = Number(e.target.value || 0);
@@ -39589,6 +40060,21 @@
       if (e.target.closest('.js-lr-go-home')) { e.preventDefault(); switchScreen('overview'); return; }
       if (e.target.closest('.js-lr-back-list')) { e.preventDefault(); state.selectedLeaveRequestId = null; renderLeaveRequestsScreen(); return; }
       if (e.target.closest('.js-lr-open-balance-modal')) { state.editingLeaveAdjId = 0; openLeaveUtilityModal('balance'); return; }
+      const statFilter = e.target.closest('.js-lr-stat-filter[data-lr-stat-tab]');
+      if (statFilter) {
+        state.leaveStatusTab = statFilter.getAttribute('data-lr-stat-tab') || 'all';
+        renderLeaveRequestsScreen();
+        return;
+      }
+      const mixFilter = e.target.closest('.js-lr-mix-filter[data-lr-mix-type]');
+      if (mixFilter) {
+        const nextType = mixFilter.getAttribute('data-lr-mix-type') || 'all';
+        state.leaveTypeFilter = (state.leaveTypeFilter === nextType && nextType !== 'all') ? 'all' : nextType;
+        const filtSel = document.getElementById('lr-type-filter');
+        if (filtSel) filtSel.value = state.leaveTypeFilter;
+        renderLeaveRequestsScreen();
+        return;
+      }
       const printBtn = e.target.closest('.js-lr-print-btn');
       if (printBtn) {
         const req = state.leaveRequests.find((r) => Number(r.id) === Number(printBtn.getAttribute('data-lr-id')));
@@ -39656,7 +40142,10 @@
           fd.append('id', document.getElementById('lr-lt-id')?.value || '0');
           fd.append('name', document.getElementById('lr-lt-name')?.value.trim() || '');
           fd.append('annual_days', document.getElementById('lr-lt-days')?.value || '10');
+          fd.append('category', document.getElementById('lr-lt-category')?.value || 'paid');
           fd.append('icon_key', document.getElementById('lr-lt-icon')?.value || 'calendar');
+          fd.append('color_hex', document.getElementById('lr-lt-color')?.value || '#2563eb');
+          fd.append('description', document.getElementById('lr-lt-desc')?.value.trim() || '');
           if (document.getElementById('lr-lt-active')?.checked) fd.append('is_active', '1');
           const res = await fetch('api.php?action=save_leave_type', { method: 'POST', body: fd });
           const data = await res.json();

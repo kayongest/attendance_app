@@ -3209,6 +3209,8 @@ function ensureLeaveRequestsSchema(PDO $pdo): void
             `id` INT AUTO_INCREMENT PRIMARY KEY,
             `name` VARCHAR(64) NOT NULL UNIQUE,
             `annual_days` DECIMAL(5,1) NOT NULL DEFAULT 10.0,
+            `category` VARCHAR(24) NOT NULL DEFAULT 'paid',
+            `description` VARCHAR(255) DEFAULT NULL,
             `icon_key` VARCHAR(32) NOT NULL DEFAULT 'calendar',
             `color_hex` VARCHAR(16) NOT NULL DEFAULT '#2A835F',
             `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -3217,18 +3219,58 @@ function ensureLeaveRequestsSchema(PDO $pdo): void
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+    $ltCols = $pdo->query("SHOW COLUMNS FROM `leave_types`")->fetchAll(PDO::FETCH_COLUMN);
+    $ltMigratedCategory = false;
+    if (!in_array('category', $ltCols, true)) {
+        $pdo->exec("ALTER TABLE `leave_types` ADD COLUMN `category` VARCHAR(24) NOT NULL DEFAULT 'paid' AFTER `annual_days`");
+        $ltMigratedCategory = true;
+    }
+    if (!in_array('description', $ltCols, true)) {
+        $pdo->exec("ALTER TABLE `leave_types` ADD COLUMN `description` VARCHAR(255) DEFAULT NULL AFTER `category`");
+    }
+
+    $professionalDefaults = [
+        ['Annual Paid Leave',                 18.0, 'paid',      'Standard annual paid rest leave accrued per calendar year.',                   'annual',        '#2563eb', 1],
+        ['Certified Sick Leave',              15.0, 'medical',   'Short-term illness or recovery leave (medical note for >2 consecutive days).', 'sick',          '#0d9488', 2],
+        ['Medical & Hospitalization Leave',   10.0, 'medical',   'Extended medical treatment, surgery, or specialist hospitalization.',           'medical',       '#dc2626', 3],
+        ['Maternity / Paternity Leave',       45.0, 'statutory', 'Statutory parental leave for childbirth or legal adoption.',                   'parental',      '#7c3aed', 4],
+        ['Compassionate & Bereavement Leave',  5.0, 'paid',      'Urgent family bereavement or compassionate emergency absence.',                'compassionate', '#d97706', 5],
+        ['Circumstantial / Official Leave',    4.0, 'paid',      'Marriage, civic obligations, court summons, or official representation.',       'official',      '#0284c7', 6],
+        ['Study & Examination Leave',          5.0, 'paid',      'Approved technical certification, training, or academic examinations.',         'study',         '#4f46e5', 7],
+        ['Unpaid Personal Leave',             15.0, 'unpaid',    'Approved unpaid absence when paid annual entitlement is exhausted.',            'unpaid',        '#64748b', 8],
+    ];
+
     $ltCnt = (int) $pdo->query("SELECT COUNT(*) FROM `leave_types`")->fetchColumn();
     if ($ltCnt === 0) {
-        $seedLt = $pdo->prepare("INSERT IGNORE INTO `leave_types` (`name`, `annual_days`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, 1, ?)");
-        $defaults = [
-            ['Sick Leave',     10.0, 'sick',     '#2A835F', 1],
-            ['Vacation',       18.0, 'vacation', '#2563eb', 2],
-            ['Medical Leave',  10.0, 'medical',  '#dc2626', 3],
-            ['Parental Leave', 45.0, 'parental', '#7c3aed', 4],
-            ['Personal Leave',  5.0, 'calendar', '#d97706', 5],
-        ];
-        foreach ($defaults as $d) {
+        $seedLt = $pdo->prepare("INSERT IGNORE INTO `leave_types` (`name`, `annual_days`, `category`, `description`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?, 1, ?)");
+        foreach ($professionalDefaults as $d) {
             $seedLt->execute($d);
+        }
+    } elseif ($ltMigratedCategory) {
+        // One-time upgrade of legacy default seed names to professional HR terms without losing existing requests
+        $legacyMap = [
+            'Vacation'       => $professionalDefaults[0],
+            'Sick Leave'     => $professionalDefaults[1],
+            'Medical Leave'  => $professionalDefaults[2],
+            'Parental Leave' => $professionalDefaults[3],
+            'Personal Leave' => $professionalDefaults[4],
+        ];
+        foreach ($legacyMap as $oldName => $spec) {
+            try {
+                $chkNew = $pdo->prepare("SELECT `id` FROM `leave_types` WHERE `name` = ? LIMIT 1");
+                $chkNew->execute([$spec[0]]);
+                if (!$chkNew->fetchColumn()) {
+                    $updLt = $pdo->prepare("UPDATE `leave_types` SET `name` = ?, `category` = ?, `description` = ?, `icon_key` = ?, `color_hex` = ?, `sort_order` = ? WHERE `name` = ?");
+                    $updLt->execute([$spec[0], $spec[2], $spec[3], $spec[4], $spec[5], $spec[6], $oldName]);
+                    if ($updLt->rowCount() > 0) {
+                        $pdo->prepare("UPDATE `leave_requests` SET `leave_type` = ? WHERE `leave_type` = ?")->execute([$spec[0], $oldName]);
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
+        $seedExtra = $pdo->prepare("INSERT IGNORE INTO `leave_types` (`name`, `annual_days`, `category`, `description`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?, 1, ?)");
+        foreach ($professionalDefaults as $d) {
+            try { $seedExtra->execute($d); } catch (Throwable $e) {}
         }
     }
 

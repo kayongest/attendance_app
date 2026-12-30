@@ -18625,9 +18625,18 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $leaveTypes = getActiveLeaveTypes($pdo, true);
         $allowancesMap = [];
         $typeIdToName = [];
+        $typeMetaByName = [];
         foreach ($leaveTypes as $lt) {
-            $allowancesMap[(string) $lt['name']] = (float) $lt['annual_days'];
-            $typeIdToName[(int) $lt['id']] = (string) $lt['name'];
+            $ltNm = (string) $lt['name'];
+            $allowancesMap[$ltNm] = (float) $lt['annual_days'];
+            $typeIdToName[(int) $lt['id']] = $ltNm;
+            $typeMetaByName[$ltNm] = [
+                'id' => (int) $lt['id'],
+                'category' => (string) ($lt['category'] ?? 'paid'),
+                'description' => (string) ($lt['description'] ?? ''),
+                'icon_key' => (string) ($lt['icon_key'] ?? 'calendar'),
+                'color_hex' => (string) ($lt['color_hex'] ?? '#2A835F'),
+            ];
         }
 
         // Tech Leads & Stock Managers lists (with departments)
@@ -18714,7 +18723,10 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 $out[] = [
                     'leave_type_id' => (int) $lt['id'],
                     'leave_type' => $type,
+                    'category' => (string) ($lt['category'] ?? 'paid'),
+                    'description' => (string) ($lt['description'] ?? ''),
                     'icon_key' => (string) ($lt['icon_key'] ?? 'calendar'),
+                    'color_hex' => (string) ($lt['color_hex'] ?? '#2A835F'),
                     'base_total' => $base,
                     'adjustment' => $adj,
                     'total' => $total,
@@ -18791,6 +18803,14 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $requests = [];
         $seenRequestIds = [];
         $nowMs = (int) round(microtime(true) * 1000);
+        $todayIso = date('Y-m-d');
+        $todayMidnightTs = strtotime($todayIso . ' 00:00:00') ?: time();
+
+        $statActiveOnLeave = 0;
+        $statScheduledUpcoming = 0;
+        $statApprovedDaysYtd = 0.0;
+        $statRequestedDaysYtd = 0.0;
+        $typeBreakdownMap = [];
 
         foreach ($rows as $r) {
             $rowId = (int) ($r['id'] ?? 0);
@@ -18921,6 +18941,64 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             }
             $timerIsCustom = ((int) ($r['timer_custom_start'] ?? 0) === 1) || ($timerStartSql !== $defaultStartSql);
 
+            // Return-to-work & leave phase calculations
+            $startDateStr = (string) $r['start_date'];
+            $endDateStr = (string) $r['end_date'];
+            $startDayTs = strtotime($startDateStr . ' 00:00:00') ?: $todayMidnightTs;
+            $endDayTs = strtotime($endDateStr . ' 00:00:00') ?: $startDayTs;
+            $returnDateStr = $isHalfDayRow
+                ? $startDateStr
+                : date('Y-m-d', strtotime($endDateStr . ' +1 day'));
+            $returnDayTs = strtotime($returnDateStr . ' 00:00:00') ?: ($endDayTs + 86400);
+
+            $daysUntilStart = (int) round(($startDayTs - $todayMidnightTs) / 86400);
+            $daysUntilReturn = max(0, (int) round(($returnDayTs - $todayMidnightTs) / 86400));
+
+            $leavePhase = 'pending';
+            if ($stKey === 'rejected') {
+                $leavePhase = 'rejected';
+            } elseif ($stKey === 'approved') {
+                if ($todayIso < $startDateStr) {
+                    $leavePhase = 'scheduled';
+                    $statScheduledUpcoming++;
+                } elseif ($todayIso <= $endDateStr) {
+                    $leavePhase = 'active';
+                    $statActiveOnLeave++;
+                } else {
+                    $leavePhase = 'completed';
+                    $daysUntilReturn = 0;
+                }
+            }
+
+            if ($startDateStr >= $yearStart) {
+                if ($stKey === 'approved') {
+                    $statApprovedDaysYtd = round($statApprovedDaysYtd + $daysCount, 1);
+                }
+                if ($stKey !== 'rejected') {
+                    $statRequestedDaysYtd = round($statRequestedDaysYtd + $daysCount, 1);
+                }
+            }
+
+            $ltMeta = $typeMetaByName[$leaveType] ?? ['category' => 'paid', 'description' => '', 'icon_key' => 'calendar', 'color_hex' => '#2A835F'];
+            if ($stKey !== 'rejected') {
+                if (!isset($typeBreakdownMap[$leaveType])) {
+                    $typeBreakdownMap[$leaveType] = [
+                        'leave_type' => $leaveType,
+                        'color_hex' => $ltMeta['color_hex'],
+                        'icon_key' => $ltMeta['icon_key'],
+                        'category' => $ltMeta['category'],
+                        'count' => 0,
+                        'total_days' => 0.0,
+                        'approved_days' => 0.0,
+                    ];
+                }
+                $typeBreakdownMap[$leaveType]['count']++;
+                $typeBreakdownMap[$leaveType]['total_days'] = round($typeBreakdownMap[$leaveType]['total_days'] + $daysCount, 1);
+                if ($stKey === 'approved') {
+                    $typeBreakdownMap[$leaveType]['approved_days'] = round($typeBreakdownMap[$leaveType]['approved_days'] + $daysCount, 1);
+                }
+            }
+
             $requests[] = [
                 'id' => (int) $r['id'],
                 'user_id' => $uid,
@@ -18942,10 +19020,17 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'assigned_approver_names' => $assignedApproverNames,
                 'assigned_tech_lead_name' => $assignedTlName,
                 'leave_type' => $leaveType,
-                'start_date' => (string) $r['start_date'],
-                'end_date' => (string) $r['end_date'],
+                'leave_type_category' => $ltMeta['category'],
+                'leave_type_color' => $ltMeta['color_hex'],
+                'leave_type_icon' => $ltMeta['icon_key'],
+                'start_date' => $startDateStr,
+                'end_date' => $endDateStr,
+                'return_to_work_date' => $returnDateStr,
+                'days_until_start' => $daysUntilStart,
+                'days_until_return' => $daysUntilReturn,
+                'leave_phase' => $leavePhase,
                 'days_count' => $daysCount,
-                'is_half_day' => (int) ($r['is_half_day'] ?? 0) === 1,
+                'is_half_day' => $isHalfDayRow,
                 'handover_to_user_id' => $r['handover_to_user_id'] !== null ? (int) $r['handover_to_user_id'] : null,
                 'handover_to_name' => (string) ($r['handover_user_name'] ?: ($r['handover_to_name'] ?? '')),
                 'reason' => (string) ($r['reason'] ?? ''),
@@ -18972,6 +19057,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'review_note' => (string) ($r['review_note'] ?? ''),
                 'created_at' => (string) ($r['created_at'] ?? ''),
                 'allowance_total' => $effectiveAllowance,
+                'entitled_days' => $effectiveAllowance,
                 'used_days' => $used,
                 'balance_remaining' => $remainingNow,
                 'balance_after_approval' => $remainingAfter,
@@ -19004,11 +19090,58 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $actionableCount = $counts['pending'];
         }
 
+        $myBalances = $computeBalancesForUser($callerId);
+        $myEntitledTotal = 0.0;
+        $myUsedTotal = 0.0;
+        $myRemainingTotal = 0.0;
+        $myAnnualBal = null;
+        foreach ($myBalances as $mb) {
+            if (($mb['category'] ?? 'paid') !== 'unpaid') {
+                $myEntitledTotal = round($myEntitledTotal + (float) $mb['total'], 1);
+                $myUsedTotal = round($myUsedTotal + (float) $mb['used'], 1);
+                $myRemainingTotal = round($myRemainingTotal + (float) $mb['remaining'], 1);
+            }
+            if ($myAnnualBal === null && (stripos((string) $mb['leave_type'], 'annual') !== false || ($mb['icon_key'] ?? '') === 'annual')) {
+                $myAnnualBal = $mb;
+            }
+        }
+        if ($myAnnualBal === null && !empty($myBalances)) {
+            $myAnnualBal = $myBalances[0];
+        }
+        $typeBreakdownList = array_values($typeBreakdownMap);
+        usort($typeBreakdownList, static fn($a, $b) => ($b['total_days'] <=> $a['total_days']) ?: ($b['count'] <=> $a['count']));
+        $decidedTotal = $counts['approved'] + $counts['rejected'];
+        $approvalRatePct = $decidedTotal > 0 ? (int) round(($counts['approved'] / $decidedTotal) * 100) : 100;
+
         return [
             'ok' => true,
             'server_now_ms' => $nowMs,
             'requests' => $requests,
             'counts' => $counts,
+            'stats' => [
+                'year' => $currentYear,
+                'active_on_leave_today' => $statActiveOnLeave,
+                'scheduled_upcoming' => $statScheduledUpcoming,
+                'pending_total' => $counts['pending'],
+                'pending_tech_lead' => $counts['pending_tech_lead'],
+                'pending_cto' => $counts['pending_cto'],
+                'pending_hr' => $counts['pending_hr'],
+                'approved_total' => $counts['approved'],
+                'rejected_total' => $counts['rejected'],
+                'approval_rate_pct' => $approvalRatePct,
+                'approved_days_ytd' => $statApprovedDaysYtd,
+                'requested_days_ytd' => $statRequestedDaysYtd,
+                'my_annual_type' => $myAnnualBal ? (string) $myAnnualBal['leave_type'] : 'Annual Paid Leave',
+                'my_annual_entitled' => $myAnnualBal ? (float) $myAnnualBal['total'] : 18.0,
+                'my_annual_used' => $myAnnualBal ? (float) $myAnnualBal['used'] : 0.0,
+                'my_annual_remaining' => $myAnnualBal ? (float) $myAnnualBal['remaining'] : 18.0,
+                'my_entitled_total' => $myEntitledTotal,
+                'my_used_total' => $myUsedTotal,
+                'my_remaining_total' => $myRemainingTotal,
+                'active_categories_count' => count($myBalances),
+                'type_breakdown' => $typeBreakdownList,
+                'rollup_window_days' => 365,
+            ],
             'actionable_count' => $actionableCount,
             'can_approve' => $flags['is_admin'] || $flags['is_tech_lead'] || $flags['is_stock_manager'] || $flags['is_cto'] || $flags['is_hr'],
             'permissions' => $flags,
@@ -19016,6 +19149,8 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
                 'id' => (int) $lt['id'],
                 'name' => (string) $lt['name'],
                 'annual_days' => (float) $lt['annual_days'],
+                'category' => (string) ($lt['category'] ?? 'paid'),
+                'description' => (string) ($lt['description'] ?? ''),
                 'icon_key' => (string) ($lt['icon_key'] ?? 'calendar'),
                 'color_hex' => (string) ($lt['color_hex'] ?? '#2A835F'),
                 'is_active' => (int) ($lt['is_active'] ?? 1) === 1,
@@ -19025,7 +19160,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             'tech_leads' => $techLeads,
             'stock_managers' => $stockManagers,
             'allowances' => $allowancesMap,
-            'my_balances' => $computeBalancesForUser($callerId),
+            'my_balances' => $myBalances,
         ];
     };
 
@@ -19418,6 +19553,21 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $msg = 'Leave request reopened at Step 2 (Awaiting Tech Lead).';
         }
 
+        // Immediately sync 365-day workforce analytics rollups for affected dates
+        try {
+            $lrFrom = (string) ($row['start_date'] ?? '');
+            $lrTo = (string) ($row['end_date'] ?? '');
+            if ($lrFrom !== '' && $lrTo !== '' && function_exists('refreshDailyAttendanceRollups')) {
+                $min365 = date('Y-m-d', strtotime('-365 days'));
+                $max365 = date('Y-m-d', strtotime('+365 days'));
+                $syncFrom = max($min365, $lrFrom);
+                $syncTo = min($max365, $lrTo);
+                if ($syncFrom <= $syncTo) {
+                    refreshDailyAttendanceRollups($pdo, $syncFrom, $syncTo);
+                }
+            }
+        } catch (Throwable $e) {}
+
         echo json_encode(array_merge(
             $buildLeaveRequestsPayload($pdo, $caller),
             ['message' => $msg]
@@ -19446,7 +19596,7 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             echo json_encode(['ok' => false, 'error' => 'request_id is required.']);
             exit;
         }
-        $st = $pdo->prepare("SELECT `id`, `user_id`, `status` FROM `leave_requests` WHERE `id` = ? LIMIT 1");
+        $st = $pdo->prepare("SELECT `id`, `user_id`, `status`, `start_date`, `end_date` FROM `leave_requests` WHERE `id` = ? LIMIT 1");
         $st->execute([$requestId]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
@@ -19462,6 +19612,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             exit;
         }
         $pdo->prepare("DELETE FROM `leave_requests` WHERE `id` = ?")->execute([$requestId]);
+        if ($stNorm === 'approved' && !empty($row['start_date']) && !empty($row['end_date']) && function_exists('refreshDailyAttendanceRollups')) {
+            try {
+                refreshDailyAttendanceRollups($pdo, (string) $row['start_date'], (string) $row['end_date']);
+            } catch (Throwable $e) {}
+        }
         echo json_encode(array_merge(
             $buildLeaveRequestsPayload($pdo, $caller),
             ['message' => 'Leave request deleted.']
@@ -19481,6 +19636,11 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
         $id = (int) ($_POST['id'] ?? $jsonBody['id'] ?? 0);
         $name = trim((string) ($_POST['name'] ?? $jsonBody['name'] ?? ''));
         $annualDays = max(0.0, min(365.0, (float) ($_POST['annual_days'] ?? $jsonBody['annual_days'] ?? 10)));
+        $category = strtolower(trim((string) ($_POST['category'] ?? $jsonBody['category'] ?? 'paid')));
+        if (!in_array($category, ['paid', 'medical', 'statutory', 'unpaid'], true)) {
+            $category = 'paid';
+        }
+        $description = substr(trim((string) ($_POST['description'] ?? $jsonBody['description'] ?? '')), 0, 255);
         $iconKey = trim((string) ($_POST['icon_key'] ?? $jsonBody['icon_key'] ?? 'calendar'));
         $colorHex = trim((string) ($_POST['color_hex'] ?? $jsonBody['color_hex'] ?? '#2A835F'));
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $colorHex)) $colorHex = '#2A835F';
@@ -19495,15 +19655,15 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $oldSt = $pdo->prepare("SELECT `name` FROM `leave_types` WHERE `id` = ? LIMIT 1");
             $oldSt->execute([$id]);
             $oldName = (string) ($oldSt->fetchColumn() ?: '');
-            $pdo->prepare("UPDATE `leave_types` SET `name` = ?, `annual_days` = ?, `icon_key` = ?, `color_hex` = ?, `is_active` = ?, `sort_order` = ? WHERE `id` = ?")
-                ->execute([$name, $annualDays, $iconKey, $colorHex, $isActive, $sortOrder, $id]);
+            $pdo->prepare("UPDATE `leave_types` SET `name` = ?, `annual_days` = ?, `category` = ?, `description` = ?, `icon_key` = ?, `color_hex` = ?, `is_active` = ?, `sort_order` = ? WHERE `id` = ?")
+                ->execute([$name, $annualDays, $category, $description !== '' ? $description : null, $iconKey, $colorHex, $isActive, $sortOrder, $id]);
             if ($oldName !== '' && $oldName !== $name) {
                 $pdo->prepare("UPDATE `leave_requests` SET `leave_type` = ? WHERE `leave_type` = ?")->execute([$name, $oldName]);
             }
             $msg = "Leave type \"{$name}\" updated.";
         } else {
-            $pdo->prepare("INSERT INTO `leave_types` (`name`, `annual_days`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?)")
-                ->execute([$name, $annualDays, $iconKey, $colorHex, $isActive, $sortOrder]);
+            $pdo->prepare("INSERT INTO `leave_types` (`name`, `annual_days`, `category`, `description`, `icon_key`, `color_hex`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$name, $annualDays, $category, $description !== '' ? $description : null, $iconKey, $colorHex, $isActive, $sortOrder]);
             $id = (int) $pdo->lastInsertId();
             $msg = "Leave type \"{$name}\" created.";
         }

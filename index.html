@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230_v123" />
+  <link rel="stylesheet" href="styles.css?v=20261230_v124" />
 </head>
 
 <body>
@@ -5784,6 +5784,10 @@
                 <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
                 <span>Leave Balance</span>
               </button>
+              <button type="button" class="btn btn-secondary-38" id="lr-export-csv-btn" title="Export 365-Day Leave Ledger CSV">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Export CSV</span>
+              </button>
               <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="lr-open-apply-btn">
                 <img src="assets/plus-white.svg" alt="" class="svg-icon" />
                 <span>Apply for Leave</span>
@@ -5791,19 +5795,38 @@
             </div>
           </div>
 
+          <!-- Leave Statistics KPI Strip & Category Breakdown -->
+          <section class="lr-stats-section" aria-label="Leave Statistics">
+            <div class="lr-stats-grid" id="lr-stats-strip"></div>
+            <div class="lr-type-mix-bar" id="lr-type-mix-bar" style="display: none;"></div>
+          </section>
+
           <div class="lr-controls-row">
             <div class="lr-status-tabs" id="lr-status-tabs" role="tablist" aria-label="Filter leave requests by status">
               <button type="button" class="lr-tab-pill is-active" data-lr-tab="pending" role="tab" aria-selected="true">Pending (<span id="lr-tab-count-pending">0</span>)</button>
-              <button type="button" class="lr-tab-pill" data-lr-tab="approved" role="tab" aria-selected="false">Approved</button>
-              <button type="button" class="lr-tab-pill" data-lr-tab="rejected" role="tab" aria-selected="false">Rejected</button>
-              <button type="button" class="lr-tab-pill" data-lr-tab="all" role="tab" aria-selected="false">All</button>
+              <button type="button" class="lr-tab-pill" data-lr-tab="approved" role="tab" aria-selected="false">Approved (<span id="lr-tab-count-approved">0</span>)</button>
+              <button type="button" class="lr-tab-pill" data-lr-tab="rejected" role="tab" aria-selected="false">Rejected (<span id="lr-tab-count-rejected">0</span>)</button>
+              <button type="button" class="lr-tab-pill" data-lr-tab="all" role="tab" aria-selected="false">All (<span id="lr-tab-count-all">0</span>)</button>
             </div>
 
-            <button type="button" class="btn btn-secondary-38 lr-filters-toggle-btn" id="lr-filters-toggle-btn" aria-expanded="false" aria-controls="lr-filters-drawer">
-              <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-              <span>Filters</span>
-              <span class="lr-filter-count-pill" id="lr-filters-count-pill" style="display: none;">0</span>
-            </button>
+            <div class="lr-controls-right">
+              <div class="lr-view-toggle" id="lr-view-toggle" role="group" aria-label="Switch leave display layout">
+                <button type="button" class="lr-view-btn is-active" data-lr-view="cards" title="Detailed Cards View">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                  <span>Cards</span>
+                </button>
+                <button type="button" class="lr-view-btn" data-lr-view="table" title="Compact Table View">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <span>Table</span>
+                </button>
+              </div>
+
+              <button type="button" class="btn btn-secondary-38 lr-filters-toggle-btn" id="lr-filters-toggle-btn" aria-expanded="false" aria-controls="lr-filters-drawer">
+                <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span>Filters</span>
+                <span class="lr-filter-count-pill" id="lr-filters-count-pill" style="display: none;">0</span>
+              </button>
+            </div>
           </div>
 
           <div class="lr-filters-drawer" id="lr-filters-drawer" style="display: none;">
@@ -5813,11 +5836,14 @@
             </label>
             <select id="lr-type-filter" class="scan-mode-select lr-filter-select" aria-label="Filter by leave type">
               <option value="all">All Leave Types</option>
-              <option value="Sick Leave">Sick Leave</option>
-              <option value="Vacation">Vacation</option>
-              <option value="Medical Leave">Medical Leave</option>
-              <option value="Parental Leave">Parental Leave</option>
-              <option value="Personal Leave">Personal Leave</option>
+              <option value="Annual Paid Leave">Annual Paid Leave</option>
+              <option value="Certified Sick Leave">Certified Sick Leave</option>
+              <option value="Medical &amp; Hospitalization Leave">Medical &amp; Hospitalization Leave</option>
+              <option value="Maternity / Paternity Leave">Maternity / Paternity Leave</option>
+              <option value="Compassionate &amp; Bereavement Leave">Compassionate &amp; Bereavement Leave</option>
+              <option value="Circumstantial / Official Leave">Circumstantial / Official Leave</option>
+              <option value="Study &amp; Examination Leave">Study &amp; Examination Leave</option>
+              <option value="Unpaid Personal Leave">Unpaid Personal Leave</option>
             </select>
             <select id="lr-stage-filter" class="scan-mode-select lr-filter-select" aria-label="Filter by approval stage">
               <option value="all">All Stages</option>
@@ -5831,15 +5857,18 @@
             <button type="button" class="btn btn-secondary-32" id="lr-filters-reset-btn">Reset</button>
           </div>
 
-          <section class="lr-table-card">
+          <!-- Detailed Request Cards Grid (Default View) -->
+          <section class="lr-cards-grid" id="lr-cards-grid" aria-label="Leave Request Cards"></section>
+
+          <section class="lr-table-card" id="lr-table-card" style="display: none;">
             <div class="lr-table-wrap">
               <table class="lr-table">
                 <thead>
                   <tr>
                     <th>EMPLOYEE</th>
                     <th>LEAVE TYPE</th>
-                    <th>DATES</th>
-                    <th>DAYS</th>
+                    <th>DATES &amp; RETURN</th>
+                    <th>DAYS &amp; BALANCE</th>
                     <th>STATUS</th>
                     <th class="lr-col-actions-head" aria-label="Actions"></th>
                   </tr>
@@ -9573,15 +9602,18 @@
         </div>
 
         <div class="form-field" style="margin-bottom: 12px;">
-          <label class="form-label" for="lr-apply-type">Leave Type *</label>
+          <label class="form-label" for="lr-apply-type">Leave Category &amp; Type *</label>
           <select id="lr-apply-type" class="form-input" required>
-            <option value="Sick Leave">Sick Leave</option>
-            <option value="Vacation">Vacation</option>
-            <option value="Medical Leave">Medical Leave</option>
-            <option value="Parental Leave">Parental Leave</option>
-            <option value="Personal Leave">Personal Leave</option>
+            <option value="Annual Paid Leave">Annual Paid Leave (18d/yr)</option>
+            <option value="Certified Sick Leave">Certified Sick Leave (15d/yr)</option>
+            <option value="Medical &amp; Hospitalization Leave">Medical &amp; Hospitalization Leave (10d/yr)</option>
+            <option value="Maternity / Paternity Leave">Maternity / Paternity Leave (45d/yr)</option>
+            <option value="Compassionate &amp; Bereavement Leave">Compassionate &amp; Bereavement Leave (5d/yr)</option>
+            <option value="Circumstantial / Official Leave">Circumstantial / Official Leave (4d/yr)</option>
+            <option value="Study &amp; Examination Leave">Study &amp; Examination Leave (5d/yr)</option>
+            <option value="Unpaid Personal Leave">Unpaid Personal Leave (15d/yr)</option>
           </select>
-          <div class="lr-balance-hint" id="lr-apply-balance-hint"></div>
+          <div class="lr-balance-hint" id="lr-apply-balance-hint" style="display:none;"></div>
         </div>
 
         <div class="lr-modal-grid-2">
@@ -9602,6 +9634,9 @@
           </label>
           <span class="lr-days-pill" id="lr-apply-days-pill">1 day</span>
         </div>
+
+        <!-- Live Entitlement & Return-to-Work Summary Preview -->
+        <div class="lr-apply-policy-card" id="lr-apply-policy-card"></div>
 
         <div class="form-field" style="margin-bottom: 12px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -9717,7 +9752,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261230_v123"></script>
+  <script src="app.js?v=20261230_v125"></script>
 </body>
 
 </html>
