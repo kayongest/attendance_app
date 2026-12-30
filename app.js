@@ -38606,6 +38606,485 @@
 
     renderLeaveStatsStrip();
     renderLeaveRequestsTable();
+    syncLeaveWorkspaceView();
+  }
+
+  function syncLeaveWorkspaceView() {
+    const ws = state.leaveWorkspaceTab || 'requests';
+    const pReq = document.getElementById('lr-ws-requests');
+    const pRep = document.getElementById('lr-ws-report');
+    const pCal = document.getElementById('lr-ws-calendar');
+    if (pReq) pReq.style.display = ws === 'requests' ? 'block' : 'none';
+    if (pRep) pRep.style.display = ws === 'report' ? 'block' : 'none';
+    if (pCal) pCal.style.display = ws === 'calendar' ? 'block' : 'none';
+
+    document.querySelectorAll('#lr-workspace-tabs .lr-ws-tab').forEach((btn) => {
+      const on = btn.getAttribute('data-lr-ws') === ws;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    if (ws === 'report') {
+      renderLeaveReportDashboard();
+    } else if (ws === 'calendar') {
+      renderFullLeaveCalendarTab();
+    }
+  }
+
+  function getLeaveReportFilteredRows(period) {
+    const all = Array.isArray(state.leaveRequests) ? state.leaveRequests : [];
+    const now = new Date();
+    const curYr = now.getFullYear();
+    const curYm = `${curYr}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const sixAgo = new Date(curYr, now.getMonth() - 5, 1);
+    const sixYm = `${sixAgo.getFullYear()}-${String(sixAgo.getMonth() + 1).padStart(2, '0')}`;
+
+    if (period === 'month') {
+      return all.filter((r) => String(r.start_date || '').slice(0, 7) === curYm || String(r.end_date || '').slice(0, 7) === curYm);
+    }
+    if (period === '6m') {
+      return all.filter((r) => String(r.start_date || '').slice(0, 7) >= sixYm);
+    }
+    if (period === 'year') {
+      return all.filter((r) => String(r.start_date || '').startsWith(String(curYr)));
+    }
+    return all;
+  }
+
+  function renderLeaveReportDashboard() {
+    const period = state.leaveReportPeriod || 'year';
+    const selEl = document.getElementById('lr-report-period-select');
+    if (selEl && selEl.value !== period) selEl.value = period;
+
+    const now = new Date();
+    const monthNamesFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const periodLabel = period === 'month'
+      ? `${monthNamesFull[now.getMonth()]} ${now.getFullYear()}`
+      : (period === '6m' ? 'Last 6 Months' : (period === 'year' ? `Year ${now.getFullYear()} (365-Day)` : 'All Time'));
+
+    const subEl = document.getElementById('lr-report-period-sub');
+    if (subEl) subEl.textContent = `Leave requests by type · ${periodLabel}`;
+    const deptMetaEl = document.getElementById('lr-rep-dept-meta');
+    if (deptMetaEl) deptMetaEl.textContent = `Share of total requests · ${periodLabel}`;
+
+    const rows = getLeaveReportFilteredRows(period);
+    const total = rows.length;
+    const approved = rows.filter((r) => r.status === 'approved').length;
+    const pending = rows.filter((r) => r.is_pending).length;
+    const rejected = rows.filter((r) => r.status === 'rejected').length;
+    const approvalRate = total > 0 ? ((approved / total) * 100).toFixed(1) : '0.0';
+    const totalDays = rows.reduce((acc, r) => acc + Number(r.days_count || 0), 0);
+    const avgDuration = total > 0 ? (totalDays / total).toFixed(1) : '0.0';
+
+    // 1. 6-Card Executive KPI Strip (Image 1 Top Row)
+    const kpiBox = document.getElementById('lr-rep-kpi-6');
+    if (kpiBox) {
+      kpiBox.innerHTML = `
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-teal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${total}</div>
+          <div class="lr-rep-kpi-lbl">Total Requests</div>
+        </div>
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-green">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${approved}</div>
+          <div class="lr-rep-kpi-lbl">Approved</div>
+        </div>
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-amber">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${pending}</div>
+          <div class="lr-rep-kpi-lbl">Pending</div>
+        </div>
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-red">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${rejected}</div>
+          <div class="lr-rep-kpi-lbl">Rejected</div>
+        </div>
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-blue">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${approvalRate}%</div>
+          <div class="lr-rep-kpi-lbl">Approval Rate</div>
+        </div>
+        <div class="lr-rep-kpi">
+          <span class="lr-rep-kpi-ico tone-orange">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          </span>
+          <div class="lr-rep-kpi-val">${avgDuration} <span class="lr-rep-kpi-unit">days avg</span></div>
+          <div class="lr-rep-kpi-lbl">Avg Duration <span class="lr-rep-kpi-delta">${escapeHtml(formatLeaveDays(totalDays))}d total</span></div>
+        </div>
+      `;
+    }
+
+    // 2. Leave by Type Donut Chart (Image 1 Middle Left)
+    const donutBox = document.getElementById('lr-rep-donut-box');
+    if (donutBox) {
+      const typeMap = {};
+      rows.forEach((r) => {
+        const key = r.leave_type || 'Annual Paid Leave';
+        const meta = getLeaveTypeVisualMeta(key, r);
+        if (!typeMap[key]) typeMap[key] = { name: key, color: meta.color, count: 0, days: 0 };
+        typeMap[key].count += 1;
+        typeMap[key].days += Number(r.days_count || 0);
+      });
+      const slices = Object.values(typeMap).sort((a, b) => b.count - a.count || b.days - a.days);
+      if (slices.length === 0) {
+        donutBox.innerHTML = '<div class="lr-cal-empty">No leave requests recorded for this period yet.</div>';
+      } else {
+        const radius = 54;
+        const circ = 2 * Math.PI * radius;
+        let offsetAcc = 0;
+        const segsSvg = slices.map((s) => {
+          const frac = total > 0 ? (s.count / total) : 0;
+          const dashLen = Math.max(2, frac * circ);
+          const seg = `<circle cx="73" cy="73" r="${radius}" fill="none" stroke="${escapeHtml(s.color)}" stroke-width="18" stroke-dasharray="${dashLen.toFixed(2)} ${(circ - dashLen).toFixed(2)}" stroke-dashoffset="${(-offsetAcc).toFixed(2)}" transform="rotate(-90 73 73)"><title>${escapeHtml(s.name)}: ${s.count} req (${formatLeaveDays(s.days)}d)</title></circle>`;
+          offsetAcc += dashLen;
+          return seg;
+        }).join('');
+        const legendHtml = slices.map((s) => {
+          const pct = total > 0 ? Math.round((s.count / total) * 100) : 0;
+          return `
+            <div class="lr-donut-leg-item js-lr-report-type-jump" data-lr-type="${escapeHtml(s.name)}" title="Filter requests by ${escapeHtml(s.name)}">
+              <span class="lr-donut-leg-dot" style="background:${escapeHtml(s.color)};"></span>
+              <span class="lr-donut-leg-name">${escapeHtml(s.name)}</span>
+              <span class="lr-donut-leg-pct">· ${pct}%</span>
+            </div>
+          `;
+        }).join('');
+        donutBox.innerHTML = `
+          <div class="lr-donut-svg-wrap">
+            <svg width="146" height="146" viewBox="0 0 146 146" aria-label="Leave by type donut chart">
+              <circle cx="73" cy="73" r="${radius}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="18" />
+              ${segsSvg}
+            </svg>
+            <div class="lr-donut-center">
+              <strong>${total}</strong>
+              <span>requests</span>
+            </div>
+          </div>
+          <div class="lr-donut-legend">${legendHtml}</div>
+        `;
+      }
+    }
+
+    // 3. Leave Requests by Month Bar Chart (Image 1 Middle Right)
+    const barsBox = document.getElementById('lr-rep-month-bars');
+    if (barsBox) {
+      const monthsList = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthsList.push({ ym, label: monthNamesShort[d.getMonth()], count: 0, days: 0 });
+      }
+      const allReqs = Array.isArray(state.leaveRequests) ? state.leaveRequests : [];
+      allReqs.forEach((r) => {
+        const ym = String(r.start_date || '').slice(0, 7);
+        const bucket = monthsList.find((m) => m.ym === ym);
+        if (bucket) {
+          bucket.count += 1;
+          bucket.days += Number(r.days_count || 0);
+        }
+      });
+      const maxVal = Math.max(4, ...monthsList.map((m) => m.count));
+      const yStep = Math.ceil(maxVal / 4);
+      const yTop = yStep * 4;
+      const gridTicks = [yTop, yStep * 3, yStep * 2, yStep, 0];
+
+      barsBox.innerHTML = `
+        <div class="lr-bar-chart-area">
+          <div class="lr-bar-gridlines">
+            ${gridTicks.map((v) => `<div class="lr-bar-gridline"><span>${v}</span></div>`).join('')}
+          </div>
+          ${monthsList.map((m) => {
+            const pct = yTop > 0 ? Math.round((m.count / yTop) * 100) : 0;
+            const barH = m.count > 0 ? Math.max(6, pct) : 2;
+            return `
+              <div class="lr-bar-col" title="${escapeHtml(m.label)}: ${m.count} requests (${formatLeaveDays(m.days)} days)">
+                ${m.count > 0 ? `<span class="lr-bar-val-tip">${m.count}</span>` : ''}
+                <div class="lr-bar-fill" style="height:${barH}%;${m.count === 0 ? 'opacity:0.22;' : ''}"></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="lr-bar-x-labels">
+          ${monthsList.map((m) => `<span class="lr-bar-x-lbl">${escapeHtml(m.label)}</span>`).join('')}
+        </div>
+      `;
+    }
+
+    // 4. Leave by Department Cards (Image 1 Bottom Row)
+    const deptGrid = document.getElementById('lr-rep-dept-grid');
+    if (deptGrid) {
+      const deptPalette = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
+      const deptMap = {};
+      rows.forEach((r) => {
+        const dName = r.employee_department || 'General';
+        if (!deptMap[dName]) deptMap[dName] = { name: dName, count: 0, pending: 0, days: 0 };
+        deptMap[dName].count += 1;
+        if (r.is_pending) deptMap[dName].pending += 1;
+        deptMap[dName].days += Number(r.days_count || 0);
+      });
+      const depts = Object.values(deptMap).sort((a, b) => b.count - a.count || b.days - a.days);
+      if (depts.length === 0) {
+        deptGrid.innerHTML = '<div class="lr-cal-empty" style="grid-column:1/-1;">No department leave activity in this period.</div>';
+      } else {
+        deptGrid.innerHTML = depts.map((d, idx) => {
+          const share = total > 0 ? Math.round((d.count / total) * 100) : 0;
+          const clr = deptPalette[idx % deptPalette.length];
+          return `
+            <div class="lr-rep-dept-card js-lr-report-dept-jump" data-lr-dept="${escapeHtml(d.name)}" title="View ${escapeHtml(d.name)} leave requests">
+              <div class="lr-rep-dept-top">
+                <span class="lr-rep-dept-name">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${clr}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span>${escapeHtml(d.name)}</span>
+                </span>
+                <span class="lr-rep-dept-count">${d.count}</span>
+              </div>
+              <div class="lr-rep-dept-bar"><span style="width:${Math.max(4, share)}%;background:${clr};"></span></div>
+              <div class="lr-rep-dept-sub">${share}% of requests · ${d.pending} pending</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // 5. Render Embedded Interactive Calendar Widget (Image 2 Right Rail)
+    const calRail = document.getElementById('lr-rep-calendar-widget');
+    if (calRail) renderInteractiveLeaveCalendar(calRail, { maxTimelineItems: 6 });
+  }
+
+  function ensureLeaveCalendarState() {
+    if (!state.leaveCalYear || state.leaveCalMonth === undefined || state.leaveCalMonth === null) {
+      const now = new Date();
+      state.leaveCalYear = now.getFullYear();
+      state.leaveCalMonth = now.getMonth();
+    }
+  }
+
+  function renderInteractiveLeaveCalendar(containerEl, opts = {}) {
+    if (!containerEl) return;
+    ensureLeaveCalendarState();
+    const yr = Number(state.leaveCalYear);
+    const mo = Number(state.leaveCalMonth);
+    const monthNamesFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const selIso = state.leaveCalSelectedDate || '';
+
+    const activeLeaves = (Array.isArray(state.leaveRequests) ? state.leaveRequests : [])
+      .filter((r) => r.status !== 'rejected')
+      .map((r) => ({
+        ...r,
+        _color: getLeaveTypeVisualMeta(r.leave_type, r).color || '#3b82f6',
+      }));
+
+    // Build 42-day grid (Sunday -> Saturday)
+    const firstOfMonth = new Date(yr, mo, 1);
+    const startDow = firstOfMonth.getDay();
+    const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+    const prevMonthLastDay = new Date(yr, mo, 0).getDate();
+
+    const cells = [];
+    for (let i = startDow - 1; i >= 0; i--) {
+      const d = new Date(yr, mo - 1, prevMonthLastDay - i);
+      cells.push({
+        iso: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        day: d.getDate(),
+        outside: true,
+      });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      cells.push({
+        iso: `${yr}-${String(mo + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        day,
+        outside: false,
+      });
+    }
+    while (cells.length < 42) {
+      const nextIdx = cells.length - (startDow + daysInMonth) + 1;
+      const d = new Date(yr, mo + 1, nextIdx);
+      cells.push({
+        iso: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        day: d.getDate(),
+        outside: true,
+      });
+    }
+
+    const daysHtml = cells.map((c) => {
+      const matching = activeLeaves.filter((r) => r.start_date <= c.iso && r.end_date >= c.iso);
+      let cls = 'lr-cal-day';
+      if (c.outside) cls += ' is-outside';
+      if (c.iso === todayIso) cls += ' is-today';
+      if (c.iso === selIso) cls += ' is-selected';
+
+      let styleAttr = '';
+      let titleTxt = formatLeaveShortDate(c.iso, true);
+      if (matching.length > 0) {
+        const primary = matching[0];
+        const isStart = primary.start_date === c.iso;
+        const isEnd = primary.end_date === c.iso;
+        cls += ' has-range';
+        if (isStart && isEnd) cls += ' range-single';
+        else if (isStart) cls += ' range-start';
+        else if (isEnd) cls += ' range-end';
+        styleAttr = `style="background:${escapeHtml(primary._color)}26;color:${escapeHtml(primary._color)};"`;
+        titleTxt = matching.map((m) => `${m.employee_name} (${m.leave_type})`).join(' · ');
+      }
+      return `<button type="button" class="${cls} js-lr-cal-day" data-cal-iso="${c.iso}" ${styleAttr} title="${escapeHtml(titleTxt)}">${c.day}</button>`;
+    }).join('');
+
+    // Build vertical schedule timeline below calendar (Image 2 Bottom)
+    const monthStartIso = `${yr}-${String(mo + 1).padStart(2, '0')}-01`;
+    const monthEndIso = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
+    let tlItems = activeLeaves.filter((r) => {
+      if (selIso) return r.start_date <= selIso && r.end_date >= selIso;
+      return r.end_date >= monthStartIso;
+    }).sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+
+    if (!selIso && tlItems.length === 0) {
+      // Fallback: show most recent leaves so the timeline is informative even on empty months
+      tlItems = [...activeLeaves].sort((a, b) => String(b.start_date).localeCompare(String(a.start_date))).slice(0, 4);
+    }
+
+    // Group leaves sharing the same date range + leave_type so avatar stacks shine (Image 2 style!)
+    const grouped = [];
+    const groupMap = {};
+    tlItems.forEach((r) => {
+      const gKey = `${r.start_date}|${r.end_date}|${r.leave_type}`;
+      if (!groupMap[gKey]) {
+        groupMap[gKey] = {
+          key: gKey,
+          start_date: r.start_date,
+          end_date: r.end_date,
+          leave_type: r.leave_type,
+          color: r._color,
+          items: [],
+        };
+        grouped.push(groupMap[gKey]);
+      }
+      groupMap[gKey].items.push(r);
+    });
+
+    const maxTl = Number(opts.maxTimelineItems || 8);
+    const shownGroups = grouped.slice(0, maxTl);
+    const timelineHtml = shownGroups.length === 0
+      ? `<div class="lr-cal-empty">${selIso ? `No leave scheduled on ${formatLeaveShortDate(selIso, true)}.` : 'No scheduled leaves yet.'}</div>`
+      : shownGroups.map((g) => {
+        const sLbl = formatLeaveShortDate(g.start_date, false);
+        const eLbl = g.start_date === g.end_date
+          ? sLbl
+          : (g.start_date.slice(0, 7) === g.end_date.slice(0, 7)
+            ? `${sLbl} – ${Number(g.end_date.slice(8, 10))}`
+            : `${sLbl} – ${formatLeaveShortDate(g.end_date, false)}`);
+        const titleLine = g.items.length === 1
+          ? `${g.items[0].employee_name} · ${g.leave_type}`
+          : `${g.leave_type} (${g.items.length} staff)`;
+        const avatarsHtml = g.items.slice(0, 4).map((it) => {
+          const av = it.employee_image_url
+            ? `<img src="${escapeHtml(it.employee_image_url)}" alt="${escapeHtml(it.employee_name)}" onerror="this.remove();" />`
+            : escapeHtml(it.employee_initials || 'ST');
+          return `<span class="lr-cal-av" title="${escapeHtml(it.employee_name)}">${av}</span>`;
+        }).join('');
+        const extraAv = g.items.length > 4 ? `<span class="lr-cal-av">+${g.items.length - 4}</span>` : '';
+        return `
+          <div class="lr-cal-tl-row js-lr-open-detail-btn" data-lr-id="${g.items[0].id}">
+            <span class="lr-cal-tl-dot" style="background:${escapeHtml(g.color)};"></span>
+            <div class="lr-cal-tl-info">
+              <div class="lr-cal-tl-date">${escapeHtml(eLbl)}</div>
+              <div class="lr-cal-tl-title">${escapeHtml(titleLine)}</div>
+            </div>
+            <div class="lr-cal-avatar-stack">${avatarsHtml}${extraAv}</div>
+          </div>
+        `;
+      }).join('');
+
+    containerEl.innerHTML = `
+      <div class="lr-cal-top">
+        <span class="lr-cal-year">${yr}</span>
+        <div class="lr-cal-nav">
+          <button type="button" class="lr-cal-nav-btn js-lr-cal-prev" aria-label="Previous month">&#8249;</button>
+          <span class="lr-cal-month-lbl">${monthNamesFull[mo]}, ${yr}</span>
+          <button type="button" class="lr-cal-nav-btn js-lr-cal-next" aria-label="Next month">&#8250;</button>
+        </div>
+      </div>
+      <div class="lr-cal-weekdays">
+        <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+      </div>
+      <div class="lr-cal-days">${daysHtml}</div>
+      <div class="lr-cal-timeline">
+        ${selIso ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:11px;color:var(--text-muted);"><span>Filtered: <strong>${escapeHtml(formatLeaveShortDate(selIso, true))}</strong></span><button type="button" class="lr-link-btn js-lr-cal-clear-day" style="font-size:11px;">Show all</button></div>` : ''}
+        ${timelineHtml}
+      </div>
+    `;
+  }
+
+  function renderFullLeaveCalendarTab() {
+    ensureLeaveCalendarState();
+    const fullCal = document.getElementById('lr-full-calendar-widget');
+    if (fullCal) renderInteractiveLeaveCalendar(fullCal, { maxTimelineItems: 10 });
+
+    const sideTitle = document.getElementById('lr-cal-side-title');
+    const sideCount = document.getElementById('lr-cal-side-count');
+    const sideList = document.getElementById('lr-cal-side-list');
+    if (!sideList) return;
+
+    const yr = Number(state.leaveCalYear);
+    const mo = Number(state.leaveCalMonth);
+    const monthNamesFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+    const mStart = `${yr}-${String(mo + 1).padStart(2, '0')}-01`;
+    const mEnd = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
+    const selIso = state.leaveCalSelectedDate || '';
+
+    const items = (Array.isArray(state.leaveRequests) ? state.leaveRequests : [])
+      .filter((r) => r.status !== 'rejected')
+      .filter((r) => selIso ? (r.start_date <= selIso && r.end_date >= selIso) : (r.start_date <= mEnd && r.end_date >= mStart))
+      .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+
+    if (sideTitle) {
+      sideTitle.textContent = selIso
+        ? `Leaves on ${formatLeaveShortDate(selIso, true)}`
+        : `${monthNamesFull[mo]} ${yr} Schedule`;
+    }
+    if (sideCount) sideCount.textContent = `${items.length} ${items.length === 1 ? 'entry' : 'entries'}`;
+
+    if (items.length === 0) {
+      sideList.innerHTML = `<div class="lr-cal-empty">No scheduled leaves in ${selIso ? formatLeaveShortDate(selIso, true) : `${monthNamesFull[mo]} ${yr}`}. Use <strong>&lsaquo; / &rsaquo;</strong> to browse months or click <strong>+ Apply for Leave</strong>.</div>`;
+      return;
+    }
+
+    sideList.innerHTML = items.map((r) => {
+      const rtw = computeReturnToWorkSummary(r);
+      const av = r.employee_image_url
+        ? `<img src="${escapeHtml(r.employee_image_url)}" alt="${escapeHtml(r.employee_name)}" onerror="this.remove();" />`
+        : escapeHtml(r.employee_initials || 'ST');
+      return `
+        <div class="lr-cal-side-item js-lr-open-detail-btn" data-lr-id="${r.id}">
+          <div class="lr-emp-cell" style="min-width:0;">
+            <div class="lr-row-avatar">${av}</div>
+            <div style="min-width:0;">
+              <div class="lr-row-emp-name">${escapeHtml(r.employee_name)}</div>
+              <div style="margin-top:3px;">${renderLeaveTypeBadge(r.leave_type, r, true)}</div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${escapeHtml(r.employee_department)} · ${escapeHtml(rtw.sub)}</div>
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);">${escapeHtml(formatLeaveDateRange(r.start_date, r.end_date))}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${escapeHtml(formatLeaveDays(r.days_count))}d · ${escapeHtml(formatLeaveDays(r.balance_remaining))}d left</div>
+            <span class="lr-status-pill is-${escapeHtml(r.status)}" style="margin-top:5px;"><span class="dot"></span><span>${escapeHtml(r.stage_label || r.status)}</span></span>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderLeaveStatsStrip() {
@@ -39913,10 +40392,28 @@
   function initLeaveRequestsModule() {
     document.getElementById('lr-open-apply-btn')?.addEventListener('click', () => openApplyLeaveModal(null));
     document.getElementById('lr-export-csv-btn')?.addEventListener('click', exportLeaveRequestsCsv);
+    document.getElementById('lr-report-export-btn')?.addEventListener('click', exportLeaveRequestsCsv);
+    document.getElementById('lr-report-print-btn')?.addEventListener('click', () => window.print());
     document.getElementById('lr-open-types-btn')?.addEventListener('click', () => { state.editingLeaveTypeId = 0; openLeaveUtilityModal('types'); });
-    document.getElementById('lr-open-calendar-btn')?.addEventListener('click', () => openLeaveUtilityModal('calendar'));
+    document.getElementById('lr-open-calendar-btn')?.addEventListener('click', () => {
+      state.selectedLeaveRequestId = null;
+      state.leaveWorkspaceTab = 'calendar';
+      renderLeaveRequestsScreen();
+    });
     document.getElementById('lr-open-balance-btn')?.addEventListener('click', () => { state.editingLeaveAdjId = 0; openLeaveUtilityModal('balance'); });
     document.getElementById('leave-apply-form')?.addEventListener('submit', submitApplyLeaveForm);
+
+    document.getElementById('lr-workspace-tabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.lr-ws-tab[data-lr-ws]');
+      if (!btn) return;
+      state.leaveWorkspaceTab = btn.getAttribute('data-lr-ws') || 'requests';
+      syncLeaveWorkspaceView();
+    });
+
+    document.getElementById('lr-report-period-select')?.addEventListener('change', (e) => {
+      state.leaveReportPeriod = e.target.value || 'year';
+      renderLeaveReportDashboard();
+    });
 
     document.getElementById('lr-view-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('.lr-view-btn[data-lr-view]');
@@ -40073,6 +40570,54 @@
         const filtSel = document.getElementById('lr-type-filter');
         if (filtSel) filtSel.value = state.leaveTypeFilter;
         renderLeaveRequestsScreen();
+        return;
+      }
+      const repTypeJump = e.target.closest('.js-lr-report-type-jump[data-lr-type]');
+      if (repTypeJump) {
+        state.leaveWorkspaceTab = 'requests';
+        state.leaveStatusTab = 'all';
+        state.leaveTypeFilter = repTypeJump.getAttribute('data-lr-type') || 'all';
+        const filtSel = document.getElementById('lr-type-filter');
+        if (filtSel) filtSel.value = state.leaveTypeFilter;
+        renderLeaveRequestsScreen();
+        return;
+      }
+      const repDeptJump = e.target.closest('.js-lr-report-dept-jump[data-lr-dept]');
+      if (repDeptJump) {
+        state.leaveWorkspaceTab = 'requests';
+        state.leaveStatusTab = 'all';
+        state.leaveDeptFilter = repDeptJump.getAttribute('data-lr-dept') || 'all';
+        const deptSel = document.getElementById('lr-dept-filter');
+        if (deptSel) deptSel.value = state.leaveDeptFilter;
+        renderLeaveRequestsScreen();
+        return;
+      }
+      if (e.target.closest('.js-lr-cal-prev')) {
+        ensureLeaveCalendarState();
+        state.leaveCalMonth--;
+        if (state.leaveCalMonth < 0) { state.leaveCalMonth = 11; state.leaveCalYear--; }
+        state.leaveCalSelectedDate = '';
+        syncLeaveWorkspaceView();
+        return;
+      }
+      if (e.target.closest('.js-lr-cal-next')) {
+        ensureLeaveCalendarState();
+        state.leaveCalMonth++;
+        if (state.leaveCalMonth > 11) { state.leaveCalMonth = 0; state.leaveCalYear++; }
+        state.leaveCalSelectedDate = '';
+        syncLeaveWorkspaceView();
+        return;
+      }
+      if (e.target.closest('.js-lr-cal-clear-day')) {
+        state.leaveCalSelectedDate = '';
+        syncLeaveWorkspaceView();
+        return;
+      }
+      const calDayBtn = e.target.closest('.js-lr-cal-day[data-cal-iso]');
+      if (calDayBtn) {
+        const iso = calDayBtn.getAttribute('data-cal-iso') || '';
+        state.leaveCalSelectedDate = (state.leaveCalSelectedDate === iso) ? '' : iso;
+        syncLeaveWorkspaceView();
         return;
       }
       const printBtn = e.target.closest('.js-lr-print-btn');

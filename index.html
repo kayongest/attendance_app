@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230_v124" />
+  <link rel="stylesheet" href="styles.css?v=20261230_v126" />
 </head>
 
 <body>
@@ -5795,6 +5795,24 @@
             </div>
           </div>
 
+          <!-- Leave Workspace Primary Mode Tabs (Requests | Leave Report | Team Calendar) -->
+          <div class="lr-ws-tabs" id="lr-workspace-tabs" role="tablist" aria-label="Leave workspace views">
+            <button type="button" class="lr-ws-tab is-active" data-lr-ws="requests" role="tab" aria-selected="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>Requests</span>
+            </button>
+            <button type="button" class="lr-ws-tab" data-lr-ws="report" role="tab" aria-selected="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <span>Leave Report</span>
+            </button>
+            <button type="button" class="lr-ws-tab" data-lr-ws="calendar" role="tab" aria-selected="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>Calendar &amp; Schedule</span>
+            </button>
+          </div>
+
+          <!-- PANE 1: REQUESTS (KPI STATS + CARDS / TABLE) -->
+          <div id="lr-ws-requests">
           <!-- Leave Statistics KPI Strip & Category Breakdown -->
           <section class="lr-stats-section" aria-label="Leave Statistics">
             <div class="lr-stats-grid" id="lr-stats-strip"></div>
@@ -5879,6 +5897,86 @@
               </table>
             </div>
           </section>
+          </div>
+
+          <!-- PANE 2: LEAVE REPORT (EXECUTIVE ANALYTICS + EMBEDDED CALENDAR) -->
+          <div id="lr-ws-report" style="display: none;">
+            <div class="lr-report-head-bar">
+              <div>
+                <h2 class="lr-report-title">Leave Report</h2>
+                <p class="lr-report-sub" id="lr-report-period-sub">Leave requests by type · All 2026</p>
+              </div>
+              <div class="lr-report-head-actions">
+                <select id="lr-report-period-select" class="scan-mode-select lr-report-period-select" aria-label="Select report period">
+                  <option value="all">All Time</option>
+                  <option value="year" selected>Current Year (365-Day)</option>
+                  <option value="6m">Last 6 Months</option>
+                  <option value="month">Current Month</option>
+                </select>
+                <button type="button" class="btn btn-secondary-38" id="lr-report-print-btn">
+                  <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                  <span>Print</span>
+                </button>
+                <button type="button" class="btn btn-secondary-38" id="lr-report-export-btn">
+                  <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Export</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 6-Card Executive KPI Strip (Image 1) -->
+            <div class="lr-rep-kpi-6" id="lr-rep-kpi-6"></div>
+
+            <!-- Main Analytics + Right-Rail Calendar Grid -->
+            <div class="lr-rep-main-split">
+              <div class="lr-rep-charts-col">
+                <div class="lr-rep-charts-row">
+                  <section class="lr-rep-card">
+                    <div class="lr-rep-card-head">
+                      <h3 class="lr-rep-card-title">Leave by Type</h3>
+                    </div>
+                    <div class="lr-rep-donut-wrap" id="lr-rep-donut-box"></div>
+                  </section>
+
+                  <section class="lr-rep-card">
+                    <div class="lr-rep-card-head">
+                      <h3 class="lr-rep-card-title">Leave Requests by Month</h3>
+                    </div>
+                    <div class="lr-rep-bar-wrap" id="lr-rep-month-bars"></div>
+                  </section>
+                </div>
+
+                <section class="lr-rep-card">
+                  <div class="lr-rep-card-head">
+                    <h3 class="lr-rep-card-title">Leave by Department</h3>
+                    <span class="lr-rep-card-meta" id="lr-rep-dept-meta">Share of total requests</span>
+                  </div>
+                  <div class="lr-rep-dept-grid" id="lr-rep-dept-grid"></div>
+                </section>
+              </div>
+
+              <!-- Embedded Interactive Calendar & Avatar Timeline (Image 2) -->
+              <aside class="lr-rep-cal-rail">
+                <section class="lr-cal-widget" id="lr-rep-calendar-widget" aria-label="Interactive Leave Calendar"></section>
+              </aside>
+            </div>
+          </div>
+
+          <!-- PANE 3: DEDICATED TEAM CALENDAR & SCHEDULE VIEW (Image 2 Expanded) -->
+          <div id="lr-ws-calendar" style="display: none;">
+            <div class="lr-cal-page-grid">
+              <section class="lr-cal-widget lr-cal-widget-lg" id="lr-full-calendar-widget" aria-label="Full Team Leave Calendar"></section>
+              <aside class="lr-cal-side-panel">
+                <section class="lr-rep-card" style="height: 100%;">
+                  <div class="lr-rep-card-head">
+                    <h3 class="lr-rep-card-title" id="lr-cal-side-title">Selected Month Schedule</h3>
+                    <span class="lr-rep-card-meta" id="lr-cal-side-count">0 entries</span>
+                  </div>
+                  <div id="lr-cal-side-list" class="lr-cal-side-list"></div>
+                </section>
+              </aside>
+            </div>
+          </div>
         </div>
 
         <!-- DETAIL VIEW (Rendered dynamically on row click) -->
@@ -9752,7 +9850,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261230_v125"></script>
+  <script src="app.js?v=20261230_v126"></script>
 </body>
 
 </html>
