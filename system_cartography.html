@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aBility System Cartography — Interactive Architecture & Flow Atlas</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .flow-node {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.16s ease;
+    }
+    .flow-node:hover {
+      transform: translateY(-1px);
+    }
+    .flow-node.is-selected {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    .flow-node.is-dimmed {
+      opacity: 0.34;
+    }
+    .flow-connector-v {
+      width: 2px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 auto;
+      position: relative;
+    }
+    .flow-connector-v::after {
+      content: "";
+      position: absolute;
+      bottom: -1px;
+      left: -4px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 6px solid var(--border);
+    }
+    .tab-btn.is-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .role-pill.is-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .mono-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Header & Summary Bar -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+              System Cartography · Commit 854a46f
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)]">
+              attendance_app / ability_db
+            </span>
+          </div>
+          <h1 class="text-xl md:text-2xl font-bold tracking-tight">aBility Attendance &amp; Access Manager — Operational Flow Atlas</h1>
+          <p class="text-sm text-[var(--muted-foreground)] mt-1">
+            Interactive map of portals, API guards, event dispatch handoffs, gate scan &amp; anti-shadowing state machines, and MySQL tables. Click any node to inspect code paths.
+          </p>
+        </div>
+
+        <!-- Telemetry Counters -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+            <div class="text-xs text-[var(--muted-foreground)]">PHP Entrypoints</div>
+            <div class="text-lg font-bold tabular-nums">11</div>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+            <div class="text-xs text-[var(--muted-foreground)]">SPA Screens</div>
+            <div class="text-lg font-bold tabular-nums">15</div>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+            <div class="text-xs text-[var(--muted-foreground)]">API Actions</div>
+            <div class="text-lg font-bold tabular-nums">65+</div>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+            <div class="text-xs text-[var(--muted-foreground)]">MySQL Tables</div>
+            <div class="text-lg font-bold tabular-nums">27</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs + Role Lens Filter -->
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-3 border-t border-[var(--border)]">
+        <nav id="map-tabs" class="flex flex-wrap gap-1.5" aria-label="Cartography Maps">
+          <button type="button" class="tab-btn is-active px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-tab="topology">
+            1. Macro Topology
+          </button>
+          <button type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-tab="events">
+            2. Event Lifecycle &amp; Dispatch
+          </button>
+          <button type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-tab="scans">
+            3. Scan, Anti-Shadowing &amp; Roll-Call
+          </button>
+          <button type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-tab="rbac">
+            4. RBAC, Locks &amp; Relief
+          </button>
+          <button type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-tab="atlas">
+            5. Screens &amp; Schema Atlas
+          </button>
+        </nav>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-[var(--muted-foreground)] mr-1">Role Lens:</span>
+          <div id="role-filters" class="flex flex-wrap gap-1">
+            <button type="button" class="role-pill is-active px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="all">All</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="admin">Admin</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="command">PM / Coord</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="tech_lead">Tech Lead</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="stock_manager">Site Mgr</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="stock_controller">Gate Ctrl</button>
+            <button type="button" class="role-pill px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--content)] cursor-pointer" data-role="crew">Crew / Tech</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Map Canvas (Left 8 cols) + Live Inspector Drawer (Right 4 cols) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left: Interactive Map Stage -->
+      <main id="map-stage" class="lg:col-span-8 space-y-4">
+        <!-- Rendered dynamically by JS based on active tab + role lens -->
+      </main>
+
+      <!-- Right: Node Inspector & End-to-End Trace -->
+      <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4 lg:sticky lg:top-4">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Node Inspector</div>
+            <h2 id="insp-title" class="text-base font-bold mt-0.5">Select any node on the map</h2>
+          </div>
+          <span id="insp-layer-badge" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">
+            Overview
+          </span>
+        </div>
+
+        <div id="insp-body" class="space-y-3 text-sm">
+          <p id="insp-desc" class="text-[var(--muted-foreground)] leading-relaxed">
+            Click any box in the cartography to inspect its exact PHP file, JavaScript handler, API action, MySQL tables, and RBAC rules. Use the <strong>Role Lens</strong> above to highlight what a specific role touches.
+          </p>
+
+          <div id="insp-meta-grid" class="space-y-2 hidden">
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">Source Files &amp; Entrypoints</div>
+              <div id="insp-files" class="mono-code text-xs mt-1 break-all"></div>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">API Routes / Functions</div>
+              <div id="insp-routes" class="mono-code text-xs mt-1 break-all"></div>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">Database Tables</div>
+              <div id="insp-tables" class="mono-code text-xs mt-1 break-all"></div>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">Guards, Rules &amp; Branch Outcomes</div>
+              <ul id="insp-rules" class="list-disc pl-4 text-xs space-y-1 mt-1 text-[var(--foreground)]"></ul>
+            </div>
+            <div class="flex flex-wrap gap-1 pt-1" id="insp-roles"></div>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="pt-3 border-t border-[var(--border)] space-y-2">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Cartography Legend</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-1);"></span>
+              <span>Entry / UI Portal</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-2);"></span>
+              <span>API / Rule Guard</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--success);"></span>
+              <span>Active / Granted State</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--warning);"></span>
+              <span>Pending / Disabled / Lock</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--error);"></span>
+              <span>Denied / Hard Block</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-4);"></span>
+              <span>MySQL / Offline Store</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const NODES = {
+        // --- MAP 1: TOPOLOGY ---
+        'portal-login': {
+          layer: 'Entry Portal',
+          tone: 'var(--chart-1)',
+          title: 'login.php — Auth Gateway',
+          sub: 'Sign-In & Admin-Only Sign-Up',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'login.php, api.php',
+          routes: 'action=login | register | auth_status | logout',
+          tables: 'users, user_badges, security_rate_limits, branding_fonts',
+          rules: [
+            'Verifies bcrypt password_hash (plus legacy password migration) with rate limiting.',
+            'Sets $_SESSION["auth_user_id"], $_SESSION["auth_user_role"], and CSRF token.',
+            'Standard crew only see Sign-In; Administrators can register new personnel.'
+          ]
+        },
+        'portal-spa': {
+          layer: 'Main Operations SPA',
+          tone: 'var(--chart-1)',
+          title: 'index.php + index.html + app.js',
+          sub: '15 Screens · 6s Live Bootstrap Sync',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'index.php, index.html, app.js, styles.css',
+          routes: 'GET api.php?action=bootstrap (6s interval)',
+          tables: 'All operational tables via buildFullPayload()',
+          rules: [
+            'index.php blocks unauthenticated visitors (redirects to login.php) and pre-hydrates SSR avatar + theme + branding.',
+            'Releases PHP session lock early via session_write_close() on read/API actions so background polling never stalls saves.',
+            'Role-scoped payload filters checkpoints.event_venues and dispatch logs for Tech Lead, PM, and Coordinator.'
+          ]
+        },
+        'portal-gates': {
+          layer: 'Standalone Kiosks',
+          tone: 'var(--chart-1)',
+          title: 'gate.php (ndera / bk-arena / kcc-gate.php)',
+          sub: 'PIN-Locked Facility Terminals (No User Login)',
+          roles: ['admin', 'stock_manager', 'stock_controller'],
+          files: 'gate.php, ndera-gate.php, bk-arena-gate.php, kcc-gate.php',
+          routes: 'standalone_gate_unlock | standalone_gate_lock | standalone_gate_feed | standalone_gate_scan',
+          tables: 'stock_locations, standalone_portals, attendance_logs, security_rate_limits',
+          rules: [
+            'Location-locked kiosk UI: requires checkpoint Terminal PIN (SHA-1 token in $_SESSION["standalone_gate_auth"]).',
+            'Never shares auth_user_id with the admin SPA.',
+            'Runs the same executeGateScan() clearance, deduplication, and call-time scoring engine.'
+          ]
+        },
+        'portal-vchk': {
+          layer: 'Mobile Check-In',
+          tone: 'var(--chart-1)',
+          title: 'venue-checkin.php',
+          sub: 'Anti-Shadowing 45s QR + GPS + Device Lock',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'venue-checkin.php, api.php',
+          routes: 'issue_venue_checkin_qr | get_venue_checkin_info | redeem_venue_checkin_qr | rebind_trusted_device_totp',
+          tables: 'venue_qr_challenges, qr_scan_nonces, user_trusted_devices, user_totp_secrets, attendance_logs',
+          rules: [
+            'Gate displays a rotating 45-second QR token (hashed via SHA-256 in venue_qr_challenges).',
+            'Verifies GPS distance (calculateHaversineMeters <= geofence_radius_m) and single-use nonce.',
+            'Binds phone/browser via ability_device_tok; switching devices requires TOTP or Admin/Site Manager reset.'
+          ]
+        },
+        'portal-relief': {
+          layer: 'Shift Handover',
+          tone: 'var(--chart-1)',
+          title: 'relief.php',
+          sub: 'Geo-Fenced Temporary Gate Relief QR',
+          roles: ['admin', 'stock_manager', 'stock_controller'],
+          files: 'relief.php, api.php, db.php',
+          routes: 'generate_relief_qr | get_relief_token_info | redeem_relief_qr',
+          tables: 'relief_qr_tokens, controller_shift_requests, users, user_totp_secrets',
+          rules: [
+            'Single-use SHA-256 token issued by Supervisor for a replacement Gate Controller.',
+            'Validates checkpoint GPS proximity (or checkpoint Terminal Override PIN indoors) + optional TOTP.',
+            'Sets users.assigned_checkpoint_* and assignment_expires_at; expireStaleShiftAssignments() auto-revokes on expiry.'
+          ]
+        },
+        'portal-onsite': {
+          layer: 'Public Read-Only',
+          tone: 'var(--chart-1)',
+          title: 'onsite.php',
+          sub: 'Shareable Live On-Site Roster (15s Poll)',
+          roles: ['admin', 'stock_manager', 'command', 'tech_lead', 'crew'],
+          files: 'onsite.php, api.php',
+          routes: 'onsite_portal_login | onsite_portal_logout | onsite_public_feed',
+          tables: 'app_settings, standalone_portals, attendance_logs, users',
+          rules: [
+            'Protected by shared passcode (onsite_share_password_hash) and session version check (onsite_session_version).',
+            'Strictly isolated: never grants auth_user_id or write access.',
+            'Respects standalone_portals.mask_phones and Admin/Site Manager viewer revocation.'
+          ]
+        },
+        'portal-pwa': {
+          layer: 'Offline / PWA',
+          tone: 'var(--chart-4)',
+          title: 'sw.js + manifest.webmanifest + IndexedDB',
+          sub: 'Cache API + ability_offline_v1 + Scan Queue',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'sw.js, manifest.webmanifest, app.js (AbilityMainOffline)',
+          routes: 'localStorage["ability_offline_scan_queue_v1"] → process_gate_scan',
+          tables: 'IndexedDB: ability_offline_v1 (rosters, scan_queue)',
+          rules: [
+            'Network-First for HTML/PHP documents; Cache-First for CSS/JS/SVG/PNG static assets.',
+            'Caches sanitized crew & checkpoint metadata offline; locks mutating Online-Only forms when offline.',
+            'Queues gate scans with offline_scanned_at and auto-syncs on window online (accepted up to 72h back).'
+          ]
+        },
+        'engine-auth': {
+          layer: 'API Guard Layer',
+          tone: 'var(--chart-2)',
+          title: 'api.php — Auth, CSRF & RBAC Guards',
+          sub: 'Zero-Trust Action & Event Scoping',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'api.php',
+          routes: 'canCallerPerformAction(), fetchAuthorizedEventOrFail(), assertControllerCheckpointLock()',
+          tables: 'users, events, roles, navigation_items',
+          rules: [
+            'Validates $_SESSION["auth_user_id"] and X-CSRF-Token on authenticated POST mutations.',
+            'assertControllerCheckpointLock() restricts stock_controller strictly to assigned checkpoint (HTTP 403 otherwise).',
+            'fetchAuthorizedEventOrFail() enforces event-level assignment for scoped roles and blocks non-admin mutations on disabled events.'
+          ]
+        },
+        'engine-payload': {
+          layer: 'API Read Engine',
+          tone: 'var(--chart-2)',
+          title: 'buildFullPayload() — Scoped Snapshot Builder',
+          sub: 'Live KPIs, Daily State, Checkpoints & Dispatch',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'api.php, db.php',
+          routes: 'buildFullPayload($pdo, $activeDb, $reqCpType, $reqCpId)',
+          tables: 'users, events, stock_locations, attendance_logs, roll_call_sessions, event_*',
+          rules: [
+            'Calls expireStaleShiftAssignments() and processExpiredRollCallSessions() on load.',
+            'Computes each crew member daily_state (ready / checked_in / checked_out) with 18h overnight lookback.',
+            'Filters event_venues, eventCrewAssignments, eventSupportRequests, eventDispatchLogs, and confirmations for scoped roles.'
+          ]
+        },
+        'db-bridge': {
+          layer: 'MySQL Bridge',
+          tone: 'var(--chart-4)',
+          title: 'db.php — Dual-DB Bridge & Auto-Migration',
+          sub: 'ability_db → fallback attendance_app (PDO)',
+          roles: ['admin'],
+          files: 'db.php, database.sql',
+          routes: 'getDbConnection(), ensureAbilitySchemaAndSeed(), renderBrandingHeadHtml()',
+          tables: '27 MySQL tables (InnoDB, utf8mb4_unicode_ci)',
+          rules: [
+            'Connects to ability_db on 127.0.0.1:3306 if users table exists; otherwise auto-creates attendance_app.',
+            'Runs idempotent ALTER/CREATE migrations and one-time event/user seeding (events_seeded_v1).',
+            'Injects global branding CSS variables and custom font @font-face links into all HTML/PHP shells.'
+          ]
+        },
+
+        // --- MAP 2: EVENT LIFECYCLE & DISPATCH ---
+        'ev-create': {
+          layer: 'Event Creation',
+          tone: 'var(--chart-1)',
+          title: 'Create Event (#create-event-form / #venue-crud-modal)',
+          sub: 'Role-Locked Creator + Exclusive Command',
+          roles: ['admin', 'command', 'tech_lead'],
+          files: 'index.html, app.js, api.php',
+          routes: 'POST api.php?action=save_event (syncCreateEventLeadershipFields, validateLeadershipSelection)',
+          tables: 'events, event_dispatch_logs, app_settings',
+          rules: [
+            'Logged-in Tech Lead: #ce-techlead is auto-selected & disabled; must choose EITHER Project Manager OR Event Coordinator (not both).',
+            'Logged-in PM or Coordinator: own leadership slot is auto-selected & disabled; picks Technical Lead.',
+            'Clear buttons (#ce-pm-clear-btn / #ce-coord-clear-btn) unlock the opposite dropdown in one click.',
+            'Backend save_event validates !($isRealPmIn && $isRealCoordIn) and auto-computes duration_days & duration_label.'
+          ]
+        },
+        'ev-scope': {
+          layer: 'Visibility & Handoff',
+          tone: 'var(--chart-2)',
+          title: 'Scoped Visibility & Dynamic Reassignment',
+          sub: 'Follows Current Assignee on the Go',
+          roles: ['admin', 'command', 'tech_lead'],
+          files: 'api.php, app.js',
+          routes: 'canCallerAccessEventRecord(), isEventVisibleToCurrentUser(), getEventLeadershipViewState()',
+          tables: 'events, event_dispatch_logs',
+          rules: [
+            'Admins, Managers, Site Managers, and Gate Controllers see all events; Tech Lead, PM, and Coordinator see only events assigned to them (or unassigned drafts they created).',
+            'When editing an existing active event, Tech Lead, PM, and Coordinator dropdowns all unlock across Create Event, Venue Modal, Roster Modal, and Dispatch Flow.',
+            'Reassigning TL/PM/Coordinator transfers visibility immediately to the new assignee, logs leadership_reassigned, and resets tech_lead_approved=0 if TL changes.'
+          ]
+        },
+        'ev-tier1': {
+          layer: 'Tier 1 · Command',
+          tone: 'var(--chart-1)',
+          title: 'Tier 1: PM / Coordinator Requirements Brief',
+          sub: 'Branch Headcount Targets → Tech Lead',
+          roles: ['admin', 'command'],
+          files: 'app.js (renderDispatchPipelineInto), api.php',
+          routes: 'POST api.php?action=send_event_requirements',
+          tables: 'events (requirements_json, dispatch_status, requirements_sent_by)',
+          rules: [
+            'PM, Event Coordinator, or Admin sets headcount targets across Video, Sound, Lighting, Electrical, Rigging, Interpretation, and Support Staff.',
+            'Assigning a Tech Lead sets dispatch_status = awaiting_approval_from_tech_lead.',
+            'Downstream Tiers 2–5 stay locked in Dispatch Flow Explorer until Tech Lead approves.'
+          ]
+        },
+        'ev-approve': {
+          layer: 'Approval Gate',
+          tone: 'var(--warning)',
+          title: 'Tech Lead Approval Gate',
+          sub: 'Unlocks Tiers 2–5 Dispatch Execution',
+          roles: ['admin', 'tech_lead'],
+          files: 'api.php, app.js (approveEventTechLead)',
+          routes: 'POST api.php?action=approve_event_tech_lead',
+          tables: 'events (tech_lead_approved, tech_lead_approved_by, tech_lead_approved_at), event_dispatch_logs',
+          rules: [
+            'Only the assigned Technical Lead (or Administrator) can approve an active event.',
+            'Blocked if the event is disabled (is_active = 0) for non-admins.',
+            'Recalculates dispatch_status via recalculateEventDispatchStatus() and unlocks Tier 2 crew assignment.'
+          ]
+        },
+        'ev-tier2': {
+          layer: 'Tier 2 · Tech Lead',
+          tone: 'var(--chart-2)',
+          title: 'Tier 2: Crew Roster & Call-Time Assignment',
+          sub: 'Assign Specialists & Set Venue Call Time',
+          roles: ['admin', 'tech_lead', 'command'],
+          files: 'app.js (openVenueCrudModal, renderScheduleRosterModalContent), api.php',
+          routes: 'action=save_event | assign_event_crew | update_call_time | allocate_personnel',
+          tables: 'events, event_crew_assignments, users, event_dispatch_logs',
+          rules: [
+            'Maps assigned crew into event_crew_assignments (pending / confirmed / declined) and events.assigned_roster_json.',
+            'Updates call_time and recalculates staffing progress against requirements_json targets.',
+            'Auto-approves Tech Lead gate if the assigned Tech Lead or Admin directly saves a staffed roster.'
+          ]
+        },
+        'ev-tier3': {
+          layer: 'Tier 3 · Crew & Support',
+          tone: 'var(--success)',
+          title: 'Tiers 3 & 4: Crew Confirmation & Support Fulfillment',
+          sub: '6 Tech Branches + Support Staff Requests',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'crew'],
+          files: 'app.js, api.php',
+          routes: 'respond_event_assignment | save_event_dept_confirmation | request_support_staff | fulfill_support_request',
+          tables: 'event_crew_assignments, event_dept_confirmations, event_support_requests',
+          rules: [
+            'Assigned technicians confirm or decline with an optional decline reason (alerts Tech Lead).',
+            'Department readiness notes saved in event_dept_confirmations (confirmed / needs_adjustment / commented).',
+            'Support Staff shortages trigger event_support_requests fulfilled by Site Manager or Admin.'
+          ]
+        },
+        'ev-disable': {
+          layer: 'Disable vs Delete',
+          tone: 'var(--warning)',
+          title: 'Disable Event (Non-Admin) vs Delete / Re-enable (Admin)',
+          sub: 'Mandatory Reason · Admin Topbar Alert',
+          roles: ['admin', 'command', 'tech_lead'],
+          files: 'api.php, app.js (confirmAndDisableEventVenue, enableEventVenue, confirmAndDeleteEventVenue)',
+          routes: 'POST disable_event (TL/PM/Coord/Admin) | enable_event (Admin) | delete_event (Admin)',
+          tables: 'events (is_active, disabled_reason, disabled_by_*, disabled_at), event_dispatch_logs',
+          rules: [
+            'Tech Lead, PM, and Event Coordinator cannot permanently delete events (HTTP 403 on delete_event; Delete buttons hidden).',
+            'Instead they trigger Disable Event via showConfirmModal({ requireReason: true }) (min 3 chars).',
+            'Disabled events become read-only for non-admins, drop out of active gate/terminal selectors, and surface a topbar bell alert + amber banner with disabler name, role, and reason for Admins.'
+          ]
+        },
+
+        // --- MAP 3: SCAN, ANTI-SHADOWING & ROLL-CALL ---
+        'scan-capture': {
+          layer: 'Scan Capture',
+          tone: 'var(--chart-1)',
+          title: 'Terminal Scan Capture & Offline Buffer',
+          sub: 'USB Scanner · Camera QR/Code-128 · Row Preview',
+          roles: ['admin', 'stock_manager', 'tech_lead', 'stock_controller'],
+          files: 'app.js (triggerGateScan, scanCameraFrameLoop), gate.php',
+          routes: '#kiosk-badge-input → enqueueOfflineScan() OR POST process_gate_scan',
+          tables: 'localStorage["ability_offline_scan_queue_v1"]',
+          rules: [
+            'Blocked while state.terminalScreenLocked === true until Terminal PIN verified.',
+            'Camera loop polls every 250ms (BarcodeDetector / jsQR) with 2.2s code debounce.',
+            'If offline or network fails with TypeError, queues scan locally with offline_scanned_at and syncs on reconnect (72h window).'
+          ]
+        },
+        'scan-eval': {
+          layer: 'Clearance & Scoring',
+          tone: 'var(--chart-2)',
+          title: 'evaluateCheckpointAccess() & executeGateScan()',
+          sub: 'L1–L4 Matrix + 5s Dedup + Punctuality Engine',
+          roles: ['admin', 'stock_manager', 'tech_lead', 'stock_controller'],
+          files: 'api.php',
+          routes: 'assertControllerCheckpointLock() → evaluateCheckpointAccess() → executeGateScan()',
+          tables: 'user_badges, access_clearance_levels, stock_locations, events, attendance_logs',
+          rules: [
+            'Requires badge_status === "active" (blocks suspended, revoked, and disabled_late badges).',
+            'At stock_warehouse: blocks L1 and stock_access_mode="none"; checks allowed_stock_ids for "selected".',
+            '5s anti-double-scan window preserves recent scan (duplicate_prevented); scores < -10m Early, <= +15m On-Time, > +15m Late.'
+          ]
+        },
+        'scan-vchk': {
+          layer: 'Anti-Shadowing QR',
+          tone: 'var(--chart-2)',
+          title: 'Venue Check-In QR + Device Binding + Geofence',
+          sub: 'Blocks Remote Photo-Sharing & Buddy Check-Ins',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'venue-checkin.php, api.php, db.php',
+          routes: 'issue_venue_checkin_qr (45s) → redeem_venue_checkin_qr',
+          tables: 'venue_qr_challenges, qr_scan_nonces, user_trusted_devices, user_totp_secrets',
+          rules: [
+            'Gate kiosk rotates a cryptographic 45s QR token; stale snapshots return HTTP 410.',
+            'Prevents replay via single-use qr_scan_nonces and enforces Haversine geofence per checkin_policy (hybrid / qr_only / gps_only).',
+            'Binds user to device_token; unrecognized devices require TOTP rebind or Admin/Site Manager reset.'
+          ]
+        },
+        'state-machine': {
+          layer: 'Daily State Machine',
+          tone: 'var(--success)',
+          title: 'Paired States: ready → checked_in → checked_out / Transit',
+          sub: '18h Overnight Lookback + Cross-Facility Transfer',
+          roles: ['admin', 'stock_manager', 'tech_lead', 'stock_controller', 'crew'],
+          files: 'api.php (buildFullPayload, executeGateScan, confirm_gate_action)',
+          routes: 'attendance_logs state resolution',
+          tables: 'attendance_logs, user_badges',
+          rules: [
+            'checked_in includes an 18h pre-midnight lookback so night shifts stay active past 00:00 (NIGHT SHIFT ACTIVE).',
+            'Re-scan at SAME checkpoint → check_out; scan at DIFFERENT checkpoint → auto-inserts check_out at old site ("Transit departure") + check_in at new site.',
+            'Manual Decline with "late" sets badge_status="disabled_late"; Supervisor Override checks password/PIN, logs late_override, and reactivates badge.'
+          ]
+        },
+        'roll-call': {
+          layer: 'Random Roll-Call',
+          tone: 'var(--warning)',
+          title: 'Weighted Random Roll-Call & Auto-Checkout',
+          sub: 'In-Venue Presence Reconciliation',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'api.php, app.js',
+          routes: 'start_random_roll_call | respond_roll_call | resolve_roll_call_entry | close_roll_call_session',
+          tables: 'roll_call_sessions, roll_call_entries, attendance_logs',
+          rules: [
+            'Samples checked-in personnel using CSPRNG random_int() weighted by hours since last_presence_verified_at.',
+            'Selected crew verify presence via GPS geofence or live Gate QR before deadline_at.',
+            'Expired unanswered entries trigger auto_checkout_on_miss ("Auto-checked out: missed Random Roll-Call") if enabled.'
+          ]
+        },
+
+        // --- MAP 4: RBAC, LOCKS & RELIEF ---
+        'rbac-matrix': {
+          layer: 'Server RBAC',
+          tone: 'var(--chart-2)',
+          title: '4-Tier Clearance Matrix (L1–L4) & Role Delegation',
+          sub: 'Physical Access vs Digital Admin Authorities',
+          roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'],
+          files: 'api.php (canCallerPerformAction, ensureAbilitySchemaAndSeed)',
+          routes: 'save_user | update_clearance | save_clearance_tier | save_role | manage_navigation',
+          tables: 'users, user_badges, access_clearance_levels, roles, navigation_items',
+          rules: [
+            'Admin / Manager (L4): Full system, tiers, roles, departments, navigation, portal CRUD, switch_user, event delete/re-enable, reset_today_scans.',
+            'PM / Event Coordinator (L4): Scoped event creation/editing/disabling, requirements brief, support requests, L1–L2 crew onboarding.',
+            'Tech Lead (L4): Scoped event creation/editing/disabling, Tech Lead approval gate, crew roster & call times, L1–L2 tech onboarding.',
+            'Site Manager (L4): Warehouses, standalone portals, timeline CRUD, onsite.php config, shift relief approval, L1–L3 onboarding.',
+            'Gate Controller (L3): Strictly locked to assigned checkpoint terminal scanning, roll-call, and submitting relief requests.',
+            'Crew / Technician (L1–L2): Self-badge view, terminals/venue QR check-in, dispatch assignment confirmation, roll-call response.'
+          ]
+        },
+        'lock-layers': {
+          layer: '3-Layer Terminal Lock',
+          tone: 'var(--warning)',
+          title: 'Lock-on-Entry + Browser Station Lock + DB Controller Lock',
+          sub: 'Defense-in-Depth for Gate Workstations',
+          roles: ['admin', 'tech_lead', 'stock_manager', 'stock_controller'],
+          files: 'app.js, api.php',
+          routes: 'verify_terminal_pin | assertControllerCheckpointLock()',
+          tables: 'stock_locations, events, users, security_rate_limits',
+          rules: [
+            'Layer 1 (Lock-on-Entry): Switching to Terminals sets terminalScreenLocked=true until site Terminal PIN verified (5 tries / 10m rate limit).',
+            'Layer 2 (Browser Station Lock): Persists ability_station_locked in localStorage to pin shared gate kiosks to one checkpoint.',
+            'Layer 3 (DB Lock): stock_controller is blocked server-side from accessing any checkpoint other than users.assigned_checkpoint_*.'
+          ]
+        },
+        'relief-flow': {
+          layer: 'Shift Relief & Geo-QR',
+          tone: 'var(--success)',
+          title: 'Shift Relief Queue & Atomic Geo-QR Handover',
+          sub: 'Time-Boxed Temporary Checkpoint Custody',
+          roles: ['admin', 'stock_manager', 'stock_controller', 'tech_lead'],
+          files: 'api.php, relief.php, db.php',
+          routes: 'request_controller_shift | review_controller_shift | generate_relief_qr | redeem_relief_qr',
+          tables: 'controller_shift_requests, relief_qr_tokens, users, stock_locations',
+          rules: [
+            'Standard queue: Controller/Lead submits request_controller_shift; Admin or Site Manager approves via review_controller_shift.',
+            'Geo-QR flow: Supervisor enrolls TOTP (totp_setup), generates single-use relief.php?token=... QR (generate_relief_qr).',
+            'Redemption checks GPS geofence (or Terminal Override PIN) + TOTP, atomically assigns checkpoint until assignment_expires_at.'
+          ]
+        }
+      };
+
+      const SCREENS_DATA = [
+        { id: 'screen-overview', name: 'Gate Dashboard (Overview)', roles: ['admin', 'command', 'tech_lead', 'stock_manager'], desc: 'Live KPIs, Activity Timeline, Attendance Report export, and Admin-configurable Overview Widgets.' },
+        { id: 'screen-events', name: 'Checkpoints & Venues Hub', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller'], desc: 'Directory of Stock Warehouses and Event Venues with status badges, Disabled banners, and Gate Terminal activation.' },
+        { id: 'screen-create-event', name: 'Create an Event Workspace', roles: ['admin', 'command', 'tech_lead'], desc: 'Full-page event creator/editor with auto-duration, exclusive PM/Coordinator picker, dynamic reassignment, and Disable/Re-enable controls.' },
+        { id: 'screen-dispatch-flow', name: 'Dispatch Flow Explorer', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'], desc: '5-Tier Command → Tech Lead Approval → 6 Tech Depts → Support Staff pipeline, Role Flow drawer, and live leadership reassignment.' },
+        { id: 'screen-attendees', name: 'Staff ID Badges', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'], desc: 'Digital ID cards with RFID UID, clearance pill, AbilityQRCode, and quick check-in status.' },
+        { id: 'screen-terminals', name: 'Terminals (#pane-kiosk)', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'], desc: 'PIN-locked live scanner desk (USB + camera QR), Venue Check-In 45s QR issuer, and offline queue sync.' },
+        { id: 'screen-users', name: 'Personnel, Roles & Nav CRUD', roles: ['admin', 'command', 'tech_lead', 'stock_manager'], desc: 'Staff onboarding (role-scoped tiers), Clearance Matrix (L1–L4), Roles CRUD, Departments CRUD, and Dynamic Navigation manager.' },
+        { id: 'screen-shift-relief', name: 'Shift Relief & Swaps', roles: ['admin', 'stock_manager', 'stock_controller'], desc: 'Controller handover request queue, approval actions, and temporary assignment expiry tracking.' },
+        { id: 'screen-calltime', name: 'Set Call Time', roles: ['admin', 'command', 'tech_lead', 'stock_manager'], desc: 'Quick checkpoint call-time scheduler affecting Early / On-Time / Late scoring.' },
+        { id: 'screen-rollcall', name: 'On-Site Roll-Call & Muster', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'], desc: 'Live checked-in headcount (with 18h night-shift support), emergency contacts, and Random Roll-Call triggers/responses.' },
+        { id: 'screen-station-lock', name: 'Station Lock (PIN)', roles: ['admin', 'stock_manager', 'tech_lead'], desc: 'Browser-level PIN station pinning for shared gate kiosks.' },
+        { id: 'screen-reset-scans', name: 'Reset Today Scans', roles: ['admin'], desc: 'Administrator password-confirmed reset of current-day scan logs.' },
+        { id: 'screen-standalone-portals', name: 'Gates & On-Site Portals', roles: ['admin', 'stock_manager', 'stock_controller'], desc: 'Manage standalone gate URLs (ndera-gate.php, bk-arena-gate.php, kcc-gate.php), onsite.php passcode, and custom backgrounds.' },
+        { id: 'screen-settings', name: 'Settings Studio (7 Sub-Tabs)', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller'], desc: 'Flow Cartography, Geo-QR/TOTP Relief, Dispatch Hierarchy, Shared Link Policies, Branding Studio, Accounts/Offline Cache, PWA Install.' },
+        { id: 'screen-custom-nav-page', name: 'Custom Navigation Page', roles: ['admin', 'command', 'tech_lead', 'stock_manager', 'stock_controller', 'crew'], desc: 'Dynamic page host for Admin-created items in navigation_items.' }
+      ];
+
+      const TABLES_DATA = [
+        { group: 'Identity, Auth & RBAC', color: 'var(--chart-1)', tables: [
+          { name: 'users', desc: 'Accounts, bcrypt password_hash, role, department, assigned_checkpoint_type/id, assignment_expires_at' },
+          { name: 'user_badges', desc: 'badge_code (REW-BADGE-*), rfid_uid, clearance_level (L1–L4), badge_status (active / disabled_late / suspended), stock/venue access modes' },
+          { name: 'access_clearance_levels', desc: 'Configurable L1–L4 tier rules, colors, stock_rule, venue_rule' },
+          { name: 'roles', desc: 'System & custom roles with clearance mappings and descriptions' },
+          { name: 'departments', desc: '6 technical branches (Video, Sound, Lighting, Electrical, Rigging, Interpretation) + custom' },
+          { name: 'user_totp_secrets', desc: 'Base32 RFC 6238 authenticator secrets & enrollment timestamps' },
+          { name: 'user_trusted_devices', desc: 'Hashed device_token_hash locks per user to block remote check-in sharing' }
+        ]},
+        { group: 'Checkpoints, Events & Portals', color: 'var(--chart-2)', tables: [
+          { name: 'events', desc: 'Event venues, start/end dates, duration, tech_lead, project_manager, event_coordinator, requirements_json, tech_lead_approved*, is_active, disabled_reason/by*/at' },
+          { name: 'stock_locations', desc: 'Warehouses (Ndera, KCC Stock, BK Arena Stock, Remera Hub), terminal_pin, open/close times, geofence_radius_m, lat/lng' },
+          { name: 'standalone_portals', desc: 'External portal definitions, entry_url, best_for, permissions_summary, mask_phones, expires_at, background_image' }
+        ]},
+        { group: '5-Tier Dispatch & Staffing', color: 'var(--success)', tables: [
+          { name: 'event_crew_assignments', desc: 'Per-crew event assignment, branch_dept, confirmation_status (pending / confirmed / declined), decline_reason' },
+          { name: 'event_support_requests', desc: 'Requests from Command/Tech Lead for Tier 4 Support Staff fulfilled by Site Manager/Admin' },
+          { name: 'event_dispatch_logs', desc: 'Immutable audit stream (event_created, leadership_reassigned, tech_lead_approved, event_disabled, event_enabled, crew_confirmed)' },
+          { name: 'event_dept_confirmations', desc: 'Branch readiness statuses & supervisor comments per event' }
+        ]},
+        { group: 'Gate Scans, Anti-Shadowing & Roll-Call', color: 'var(--warning)', tables: [
+          { name: 'attendance_logs', desc: 'All check_in, check_out, and access_verify rows with punctuality status, offline_scanned_at, scanned_by, denial_reason' },
+          { name: 'venue_qr_challenges', desc: '45-second rotating SHA-256 Venue Check-In QR hashes' },
+          { name: 'qr_scan_nonces', desc: 'Single-use cryptographic nonces preventing QR replay attacks' },
+          { name: 'roll_call_sessions', desc: 'Random Roll-Call campaigns, sample_value, deadline_at, auto_checkout_on_miss' },
+          { name: 'roll_call_entries', desc: 'Targeted checked-in staff entries (pending / verified / missed)' }
+        ]},
+        { group: 'Relief, Config, Branding & Security', color: 'var(--chart-4)', tables: [
+          { name: 'controller_shift_requests', desc: 'Gate Controller shift relief / swap queue & review status' },
+          { name: 'relief_qr_tokens', desc: 'Single-use Geo-Fenced Relief QR hashes with expiry & redemption metadata' },
+          { name: 'navigation_items', desc: 'DB-driven Main Nav & Checkpoint Controls with role visibility & order' },
+          { name: 'overview_widget_controls', desc: 'Per-widget visibility & role scoping on Overview screen' },
+          { name: 'app_settings', desc: 'Global key/value settings (branding JSON, onsite passcode hash, events_seeded_v1, master nav toggle)' },
+          { name: 'branding_fonts', desc: 'Uploaded or HTTPS custom typography configurations' },
+          { name: 'user_notification_reads', desc: 'Persisted read-state per user for topbar alerts' },
+          { name: 'security_rate_limits', desc: 'Brute-force rate limiting buckets for login, PINs, and QR redemptions' }
+        ]}
+      ];
+
+      let activeTab = 'topology';
+      let activeRole = 'all';
+      let selectedNodeId = 'portal-spa';
+      let atlasSearch = '';
+
+      function isRoleMatch(nodeRoles) {
+        if (activeRole === 'all') return true;
+        return Array.isArray(nodeRoles) && nodeRoles.includes(activeRole);
+      }
+
+      function renderNodeCard(id, extraBadge = '') {
+        const n = NODES[id];
+        if (!n) return '';
+        const dim = !isRoleMatch(n.roles);
+        const sel = selectedNodeId === id;
+        return `
+          <button type="button"
+            class="flow-node text-left w-full bg-[var(--content)] hover:bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 cursor-pointer ${sel ? 'is-selected' : ''} ${dim ? 'is-dimmed' : ''}"
+            data-node-id="${id}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: ${n.tone};"></span>
+                <span class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)] truncate">${n.layer}</span>
+              </div>
+              ${extraBadge ? `<span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] shrink-0">${extraBadge}</span>` : ''}
+            </div>
+            <div class="text-sm font-bold mt-1 leading-snug">${n.title}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${n.sub}</div>
+          </button>
+        `;
+      }
+
+      function renderTopologyMap() {
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-bold">Macro System Topology</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">All 11 PHP entrypoints and offline PWA layer converging through <span class="mono-code">api.php</span> guards into <span class="mono-code">db.php</span> / MySQL.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--content)] border border-[var(--border)]">3 Architectural Tiers</span>
+            </div>
+
+            <!-- Layer 1: Portals & Clients -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Layer 1 · Entry Portals &amp; Offline PWA Clients</div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                ${renderNodeCard('portal-login', 'Auth')}
+                ${renderNodeCard('portal-spa', '15 Screens')}
+                ${renderNodeCard('portal-gates', '3 Gate URLs')}
+                ${renderNodeCard('portal-vchk', '45s QR')}
+                ${renderNodeCard('portal-relief', 'Geo-QR')}
+                ${renderNodeCard('portal-onsite', 'Read-Only')}
+              </div>
+              <div>
+                ${renderNodeCard('portal-pwa', 'Offline Cache + Queue')}
+              </div>
+            </div>
+
+            <div class="flow-connector-v"></div>
+
+            <!-- Layer 2: API Engine -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Layer 2 · API Router, Guards &amp; Scoped Snapshot (<span class="mono-code">api.php</span>)</div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                ${renderNodeCard('engine-auth', 'CSRF + RBAC')}
+                ${renderNodeCard('engine-payload', '6s Sync')}
+              </div>
+            </div>
+
+            <div class="flow-connector-v"></div>
+
+            <!-- Layer 3: Database -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Layer 3 · Dual-DB Bridge &amp; Persistence (<span class="mono-code">db.php</span>)</div>
+              ${renderNodeCard('db-bridge', '27 Tables')}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderEventsMap() {
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-bold">Event Lifecycle, Leadership Exclusivity &amp; 5-Tier Dispatch</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">Includes role-scoped visibility, PM/Coordinator mutual exclusivity, dynamic handoff, and Disable-with-Reason.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--content)] border border-[var(--border)]">Latest Rules (854a46f)</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderNodeCard('ev-create', 'Exclusive PM | Coord')}
+              ${renderNodeCard('ev-scope', 'Dynamic Handoff')}
+            </div>
+
+            <div class="flow-connector-v"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderNodeCard('ev-tier1', 'Brief & Targets')}
+              ${renderNodeCard('ev-approve', 'Unlocks Tiers 2–5')}
+            </div>
+
+            <div class="flow-connector-v"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderNodeCard('ev-tier2', 'Roster & Call Time')}
+              ${renderNodeCard('ev-tier3', '6 Depts + Support')}
+            </div>
+
+            <div class="pt-2 border-t border-[var(--border)] space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Deactivation &amp; Audit Branch</div>
+              ${renderNodeCard('ev-disable', 'Non-Admin Disable ↔ Admin Re-enable / Delete')}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderScansMap() {
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-bold">Gate Scan, Anti-Shadowing QR &amp; Attendance State Machine</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">How kiosk scans, mobile QR check-ins, auto-transit transfers, and random roll-calls converge on <span class="mono-code">attendance_logs</span>.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--content)] border border-[var(--border)]">24/7 Paired States</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderNodeCard('scan-capture', 'Terminal / Offline')}
+              ${renderNodeCard('scan-vchk', 'Self-Scan QR')}
+            </div>
+
+            <div class="flow-connector-v"></div>
+
+            ${renderNodeCard('scan-eval', 'Clearance · 5s Dedup · Call Time')}
+
+            <div class="flow-connector-v"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderNodeCard('state-machine', 'Check-In / Out / Transit')}
+              ${renderNodeCard('roll-call', 'CSPRNG Roll-Call')}
+            </div>
+
+            <!-- Inline State Matrix Strip -->
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3">
+              <div class="text-xs font-bold text-[var(--muted-foreground)] uppercase tracking-wide mb-2">Daily State Transition Summary</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
+                  <div class="font-bold">1. ready → checked_in</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">First permitted scan today stamps <span class="mono-code">check_in</span> and scores Early / On-Time / Late vs checkpoint call time.</div>
+                </div>
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
+                  <div class="font-bold">2. Same Gate → checked_out</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Includes unclosed <span class="mono-code">check_in</span> up to 18h prior (<span class="mono-code">NIGHT SHIFT ACTIVE</span>) before pairing <span class="mono-code">check_out</span>.</div>
+                </div>
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
+                  <div class="font-bold">3. Other Gate → Auto-Transit</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Scanning at Gate B while checked in at Gate A writes <span class="mono-code">check_out</span> (A) + <span class="mono-code">check_in</span> (B) atomically.</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderRbacMap() {
+        const matrixRows = [
+          { cap: 'Create / Edit / Reassign Events', admin: 'All Events', cmd: 'Assigned / Own', tl: 'Assigned / Own', sm: '—', ctrl: '—', crew: '—' },
+          { cap: 'Disable Event (with Reason)', admin: 'Yes', cmd: 'Assigned', tl: 'Assigned', sm: '—', ctrl: '—', crew: '—' },
+          { cap: 'Re-enable / Permanently Delete Event', admin: 'Yes (Only Admin)', cmd: 'No', tl: 'No', sm: 'No', ctrl: 'No', crew: 'No' },
+          { cap: 'Approve Tier 1 Dispatch Gate', admin: 'Yes', cmd: 'No', tl: 'Assigned TL', sm: 'No', ctrl: 'No', crew: 'No' },
+          { cap: 'Onboard Users (Max Clearance)', admin: 'Full (L1–L4)', cmd: 'Crew (L1–L2)', tl: 'Crew (L1–L2)', sm: 'Whse/Ctrl (L1–L3)', ctrl: 'No', crew: 'Self Profile' },
+          { cap: 'Manage Warehouses, Portals & Relief', admin: 'Full', cmd: 'View', tl: 'Submit Relief', sm: 'Full + Approve', ctrl: 'Submit Relief', crew: '—' },
+          { cap: 'Operate Gate Scanner (#pane-kiosk)', admin: 'All Sites', cmd: 'All Sites', tl: 'Assigned Sites', sm: 'All Sites', ctrl: 'Locked to 1 Site', crew: 'Self Venue QR' }
+        ];
+
+        const colHighlight = (key) => activeRole === key ? 'bg-[var(--secondary)] font-bold' : '';
+
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-bold">RBAC Matrix, 3 Lock Layers &amp; Geo-QR Shift Relief</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">Physical clearance levels (L1–L4) paired with server-enforced action permissions and checkpoint locks.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--content)] border border-[var(--border)]">Zero-Trust API</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${renderNodeCard('rbac-matrix', 'L1–L4')}
+              ${renderNodeCard('lock-layers', '3 Locks')}
+              ${renderNodeCard('relief-flow', 'TOTP + GPS')}
+            </div>
+
+            <!-- Role Capability Table -->
+            <div class="overflow-x-auto border border-[var(--border)] rounded-xl">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-[var(--content)] border-b border-[var(--border)]">
+                  <tr>
+                    <th class="p-2.5 font-bold">Capability / Action</th>
+                    <th class="p-2.5 font-bold ${colHighlight('admin')}">Admin</th>
+                    <th class="p-2.5 font-bold ${colHighlight('command')}">PM / Coord</th>
+                    <th class="p-2.5 font-bold ${colHighlight('tech_lead')}">Tech Lead</th>
+                    <th class="p-2.5 font-bold ${colHighlight('stock_manager')}">Site Mgr</th>
+                    <th class="p-2.5 font-bold ${colHighlight('stock_controller')}">Gate Ctrl</th>
+                    <th class="p-2.5 font-bold ${colHighlight('crew')}">Crew</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border)]">
+                  ${matrixRows.map((r) => `
+                    <tr class="hover:bg-[var(--content)]">
+                      <td class="p-2.5 font-semibold">${r.cap}</td>
+                      <td class="p-2.5 ${colHighlight('admin')}">${r.admin}</td>
+                      <td class="p-2.5 ${colHighlight('command')}">${r.cmd}</td>
+                      <td class="p-2.5 ${colHighlight('tech_lead')}">${r.tl}</td>
+                      <td class="p-2.5 ${colHighlight('stock_manager')}">${r.sm}</td>
+                      <td class="p-2.5 ${colHighlight('stock_controller')}">${r.ctrl}</td>
+                      <td class="p-2.5 ${colHighlight('crew')}">${r.crew}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderAtlasMap() {
+        const q = atlasSearch.trim().toLowerCase();
+        const filteredScreens = SCREENS_DATA.filter((s) => {
+          const roleOk = activeRole === 'all' || s.roles.includes(activeRole);
+          const textOk = !q || `${s.id} ${s.name} ${s.desc}`.toLowerCase().includes(q);
+          return roleOk && textOk;
+        });
+
+        return `
+          <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 md:p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-bold">Screens &amp; MySQL Schema Directory</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">Complete index of all 15 SPA views and 27 auto-migrated MySQL tables.</p>
+              </div>
+              <input id="atlas-search-input" type="search" value="${atlasSearch.replace(/"/g, '&quot;')}"
+                placeholder="Filter screens or tables..."
+                class="px-3 py-1.5 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] w-full sm:w-64" />
+            </div>
+
+            <!-- Screens Grid -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                SPA Screens (${filteredScreens.length} of ${SCREENS_DATA.length})
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                ${filteredScreens.map((s) => `
+                  <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-xs">${s.name}</span>
+                      <span class="mono-code text-xs px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">#${s.id}</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${s.desc}</p>
+                  </div>
+                `).join('') || '<div class="text-xs text-[var(--muted-foreground)] p-3">No screens match this filter.</div>'}
+              </div>
+            </div>
+
+            <!-- Tables by Domain -->
+            <div class="space-y-3 pt-2 border-t border-[var(--border)]">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">MySQL Tables by Domain (27 Tables)</div>
+              ${TABLES_DATA.map((grp) => {
+                const tbls = grp.tables.filter((t) => !q || `${t.name} ${t.desc} ${grp.group}`.toLowerCase().includes(q));
+                if (!tbls.length) return '';
+                return `
+                  <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: ${grp.color};"></span>
+                      <span class="text-xs font-bold">${grp.group} (${tbls.length})</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      ${tbls.map((t) => `
+                        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
+                          <div class="mono-code text-xs font-bold">${t.name}</div>
+                          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">${t.desc}</div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }
+
+      function updateInspector(nodeId) {
+        const n = NODES[nodeId];
+        if (!n) return;
+        selectedNodeId = nodeId;
+        document.getElementById('insp-title').textContent = n.title;
+        document.getElementById('insp-layer-badge').textContent = n.layer;
+        document.getElementById('insp-desc').textContent = n.sub;
+        document.getElementById('insp-meta-grid').classList.remove('hidden');
+        document.getElementById('insp-files').textContent = n.files;
+        document.getElementById('insp-routes').textContent = n.routes;
+        document.getElementById('insp-tables').textContent = n.tables;
+        document.getElementById('insp-rules').innerHTML = n.rules.map((r) => `<li>${r}</li>`).join('');
+        const roleLabels = {
+          admin: 'Admin',
+          command: 'PM / Coord',
+          tech_lead: 'Tech Lead',
+          stock_manager: 'Site Mgr',
+          stock_controller: 'Gate Ctrl',
+          crew: 'Crew / Tech'
+        };
+        document.getElementById('insp-roles').innerHTML = n.roles.map((r) => `
+          <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">
+            ${roleLabels[r] || r}
+          </span>
+        `).join('');
+      }
+
+      function renderStage() {
+        const stage = document.getElementById('map-stage');
+        if (activeTab === 'topology') stage.innerHTML = renderTopologyMap();
+        else if (activeTab === 'events') stage.innerHTML = renderEventsMap();
+        else if (activeTab === 'scans') stage.innerHTML = renderScansMap();
+        else if (activeTab === 'rbac') stage.innerHTML = renderRbacMap();
+        else stage.innerHTML = renderAtlasMap();
+
+        stage.querySelectorAll('[data-node-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            updateInspector(btn.getAttribute('data-node-id'));
+            stage.querySelectorAll('[data-node-id]').forEach((el) => {
+              el.classList.toggle('is-selected', el.getAttribute('data-node-id') === selectedNodeId);
+            });
+          });
+        });
+
+        const searchEl = document.getElementById('atlas-search-input');
+        if (searchEl) {
+          searchEl.addEventListener('input', (e) => {
+            atlasSearch = e.target.value;
+            const pos = e.target.selectionStart || atlasSearch.length;
+            renderStage();
+            const nextInput = document.getElementById('atlas-search-input');
+            if (nextInput) {
+              nextInput.focus();
+              nextInput.setSelectionRange(pos, pos);
+            }
+          });
+        }
+      }
+
+      document.querySelectorAll('#map-tabs .tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.getAttribute('data-tab');
+          document.querySelectorAll('#map-tabs .tab-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+          const defaultNodes = {
+            topology: 'portal-spa',
+            events: 'ev-create',
+            scans: 'scan-capture',
+            rbac: 'rbac-matrix'
+          };
+          if (defaultNodes[activeTab]) updateInspector(defaultNodes[activeTab]);
+          renderStage();
+        });
+      });
+
+      document.querySelectorAll('#role-filters .role-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeRole = btn.getAttribute('data-role');
+          document.querySelectorAll('#role-filters .role-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderStage();
+        });
+      });
+
+      updateInspector(selectedNodeId);
+      renderStage();
+    })();
+  </script>
+</body>
+</html>
