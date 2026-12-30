@@ -6459,49 +6459,36 @@
       });
     }
 
-    // 6. Latest Staff Onboarded
+    // 6. Latest Staff Onboarded (only alert if added within the last 24 hours)
     if (canSeeUsersAlerts && crewList.length > 0) {
-      const sortedUsers = [...crewList].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      const latestUser = sortedUsers[0];
-      const userIdKey = `user-added-${latestUser.id || latestUser.full_name || '0'}`;
-      rawItems.push({
-        id: userIdKey,
-        type: 'users',
-        iconSvg: 'assets/metric-users.svg',
-        title: `User Added: ${latestUser.full_name || 'Staff Member'}`,
-        desc: `${latestUser.role_display || latestUser.role || 'Crew'} · ${latestUser.clearance_code || 'L1'} (${crewList.length} total staff in directory)`,
-        time: latestUser.created_at ? String(latestUser.created_at).slice(0, 16) : 'Directory synced',
-        targetScreen: 'profile',
-        targetUserId: Number(latestUser.id || 0),
-        targetBadgeCode: String(latestUser.badge_code || ''),
-        targetSearch: String(latestUser.full_name || latestUser.username || ''),
-        actionHint: 'View Staff Profile →',
-      });
+      const recentCutoffMs = Date.now() - (24 * 60 * 60 * 1000);
+      const recentUsers = crewList
+        .filter((u) => {
+          if (!u || !u.created_at) return false;
+          const ts = new Date(String(u.created_at).replace(' ', 'T')).getTime();
+          return Number.isFinite(ts) && ts >= recentCutoffMs;
+        })
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+      const latestUser = recentUsers[0];
+      if (latestUser) {
+        const userIdKey = `user-added-${latestUser.id || latestUser.full_name || '0'}`;
+        rawItems.push({
+          id: userIdKey,
+          type: 'users',
+          iconSvg: 'assets/metric-users.svg',
+          title: `User Added: ${latestUser.full_name || 'Staff Member'}`,
+          desc: `${latestUser.role_display || latestUser.role || 'Crew'} · ${latestUser.clearance_code || 'L1'} (${crewList.length} total staff in directory)`,
+          time: String(latestUser.created_at).slice(0, 16),
+          targetScreen: 'profile',
+          targetUserId: Number(latestUser.id || 0),
+          targetBadgeCode: String(latestUser.badge_code || ''),
+          targetSearch: String(latestUser.full_name || latestUser.username || ''),
+          actionHint: 'View Staff Profile →',
+        });
+      }
     }
 
-    // 7. Active Stocks / Warehouses
-    const activeWhs = warehouses.filter((w) => w && w.is_active !== 0);
-    if (canSeeOverviewAlerts && activeWhs.length > 0) {
-      const summaryParts = activeWhs.map((w) => {
-        const wCrew = getFacilityCrewMembers(w, crewList);
-        return `${w.name || 'Warehouse'} (${wCrew.length})`;
-      });
-      const stockKey = `active-stocks-${activeWhs.length}-${summaryParts.join('|')}`;
-      const canOpenEvents = isScreenPermittedForCurrentUser('events');
-      const canOpenPortals = isScreenPermittedForCurrentUser('standalone-portals');
-      rawItems.push({
-        id: stockKey,
-        type: 'stock',
-        iconSvg: 'assets/warehouse-13.svg',
-        title: `Active Stocks & Warehouses (${activeWhs.length})`,
-        desc: summaryParts.join(' · '),
-        time: 'Active hubs',
-        targetScreen: canOpenEvents ? 'events' : (canOpenPortals ? 'standalone-portals' : 'overview'),
-        targetEventsHubTab: canOpenEvents ? 'warehouses' : '',
-        targetScrollId: '',
-        actionHint: canOpenEvents ? 'Facility Gates →' : (canOpenPortals ? 'Gate Portals →' : 'Dashboard →'),
-      });
-    }
+    // (Static warehouse headcount summaries are shown on Dashboard & Facility Gates, not as repeating bell alerts.)
 
     // 8. Random Roll-Call Alert for current logged-in user
     if (state.myPendingRollCall) {
@@ -38757,19 +38744,36 @@
     const sixYm = `${sixAgo.getFullYear()}-${String(sixAgo.getMonth() + 1).padStart(2, '0')}`;
 
     if (period === 'month') {
-      return all.filter((r) => String(r.start_date || '').slice(0, 7) === curYm || String(r.end_date || '').slice(0, 7) === curYm);
+      return all.filter((r) => {
+        const sYm = String(r.start_date || '').slice(0, 7);
+        const eYm = String(r.end_date || '').slice(0, 7);
+        const cYm = String(r.created_at || '').slice(0, 7);
+        return sYm === curYm || eYm === curYm || cYm === curYm;
+      });
     }
     if (period === '6m') {
-      return all.filter((r) => String(r.start_date || '').slice(0, 7) >= sixYm);
+      return all.filter((r) => {
+        const sYm = String(r.start_date || '').slice(0, 7);
+        const eYm = String(r.end_date || '').slice(0, 7);
+        const cYm = String(r.created_at || '').slice(0, 7);
+        return sYm >= sixYm || eYm >= sixYm || cYm >= sixYm;
+      });
     }
-    if (period === 'year') {
-      return all.filter((r) => String(r.start_date || '').startsWith(String(curYr)));
+    if (period === 'rolling365' || period === 'year') {
+      const minD = new Date(now.getTime() - 365 * 86400000).toISOString().slice(0, 10);
+      const maxD = new Date(now.getTime() + 365 * 86400000).toISOString().slice(0, 10);
+      return all.filter((r) => {
+        const s = String(r.start_date || '').slice(0, 10);
+        const e = String(r.end_date || s).slice(0, 10);
+        const c = String(r.created_at || '').slice(0, 10);
+        return (s >= minD && s <= maxD) || (e >= minD && e <= maxD) || (c >= minD && c <= maxD);
+      });
     }
     return all;
   }
 
   function renderLeaveReportDashboard() {
-    const period = state.leaveReportPeriod || 'year';
+    const period = state.leaveReportPeriod || 'all';
     const selEl = document.getElementById('lr-report-period-select');
     if (selEl && selEl.value !== period) selEl.value = period;
 
@@ -38778,48 +38782,61 @@
     const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const periodLabel = period === 'month'
       ? `${monthNamesFull[now.getMonth()]} ${now.getFullYear()}`
-      : (period === '6m' ? 'Last 6 Months' : (period === 'year' ? `Year ${now.getFullYear()} (365-Day)` : 'All Time'));
+      : (period === '6m' ? 'Last 6 Months + Upcoming' : ((period === 'rolling365' || period === 'year') ? 'Rolling 365-Day Window' : 'All Leave Flow'));
 
     const subEl = document.getElementById('lr-report-period-sub');
-    if (subEl) subEl.textContent = `Leave requests by type · ${periodLabel}`;
+    if (subEl) subEl.textContent = `Live leave flow metrics · ${periodLabel}`;
     const deptMetaEl = document.getElementById('lr-rep-dept-meta');
     if (deptMetaEl) deptMetaEl.textContent = `Share of total requests · ${periodLabel}`;
 
     const rows = getLeaveReportFilteredRows(period);
     const total = rows.length;
-    const approved = rows.filter((r) => r.status === 'approved').length;
-    const pending = rows.filter((r) => r.is_pending).length;
-    const rejected = rows.filter((r) => r.status === 'rejected').length;
+    const approvedRows = rows.filter((r) => r.status === 'approved');
+    const pendingRows = rows.filter((r) => r.is_pending);
+    const rejectedRows = rows.filter((r) => r.status === 'rejected');
+    const approved = approvedRows.length;
+    const pending = pendingRows.length;
+    const rejected = rejectedRows.length;
+    const pendingTl = pendingRows.filter((r) => r.status === 'pending_tech_lead').length;
+    const pendingCto = pendingRows.filter((r) => r.status === 'pending_cto').length;
+    const pendingHr = pendingRows.filter((r) => r.status === 'pending_hr').length;
+    const pendingStageSub = [
+      pendingTl ? `${pendingTl} TL` : '',
+      pendingCto ? `${pendingCto} CTO` : '',
+      pendingHr ? `${pendingHr} HR` : '',
+    ].filter(Boolean).join(' · ');
+
     const approvalRate = total > 0 ? ((approved / total) * 100).toFixed(1) : '0.0';
     const totalDays = rows.reduce((acc, r) => acc + Number(r.days_count || 0), 0);
+    const approvedDays = approvedRows.reduce((acc, r) => acc + Number(r.days_count || 0), 0);
     const avgDuration = total > 0 ? (totalDays / total).toFixed(1) : '0.0';
 
-    // 1. 6-Card Executive KPI Strip (Image 1 Top Row)
+    // 1. 6-Card Executive KPI Strip (Image 1 Top Row — clickable to jump to Requests tab)
     const kpiBox = document.getElementById('lr-rep-kpi-6');
     if (kpiBox) {
       kpiBox.innerHTML = `
-        <div class="lr-rep-kpi">
+        <div class="lr-rep-kpi is-clickable js-lr-report-status-jump" data-lr-tab="all" style="cursor:pointer;" title="View all leave requests">
           <span class="lr-rep-kpi-ico tone-teal">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           </span>
           <div class="lr-rep-kpi-val">${total}</div>
           <div class="lr-rep-kpi-lbl">Total Requests</div>
         </div>
-        <div class="lr-rep-kpi">
+        <div class="lr-rep-kpi is-clickable js-lr-report-status-jump" data-lr-tab="approved" style="cursor:pointer;" title="View approved leave requests">
           <span class="lr-rep-kpi-ico tone-green">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
           </span>
           <div class="lr-rep-kpi-val">${approved}</div>
-          <div class="lr-rep-kpi-lbl">Approved</div>
+          <div class="lr-rep-kpi-lbl">Approved ${approvedDays > 0 ? `<span class="lr-rep-kpi-delta">${escapeHtml(formatLeaveDays(approvedDays))}d</span>` : ''}</div>
         </div>
-        <div class="lr-rep-kpi">
+        <div class="lr-rep-kpi is-clickable js-lr-report-status-jump" data-lr-tab="pending" style="cursor:pointer;" title="View pending leave requests">
           <span class="lr-rep-kpi-ico tone-amber">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
           </span>
           <div class="lr-rep-kpi-val">${pending}</div>
-          <div class="lr-rep-kpi-lbl">Pending</div>
+          <div class="lr-rep-kpi-lbl">Pending${pendingStageSub ? ` · ${escapeHtml(pendingStageSub)}` : ''}</div>
         </div>
-        <div class="lr-rep-kpi">
+        <div class="lr-rep-kpi is-clickable js-lr-report-status-jump" data-lr-tab="rejected" style="cursor:pointer;" title="View rejected leave requests">
           <span class="lr-rep-kpi-ico tone-red">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
           </span>
@@ -38894,17 +38911,31 @@
       }
     }
 
-    // 3. Leave Requests by Month Bar Chart (Image 1 Middle Right)
+    // 3. Leave Requests by Month Bar Chart (Image 1 Middle Right — auto-includes upcoming leave months!)
     const barsBox = document.getElementById('lr-rep-month-bars');
     if (barsBox) {
+      let anchorYr = now.getFullYear();
+      let anchorMo = now.getMonth();
+      rows.forEach((r) => {
+        const s = String(r.start_date || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(s)) {
+          const [ry, rm] = s.split('-').map(Number);
+          if (ry > anchorYr || (ry === anchorYr && (rm - 1) > anchorMo)) {
+            anchorYr = ry;
+            anchorMo = rm - 1;
+          }
+        }
+      });
+
       const monthsList = [];
+      const spansYears = new Date(anchorYr, anchorMo - 5, 1).getFullYear() !== anchorYr;
       for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const d = new Date(anchorYr, anchorMo - i, 1);
         const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        monthsList.push({ ym, label: monthNamesShort[d.getMonth()], count: 0, days: 0 });
+        const yrTag = (spansYears && d.getMonth() === 0) ? ` '${String(d.getFullYear()).slice(-2)}` : '';
+        monthsList.push({ ym, label: monthNamesShort[d.getMonth()] + yrTag, count: 0, days: 0 });
       }
-      const allReqs = Array.isArray(state.leaveRequests) ? state.leaveRequests : [];
-      allReqs.forEach((r) => {
+      rows.forEach((r) => {
         const ym = String(r.start_date || '').slice(0, 7);
         const bucket = monthsList.find((m) => m.ym === ym);
         if (bucket) {
@@ -40734,6 +40765,13 @@
         state.leaveTypeFilter = (state.leaveTypeFilter === nextType && nextType !== 'all') ? 'all' : nextType;
         const filtSel = document.getElementById('lr-type-filter');
         if (filtSel) filtSel.value = state.leaveTypeFilter;
+        renderLeaveRequestsScreen();
+        return;
+      }
+      const repStatusJump = e.target.closest('.js-lr-report-status-jump[data-lr-tab]');
+      if (repStatusJump) {
+        state.leaveWorkspaceTab = 'requests';
+        state.leaveStatusTab = repStatusJump.getAttribute('data-lr-tab') || 'all';
         renderLeaveRequestsScreen();
         return;
       }
