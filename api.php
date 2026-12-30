@@ -7208,7 +7208,11 @@ try {
 
         if (!$userRow) {
             recordFailedRateLimit($pdo, $loginRateKey, 5, 600, 60);
-            echo json_encode(['ok' => false, 'error' => "No account found matching '{$username}'."]);
+            echo json_encode([
+                'ok' => false,
+                'not_registered' => true,
+                'error' => "Account '{$username}' is not yet added to the system. Please ask your Administrator or Site Manager to register your account before signing in or scanning.",
+            ]);
             exit;
         }
 
@@ -15094,10 +15098,20 @@ function resolveCheckpointByName(PDO $pdo, string $rawName): ?array
             $uSt = $pdo->prepare("SELECT * FROM `users` WHERE (LOWER(`username`) = LOWER(?) OR LOWER(`email`) = LOWER(?)) AND `is_active` = 1 LIMIT 1");
             $uSt->execute([$loginUsername, $loginUsername]);
             $cand = $uSt->fetch(PDO::FETCH_ASSOC);
-            if (!$cand || !verifyUserPasswordRow($cand, $loginPassword)) {
+            if (!$cand) {
+                recordFailedRateLimit($pdo, $rateKey, 12, 600, 60);
+                http_response_code(404);
+                echo json_encode([
+                    'ok' => false,
+                    'not_registered' => true,
+                    'error' => "Account '{$loginUsername}' is not yet added to the system. Ask your Administrator or Site Manager to register your account before checking in.",
+                ]);
+                exit;
+            }
+            if (!verifyUserPasswordRow($cand, $loginPassword)) {
                 recordFailedRateLimit($pdo, $rateKey, 12, 600, 60);
                 http_response_code(401);
-                echo json_encode(['ok' => false, 'error' => 'Incorrect username or password.']);
+                echo json_encode(['ok' => false, 'error' => 'Incorrect password for this account.']);
                 exit;
             }
             $targetUser = $cand;

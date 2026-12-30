@@ -914,6 +914,75 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
       background: var(--login-primary-hover);
     }
 
+    /* Pre-registration notice & Gate Scanner shortcut */
+    .prereg-notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--login-input-bg);
+      border: 1px solid var(--login-card-border);
+      font-size: 12px;
+      color: var(--login-text-sub);
+      line-height: 1.45;
+      margin-bottom: 16px;
+    }
+    .prereg-notice svg { flex-shrink: 0; margin-top: 1px; color: var(--login-primary); }
+    .prereg-notice strong { color: var(--login-text-main); }
+
+    .unregistered-alert {
+      display: none;
+      padding: 12px 13px;
+      border-radius: 9px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--login-text-main);
+      font-size: 12.5px;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+    .unregistered-alert.show { display: block; }
+    .unregistered-alert-title {
+      font-weight: 700;
+      color: #d97706;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    [data-theme="dark"] .unregistered-alert-title { color: #fbbf24; }
+    .unregistered-alert-action {
+      display: inline-block;
+      margin-top: 6px;
+      font-weight: 700;
+      color: var(--login-primary);
+      text-decoration: none;
+    }
+    .unregistered-alert-action:hover { text-decoration: underline; }
+
+    .scanner-shortcut-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px 14px;
+      margin-top: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--login-card-border);
+      background: var(--login-input-bg);
+      color: var(--login-text-main);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .scanner-shortcut-btn:hover {
+      border-color: var(--login-primary);
+      color: var(--login-primary);
+    }
+
     /* Responsive Breakpoints */
     @media (max-width: 992px) {
       .login-split-layout {
@@ -932,18 +1001,52 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
       }
     }
 
-    @media (max-width: 520px) {
-      .login-card {
-        padding: 28px 22px 26px;
+    @media (max-width: 768px) {
+      .login-split-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr;
       }
 
+      #loginWithImage,
+      .login-with-image {
+        display: none;
+      }
+
+      .login-form-panel {
+        min-height: 100dvh;
+        align-items: flex-start;
+        padding: 62px 14px 28px;
+      }
+
+      .login-card {
+        border-radius: 14px;
+        padding: 24px 18px 22px;
+      }
+
+      .form-control {
+        font-size: 16px;
+      }
+
+      .submit-row {
+        justify-content: stretch;
+      }
+
+      .btn-login-primary {
+        width: 100%;
+        min-height: 46px;
+        font-size: 14px;
+        border-radius: 9px;
+      }
+    }
+
+    @media (max-width: 520px) {
       .grid-2col {
         grid-template-columns: 1fr;
       }
 
       .panel-top-bar {
-        left: 16px;
-        right: 16px;
+        left: 14px;
+        right: 14px;
       }
     }
   </style>
@@ -1017,6 +1120,24 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
           <h1 class="login-title"><?php echo $ltHeading; ?></h1>
           <p class="login-subtitle"><?php echo $ltSubtitle; ?></p>
 
+          <div class="prereg-notice" role="note">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+            <span><strong>Registered staff only:</strong> Your account must be added to the system by an Administrator before signing in or scanning a Gate QR.</span>
+          </div>
+
+          <div class="unregistered-alert" id="signin-unregistered-alert" role="alert">
+            <div class="unregistered-alert-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>Account Not Added Yet</span>
+            </div>
+            <div id="signin-unregistered-text">This account is not yet registered in the system. Ask your Administrator or Site Manager to add you before scanning or signing in.</div>
+            <a href="javascript:void(0)" class="unregistered-alert-action" id="unregistered-admin-add-link">Admin? Add this user &rarr;</a>
+          </div>
+
           <form id="signin-form" novalidate>
             <div class="form-group">
               <label class="form-label" for="signin-username">Email Address</label>
@@ -1073,39 +1194,22 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
               <button type="submit" class="btn-login-primary" id="signin-submit-btn"><?php echo $ltBtnLabel; ?></button>
             </div>
 
-            <div class="login-divider">
-              <span>Sign in with</span>
-            </div>
-
-            <div class="social-row">
-              <a href="javascript:void(0)" class="social-tile js-social" data-provider="LinkedIn" title="Sign in with LinkedIn" aria-label="Sign in with LinkedIn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-                  <rect x="2" y="9" width="4" height="12"></rect>
-                  <circle cx="4" cy="4" r="2"></circle>
-                </svg>
-              </a>
-              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Twitter" title="Sign in with Twitter" aria-label="Sign in with Twitter">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"></path>
-                </svg>
-              </a>
-              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Facebook" title="Sign in with Facebook" aria-label="Sign in with Facebook">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
-                </svg>
-              </a>
-              <a href="javascript:void(0)" class="social-tile js-social" data-provider="Instagram" title="Sign in with Instagram" aria-label="Sign in with Instagram">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-                </svg>
-              </a>
-            </div>
+            <a href="venue-checkin.php" class="scanner-shortcut-btn" id="login-gate-scanner-link">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                <rect x="7" y="7" width="4" height="4" rx="0.5"></rect>
+                <rect x="13" y="7" width="4" height="4" rx="0.5"></rect>
+                <rect x="7" y="13" width="4" height="4" rx="0.5"></rect>
+                <path d="M13 13h4v4h-4"></path>
+              </svg>
+              <span>Open Gate Check-In Scanner</span>
+            </a>
 
             <div class="card-bottom-prompt">
-              Don't have account?<a href="javascript:void(0)" id="create-account-trigger">Create Account</a>
+              Not in the system yet? Ask an Admin or <a href="javascript:void(0)" id="create-account-trigger">Register Staff</a>
             </div>
           </form>
         </div>
@@ -1398,12 +1502,20 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
 
       // Sign In Form Submission
       const signinForm = document.getElementById('signin-form');
+      const unregAlert = document.getElementById('signin-unregistered-alert');
+      const unregText = document.getElementById('signin-unregistered-text');
+      document.getElementById('unregistered-admin-add-link')?.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        document.getElementById('create-account-trigger')?.click();
+      });
       if (signinForm) {
         signinForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const username = document.getElementById('signin-username').value.trim();
           const password = document.getElementById('signin-password').value;
           const submitBtn = document.getElementById('signin-submit-btn');
+
+          if (unregAlert) unregAlert.classList.remove('show');
 
           if (!username || !password) {
             showToast('Please enter your email/username and password.', 'error');
@@ -1494,7 +1606,15 @@ $ltPriShadow = sprintf('rgba(%d, %d, %d, 0.28)', $ltPriRgb[0], $ltPriRgb[1], $lt
                 window.location.href = targetUrl;
               }, 600);
             } else {
-              showToast(data.error || 'Invalid username or password.', 'error');
+              if (data && data.not_registered && unregAlert) {
+                if (unregText) {
+                  unregText.textContent = data.error || `Account '${username}' is not yet added to the system. Ask your Administrator or Site Manager to register your account before signing in or scanning.`;
+                }
+                unregAlert.classList.add('show');
+                unregAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              } else {
+                showToast((data && data.error) || 'Invalid username or password.', 'error', 4200);
+              }
               submitBtn.disabled = false;
               submitBtn.textContent = defaultSigninBtnLabel;
             }

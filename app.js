@@ -9671,6 +9671,7 @@
         if (countdownEl) countdownEl.textContent = data?.error ? 'QR restricted' : 'QR paused';
         return;
       }
+      state.vqrLastToken = String(data.token || '').trim();
       state.vqrLastUrl = new URL(data.checkin_url, window.location.href).href;
       state.vqrSecondsLeft = 20;
       if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
@@ -39816,6 +39817,47 @@
     initPhase2Controls();
     initTourControls();
     document.getElementById('kiosk-vqr-refresh-btn')?.addEventListener('click', refreshKioskVenueQr);
+    document.getElementById('kiosk-vqr-copy-code-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('kiosk-vqr-copy-code-btn');
+      if (!state.vqrLastUrl && !state.vqrLastToken) {
+        await refreshKioskVenueQr();
+      }
+      const copyVal = state.vqrLastUrl || state.vqrLastToken || '';
+      if (!copyVal) {
+        showToast('Unable to generate a live Gate Code right now.', 'error');
+        return;
+      }
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(copyVal);
+          copied = true;
+        }
+      } catch (e) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = copyVal;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) {}
+      }
+      if (copied) {
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1800);
+        }
+        showToast('Live Gate Code copied (valid 45s). Paste into "Enter gate code manually".');
+      } else {
+        window.prompt('Copy this live Gate Check-In link (valid 45s):', copyVal);
+      }
+    });
     document.getElementById('kiosk-vqr-open-url-btn')?.addEventListener('click', () => {
       if (state.vqrLastUrl) {
         window.open(state.vqrLastUrl, '_blank', 'noopener');

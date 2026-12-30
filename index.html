@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Marvel:ital,wght@0,400;0,700;1,400;1,700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/driver/driver.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229_v122" />
+  <link rel="stylesheet" href="styles.css?v=20261230_v123" />
 </head>
 
 <body>
@@ -190,6 +190,23 @@
 
           <div class="topbar-divider" data-node-id="2:3340"></div>
 
+          <!-- One-Tap Gate Check-In Mobile QR Scanner -->
+          <a href="venue-checkin.php" class="btn btn-primary-32 topbar-gate-scanner-btn" id="topbar-gate-scanner-btn"
+            title="Open Gate Check-In QR Scanner / Enter Gate Code Manually" aria-label="Gate Check-In Scanner">
+            <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <rect x="7" y="7" width="4" height="4" rx="0.5"></rect>
+              <rect x="13" y="7" width="4" height="4" rx="0.5"></rect>
+              <rect x="7" y="13" width="4" height="4" rx="0.5"></rect>
+              <path d="M13 13h4v4h-4"></path>
+            </svg>
+            <span class="topbar-scanner-label">Gate Check-In</span>
+          </a>
+
           <!-- Light / Dark Mode Toggle Button -->
           <button type="button" class="icon-btn theme-toggle-btn" id="topbar-theme-toggle-btn"
             title="Toggle Light / Dark Mode (Alt+T or Ctrl+Shift+D)" aria-label="Toggle theme">
@@ -348,6 +365,13 @@
                   </span>
                   <span class="item-title">My Profile &amp; ID Badge</span>
                 </button>
+
+                <a href="venue-checkin.php" class="topbar-dropdown-item user-dropdown-item" id="topbar-menu-gate-scanner" style="text-decoration: none;">
+                  <span class="user-menu-icon-tile tone-blue" aria-hidden="true">
+                    <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4" rx="0.5"/><rect x="13" y="7" width="4" height="4" rx="0.5"/><rect x="7" y="13" width="4" height="4" rx="0.5"/><path d="M13 13h4v4h-4"/></svg>
+                  </span>
+                  <span class="item-title">Gate Check-In Scanner</span>
+                </a>
 
                 <button type="button" class="topbar-dropdown-item user-dropdown-item" id="topbar-user-settings">
                   <span class="user-menu-icon-tile tone-slate" aria-hidden="true">
@@ -2120,6 +2144,7 @@
                   above, or use Enter Name + Checkin.
                 </p>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary-32" id="kiosk-vqr-copy-code-btn">Copy Gate Code</button>
                   <button type="button" class="btn btn-secondary-32-sm" id="kiosk-vqr-refresh-btn">Rotate QR
                     Now</button>
                   <button type="button" class="btn btn-secondary-32-sm" id="kiosk-vqr-open-url-btn">Open Self-Check-In
@@ -5859,6 +5884,19 @@
                 </svg>
                 <span>Print ID Badge</span>
               </button>
+              <a href="venue-checkin.php" class="btn btn-primary-38" id="profile-open-scanner-btn" style="text-decoration: none;">
+                <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                  <rect x="7" y="7" width="4" height="4" rx="0.5"></rect>
+                  <rect x="13" y="7" width="4" height="4" rx="0.5"></rect>
+                  <rect x="7" y="13" width="4" height="4" rx="0.5"></rect>
+                  <path d="M13 13h4v4h-4"></path>
+                </svg>
+                <span>Gate Check-In Scanner</span>
+              </a>
               <button type="button" class="btn btn-primary-38 lr-btn-emerald" id="profile-open-leaves-btn">
                 <img src="assets/calendar-days-15.svg" alt="" class="svg-icon" style="filter: brightness(0) invert(1);" />
                 <span>Leave Requests</span>
@@ -9679,7 +9717,7 @@
 
   <script src="assets/vendor/driver/driver.js.iife.js"></script>
   <script src="assets/vendor/qrcode.js"></script>
-  <script src="app.js?v=20261229_v122"></script>
+  <script src="app.js?v=20261230_v123"></script>
 </body>
 
 </html>

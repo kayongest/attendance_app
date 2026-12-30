@@ -1137,6 +1137,7 @@ if ($lanQrBaseUrl === '') {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="as-pill warn" id="gate-vqr-timer">Rotating: 20s</span>
+              <button type="button" class="btn-chip" id="gate-vqr-copy-code">Copy Gate Code</button>
               <button type="button" class="btn-chip" id="gate-vqr-refresh">Rotate Now</button>
             </div>
           </div>
@@ -1783,6 +1784,8 @@ if ($lanQrBaseUrl === '') {
 
       let vqrCountdown = 20;
       let vqrTimerHandle = null;
+      let vqrLastUrl = '';
+      let vqrLastToken = '';
       async function refreshVenueQr() {
         if (!isAuthorized) return;
         const box = document.getElementById('gate-venue-qr-box');
@@ -1798,6 +1801,8 @@ if ($lanQrBaseUrl === '') {
           if (data.csrf_token) csrfToken = data.csrf_token;
           const cleanCheckinRel = String(data.checkin_url || '').replace(/^\/+/, '');
           const targetUrl = ACTIVE_QR_BASE_URL ? (ACTIVE_QR_BASE_URL.replace(/\/+$/, '') + '/' + cleanCheckinRel) : new URL(data.checkin_url, window.location.href).href;
+          vqrLastUrl = targetUrl;
+          vqrLastToken = String(data.token || '').trim();
           if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
             box.innerHTML = window.AbilityQRCode.toSvg(targetUrl, 132);
           } else {
@@ -1821,6 +1826,41 @@ if ($lanQrBaseUrl === '') {
         } catch (err) {}
       }
       document.getElementById('gate-vqr-refresh')?.addEventListener('click', refreshVenueQr);
+      document.getElementById('gate-vqr-copy-code')?.addEventListener('click', async () => {
+        const btn = document.getElementById('gate-vqr-copy-code');
+        if (!vqrLastUrl && !vqrLastToken) {
+          await refreshVenueQr();
+        }
+        const copyVal = vqrLastUrl || vqrLastToken || '';
+        if (!copyVal) return;
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(copyVal);
+            copied = true;
+          }
+        } catch (e) {}
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = copyVal;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (e) {}
+        }
+        if (copied && btn) {
+          const orig = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1800);
+        } else if (!copied) {
+          window.prompt('Copy this live Gate Check-In link (valid 45s):', copyVal);
+        }
+      });
 
       let camStream = null;
       let camLoopTimer = null;

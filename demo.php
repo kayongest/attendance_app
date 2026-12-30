@@ -168,6 +168,7 @@ try {
 }
 
 $loginJoinUrl = $activeBaseUrl . '/login.php';
+$scannerJoinUrl = $activeBaseUrl . '/venue-checkin.php';
 $pdfGuideUrl = 'RE_LOCATE_Executive_Pitch_and_Presentation_Guide.pdf';
 $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
 ?>
@@ -642,6 +643,47 @@ $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
+    .qr-toggle-bar {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      margin-bottom: 12px;
+      width: 100%;
+    }
+    .qr-toggle-btn {
+      border: none;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.78);
+      transition: all 0.15s ease;
+    }
+    .qr-toggle-btn.is-active {
+      background: #ffffff;
+      color: #064e3b;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+    }
+    .demo-prereg-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 10px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
     @media (max-width: 900px) {
       .hero-grid { grid-template-columns: 1fr; }
       .readiness-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -702,16 +744,25 @@ $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
           <div class="quick-launch-row">
             <a href="index.php#dispatch-flow" target="_blank" rel="noopener" class="btn btn-sm btn-blue">Projector: Dispatch Flow ↗</a>
             <a href="index.php" target="_blank" rel="noopener" class="btn btn-sm">Projector: Dashboard ↗</a>
+            <a href="venue-checkin.php" target="_blank" rel="noopener" class="btn btn-sm btn-emerald">Gate Check-In Scanner ↗</a>
             <a href="bk-arena-gate.php" target="_blank" rel="noopener" class="btn btn-sm">BK Arena Gate ↗</a>
             <a href="ndera-gate.php" target="_blank" rel="noopener" class="btn btn-sm">Ndera Warehouse Gate ↗</a>
             <a href="onsite.php" target="_blank" rel="noopener" class="btn btn-sm">Live On-Site Portal ↗</a>
           </div>
+
+          <div class="demo-prereg-note" role="note">
+            <span>Note: All participants must be added to the system by an Admin before scanning to sign in or check in.</span>
+          </div>
         </div>
 
         <div class="qr-panel">
+          <div class="qr-toggle-bar" role="tablist" aria-label="Choose Mobile QR Target">
+            <button type="button" class="qr-toggle-btn is-active" id="qr-mode-login" data-qr-mode="login" role="tab" aria-selected="true">Staff Login</button>
+            <button type="button" class="qr-toggle-btn" id="qr-mode-scanner" data-qr-mode="scanner" role="tab" aria-selected="false">Gate Scanner</button>
+          </div>
           <div class="qr-box" id="demo-join-qr" aria-label="Scan QR to join RE_LOCATE live demo"></div>
-          <div class="qr-caption">Scan to Join Demo on Phone</div>
-          <div class="qr-sub">Same Wi-Fi: <?php echo htmlspecialchars($detectedLanIp, ENT_QUOTES, 'UTF-8'); ?></div>
+          <div class="qr-caption" id="demo-qr-caption">Scan to Join Demo on Phone</div>
+          <div class="qr-sub" id="demo-qr-sub">Pre-registered users only · Wi-Fi: <?php echo htmlspecialchars($detectedLanIp, ENT_QUOTES, 'UTF-8'); ?></div>
         </div>
       </div>
 
@@ -972,14 +1023,30 @@ $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
   <script src="assets/vendor/qrcode.js"></script>
   <script>
     (function () {
-      const joinUrl = <?php echo json_encode($loginJoinUrl, JSON_UNESCAPED_SLASHES); ?>;
+      const loginJoinUrl = <?php echo json_encode($loginJoinUrl, JSON_UNESCAPED_SLASHES); ?>;
+      const scannerJoinUrl = <?php echo json_encode($scannerJoinUrl, JSON_UNESCAPED_SLASHES); ?>;
+      let activeJoinUrl = loginJoinUrl;
       const qrBox = document.getElementById('demo-join-qr');
-      if (qrBox) {
+      const joinUrlCodeEl = document.getElementById('demo-join-url');
+      const qrCaptionEl = document.getElementById('demo-qr-caption');
+
+      function renderDemoQr(mode) {
+        const isScanner = (mode === 'scanner');
+        activeJoinUrl = isScanner ? scannerJoinUrl : loginJoinUrl;
+        if (joinUrlCodeEl) joinUrlCodeEl.textContent = activeJoinUrl;
+        if (qrCaptionEl) qrCaptionEl.textContent = isScanner ? 'Scan for Gate Check-In Scanner' : 'Scan to Join Demo on Phone';
+        document.querySelectorAll('.qr-toggle-btn').forEach((b) => {
+          const on = b.getAttribute('data-qr-mode') === (isScanner ? 'scanner' : 'login');
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        if (!qrBox) return;
+        qrBox.innerHTML = '';
         if (window.AbilityQRCode && typeof window.AbilityQRCode.toSvg === 'function') {
-          qrBox.innerHTML = window.AbilityQRCode.toSvg(joinUrl, 176);
+          qrBox.innerHTML = window.AbilityQRCode.toSvg(activeJoinUrl, 176);
         } else if (typeof QRCode !== 'undefined') {
           new QRCode(qrBox, {
-            text: joinUrl,
+            text: activeJoinUrl,
             width: 176,
             height: 176,
             colorDark: '#0f172a',
@@ -987,9 +1054,13 @@ $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
             correctLevel: QRCode.CorrectLevel.M,
           });
         } else {
-          qrBox.textContent = joinUrl;
+          qrBox.textContent = activeJoinUrl;
         }
       }
+      renderDemoQr('login');
+      document.querySelectorAll('.qr-toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => renderDemoQr(btn.getAttribute('data-qr-mode') || 'login'));
+      });
 
       const toastEl = document.getElementById('demo-toast');
       let toastTimer = null;
@@ -1010,7 +1081,7 @@ $pdfExists = file_exists(__DIR__ . '/' . $pdfGuideUrl);
         }
       }
 
-      document.getElementById('btn-copy-url')?.addEventListener('click', () => copyText(joinUrl, 'Copied Demo Join URL'));
+      document.getElementById('btn-copy-url')?.addEventListener('click', () => copyText(activeJoinUrl, 'Copied Link'));
       document.getElementById('btn-print-cards')?.addEventListener('click', () => window.print());
       document.querySelectorAll('.js-copy-text').forEach((btn) => {
         btn.addEventListener('click', () => {

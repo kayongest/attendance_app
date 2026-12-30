@@ -24319,6 +24319,31 @@ button, input, select, option, optgroup, textarea,
   max-width: 240px;
 }
 
+/* One-Tap Topbar Gate Check-In Scanner Button */
+.topbar-gate-scanner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 9px;
+  padding: 0 12px !important;
+  flex-shrink: 0;
+}
+.topbar-gate-scanner-btn .svg-icon {
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .topbar-gate-scanner-btn {
+    padding: 0 9px !important;
+    min-width: 34px;
+    justify-content: center;
+  }
+  .topbar-gate-scanner-btn .topbar-scanner-label {
+    display: none;
+  }
+}
+
 
 
 
